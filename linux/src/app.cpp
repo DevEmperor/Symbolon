@@ -17,6 +17,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
 #include <QDir>
 #include <QEvent>
@@ -38,6 +39,9 @@
 #include <QSystemTrayIcon>
 
 #include <algorithm>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 namespace symbolon {
 
@@ -474,6 +478,13 @@ void App::copyText(const QString &text)
         m_desktop->copyText(text);
 }
 
+void App::pasteTo(Phone *phone)
+{
+    // the window has the focus right now, so the usual way to the clipboard works everywhere
+    if (const QString text = QGuiApplication::clipboard()->text(); phone && !text.isEmpty())
+        phone->input(QStringLiteral("text"), {{QStringLiteral("text"), text}});
+}
+
 QString App::usualFolder() const { return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation); }
 
 void App::chooseDownloadFolder()
@@ -595,7 +606,12 @@ void App::showPage(const QString &page)
 void App::windowClosed()
 {
     // the window is rarely needed; without it the program is a good deal smaller
-    QTimer::singleShot(0, this, [this] { m_window.reset(); });
+    QTimer::singleShot(0, this, [this] {
+        m_window.reset();
+#ifdef __GLIBC__
+        malloc_trim(0);
+#endif
+    });
     if (m_pairingOpen && !m_store.devices.empty())
         closePairing();
 }

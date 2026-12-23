@@ -87,6 +87,11 @@ Item {
         anchors { left: parent.left; right: parent.right; top: header.bottom; margins: 10; topMargin: 12 }
         spacing: 2
         NavItem { page: "overview"; text: "Overview"; iconName: "phone" }
+        NavItem { page: "notifications"; text: "Notifications"; iconName: "bell"; count: sidebar.phone.notifications.list.length }
+        NavItem { page: "messages"; text: "Messages"; iconName: "message" }
+        NavItem { page: "files"; text: "Files"; iconName: "folder" }
+        NavItem { page: "control"; text: "Control phone"; iconName: "pointer" }
+        NavItem { page: "commands"; text: "Commands"; iconName: "command" }
     }
     NavItem {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 10 }

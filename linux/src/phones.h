@@ -6,6 +6,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QSize>
 #include <QVariantList>
 
 #include <functional>
@@ -62,6 +63,7 @@ class Phone : public QObject {
     Q_PROPERTY(int signalBars READ signalBars NOTIFY changed)
     Q_PROPERTY(bool ringing READ ringing NOTIFY changed)
     Q_PROPERTY(QVariantMap can READ can NOTIFY changed)
+    Q_PROPERTY(QSize screen READ screen NOTIFY changed)
     // One object for each thing the phone can do
     Q_PROPERTY(QObject *transfers READ transfersObject CONSTANT)
     Q_PROPERTY(QObject *notifications READ notificationsObject CONSTANT)
@@ -97,6 +99,8 @@ public:
     bool ringing() const { return m_ringing; }
     // What the phone allows at the moment: "sms", "calls", "notifications", "files" …
     QVariantMap can() const { return m_can; }
+    // How the screen is held at the moment; known after input("begin")
+    QSize screen() const { return m_screen; }
 
     void send(const QString &type, QJsonObject body = {}, const QByteArray &blob = {});
     const Services &services() const { return m_services; }
@@ -133,6 +137,7 @@ private:
     int m_signalBars = -1;
     bool m_ringing = false;
     QVariantMap m_can;
+    QSize m_screen;
     QList<Feature *> m_features;
     Transfers *m_transfers;
     PhoneNotifications *m_notifications;

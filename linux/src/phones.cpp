@@ -89,6 +89,8 @@ void Phone::receive(const Message &message)
         }
     } else if (type == QLatin1String("can")) {
         m_can = message.body.toVariantMap();
+    } else if (type == QLatin1String("phone-screen")) {
+        m_screen = {message.body[QStringLiteral("width")].toInt(), message.body[QStringLiteral("height")].toInt()};
     } else if (type == QLatin1String("battery")) {
         batteryArrived(message);
     } else if (type == QLatin1String("signal")) {

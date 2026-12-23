@@ -2,7 +2,19 @@
     <qresource prefix="/">
         <file>qml/Bar.qml</file>
         <file>qml/Battery.qml</file>
+        <file>qml/CommandsPage.qml</file>
+        <file>qml/ControlPage.qml</file>
         <file>qml/Dialog.qml</file>
+        <file>qml/Empty.qml</file>
+        <file>qml/FilesPage.qml</file>
+        <file>qml/MessagesPage.qml</file>
+        <file>qml/Missing.qml</file>
+        <file>qml/NotificationsPage.qml</file>
+        <file>qml/PageTitle.qml</file>
+        <file>icons/apps.svg</file>
+        <file>icons/home.svg</file>
+        <file>icons/lock.svg</file>
+        <file>icons/plane.svg</file>
         <file>qml/Field.qml</file>
         <file>qml/Heading.qml</file>
         <file>qml/IconButton.qml</file>

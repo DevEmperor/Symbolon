@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 AbstractButton {
     id: button
     property bool emphasized: false
+    property color fill: Theme.accentStrong
     property bool flat: false
     property string iconName
     implicitHeight: 38
@@ -15,7 +16,7 @@ AbstractButton {
 
     background: Rectangle {
         radius: Math.min(11, height / 3)
-        color: button.emphasized ? (button.hovered ? Qt.lighter(Theme.accentStrong, 1.12) : Theme.accentStrong)
+        color: button.emphasized ? (button.hovered ? Qt.lighter(button.fill, 1.12) : button.fill)
                                  : (button.pressed ? Theme.surfacePressed : (button.hovered ? Theme.surfaceHover : button.flat ? "transparent" : Theme.surface))
         border.width: button.visualFocus ? 2 : (button.emphasized || button.flat ? 0 : 1)
         border.color: button.visualFocus ? Theme.accent : Theme.border

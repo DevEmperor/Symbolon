@@ -6,6 +6,7 @@
 """
 
 import base64
+import functools
 import hashlib
 import json
 import os
@@ -212,7 +213,9 @@ def messages(pc, phone, desktop):
     expect(not phone.wait("sms-threads", 0.4)[0], "without the page nothing is asked")
 
 
+@functools.cache
 def bus():
+    # kept for good: a connection that nobody holds closes before its signals are out
     return Gio.bus_get_sync(Gio.BusType.SESSION, None)
 
 

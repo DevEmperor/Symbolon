@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -28,6 +29,7 @@ import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.net.Message
+import org.json.JSONObject
 
 /** Mouse and keyboard of the PC on this phone. The accessibility service of Android does the work. */
 class PhoneControl(hub: Hub) : Feature(hub) {
@@ -37,11 +39,11 @@ class PhoneControl(hub: Hub) : Feature(hub) {
     override fun received(pc: PcLink, message: Message): Boolean {
         if (message.type != "phone-input") return false
         if (!hub.settings.value.control) return true
-        main.post { service?.input(message) }
+        main.post { service?.input(pc, message) }
         return true
     }
 
-    override fun disconnected(pc: PcLink) = main.post { service?.hidePointer() }.let { }
+    override fun disconnected(pc: PcLink) = main.post { service?.end(pc) }.let { }
 }
 
 class PhoneControlService : AccessibilityService() {
@@ -57,6 +59,7 @@ class PhoneControlService : AccessibilityService() {
     private var began = 0L
     private var way = 0f
     private var held = false
+    private var steering: PcLink? = null  // the PC whose window shows a picture of this screen
 
     private val hide = Runnable { hidePointer() }
 
@@ -78,9 +81,29 @@ class PhoneControlService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {}
     override fun onInterrupt() {}
 
-    fun input(message: Message) {
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        steering?.let(::tellScreen)
+    }
+
+    private fun tellScreen(pc: PcLink) = screen().let { pc.send("phone-screen", JSONObject().put("width", it.x).put("height", it.y)) }
+
+    fun end(pc: PcLink) {
+        if (steering == pc) steering = null
+        path = null
+        held = false
+        hidePointer()
+    }
+
+    fun input(pc: PcLink, message: Message) {
         val body = message.body
         when (message.text("kind")) {
+            "begin" -> {
+                steering = pc
+                tellScreen(pc)
+            }
+            "end" -> end(pc)
+            "at" -> screen().let { place(body.optDouble("x").toFloat() * it.x, body.optDouble("y").toFloat() * it.y) }
             "move" -> move(body.optDouble("dx").toFloat(), body.optDouble("dy").toFloat())
             "down" -> press()
             "up" -> release()
@@ -132,11 +155,16 @@ class PhoneControlService : AccessibilityService() {
 
     private fun move(dx: Float, dy: Float) {
         showPointer()
+        place(x + dx * density, y + dy * density)
+    }
+
+    private fun place(newX: Float, newY: Float) {
+        showPointer()
         val size = screen()
         val oldX = x
         val oldY = y
-        x = (x + dx * density).coerceIn(0f, size.x - 1f)
-        y = (y + dy * density).coerceIn(0f, size.y - 1f)
+        x = newX.coerceIn(0f, size.x - 1f)
+        y = newY.coerceIn(0f, size.y - 1f)
         pointer?.place(x, y)
         if (held) {
             way += hypot(x - oldX, y - oldY)

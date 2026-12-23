@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 AbstractButton {
     id: line
     property string iconName
+    property string picture  // a small picture instead of the icon
     property color iconColor: Theme.textDim
     property string detail
     property bool active: false
@@ -34,6 +35,18 @@ AbstractButton {
             iconName: line.iconName
             size: 20
             color: line.iconColor
+            opacity: preview.status === Image.Ready ? 0 : 1
+        }
+        Image {
+            id: preview
+            anchors.centerIn: symbol
+            width: 32
+            height: 32
+            source: line.picture
+            sourceSize: Qt.size(96, 96)
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            mipmap: true
         }
         Column {
             id: labels

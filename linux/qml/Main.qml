@@ -54,7 +54,11 @@ Window {
             id: page
             anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             active: !window.pairing
-            source: window.pairing ? "" : app.page === "settings" ? "SettingsPage.qml" : "OverviewPage.qml"
+            readonly property var pages: ({
+                overview: "OverviewPage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", files: "FilesPage.qml",
+                control: "ControlPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
+            })
+            source: window.pairing ? "" : pages[app.page] ?? "OverviewPage.qml"
         }
         Loader {
             anchors.fill: parent
@@ -87,9 +91,13 @@ Window {
             anchors.fill: parent
             enabled: !window.pairing && app.current.connected
             keys: ["text/uri-list"]
+            // into the folder that is open, or simply to the phone
+            readonly property bool intoFolder: app.page === "files" && app.current && app.current.files.path.length > 0
             onDropped: event => {
-                app.current.transfers.sendFiles(event.urls)
                 event.acceptProposedAction()
+                if (intoFolder)
+                    return app.current.files.upload(event.urls)
+                app.current.transfers.sendFiles(event.urls)
                 app.page = "overview"
             }
         }
@@ -103,7 +111,7 @@ Window {
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             Text {
                 anchors.centerIn: parent
-                text: app.current ? "Send to " + app.current.name : ""
+                text: !app.current ? "" : drop.intoFolder ? "Copy to " + app.current.files.path.split("/").pop() : "Send to " + app.current.name
                 textFormat: Text.PlainText
                 color: Theme.text
                 font.pixelSize: 21

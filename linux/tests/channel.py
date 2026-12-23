@@ -135,7 +135,7 @@ class Pc:
         self.downloads = os.path.join(self.folder, "Downloads")
         with open(os.path.join(self.folder, "settings.json"), "w") as file:
             json.dump({"downloadFolder": self.downloads, **(settings or {})}, file)
-        self.env = dict(os.environ, QT_QPA_PLATFORM="offscreen", **(extra or {}))
+        self.env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", **(extra or {})}
         self.start()
 
     def start(self):

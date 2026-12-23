@@ -101,6 +101,8 @@ public:
     Q_INVOKABLE void forget(const QString &id);
     Q_INVOKABLE void windowClosed();
     Q_INVOKABLE void copyText(const QString &text);
+    // Types what is on the clipboard of this PC on the phone.
+    Q_INVOKABLE void pasteTo(symbolon::Phone *phone);
     Q_INVOKABLE void chooseDownloadFolder();
     // "Last connected on 3 December 2026"
     Q_INVOKABLE QString lastSeen(const QString &id) const;

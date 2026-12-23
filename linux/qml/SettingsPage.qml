@@ -10,8 +10,33 @@ Page {
         checked: settings[key]
         onClicked: settings[key] = checked
     }
+    // Names in a row, each with a button that takes it off the list
+    component Names: Column {
+        id: names
+        property string key
+        property string title
+        readonly property var entries: settings[key]
+        width: parent.width
+        visible: entries.length > 0
+        Repeater {
+            model: names.entries
+            Line {
+                id: name
+                required property string modelData
+                text: modelData
+                detail: names.title
+                clickable: false
+                TextButton {
+                    implicitHeight: 32
+                    flat: true
+                    text: "Allow again"
+                    onClicked: settings.setListed(names.key, name.modelData, false)
+                }
+            }
+        }
+    }
 
-    Heading { text: "Sharing"; topPadding: 0 }
+    Heading { text: "Files and clipboard"; topPadding: 0 }
     Line {
         text: "Save received files in"
         detail: settings.downloadFolder.length ? settings.downloadFolder : app.usualFolder
@@ -29,12 +54,43 @@ Page {
             onClicked: app.chooseDownloadFolder()
         }
     }
+    Switch { key: "askWhereToSave"; text: "Ask every time where to save"; detail: "The notification about a new file always offers another folder as well." }
     Switch { key: "openLinks"; text: "Open links from the phone at once" }
     Switch { key: "clipboardToPhone"; text: "Copy to the phone's clipboard as well"; detail: "Passwords from password managers are left out." }
     Switch { key: "clipboardFromPhone"; text: "Take over the clipboard of the phone" }
 
-    Heading { text: "Phone" }
-    Switch { key: "lowBattery"; text: "Tell me when its battery is nearly empty" }
+    Heading { text: "Shown on this PC" }
+    Switch { key: "showNotifications"; text: "Notifications of the phone" }
+    Names { visible: settings.showNotifications && entries.length > 0; key: "quietApps"; title: "No pop-ups" }
+    Switch { key: "showCalls"; text: "Incoming calls" }
+    Switch { key: "pauseOnCall"; text: "Pause music during a call" }
+    Switch { key: "phoneMedia"; text: "Music of the phone in the media controls"; detail: "Media keys and the player of the panel work with it." }
+    Switch { key: "lowBattery"; text: "Tell me when the battery of the phone is nearly empty" }
+
+    Heading { text: "Shown on the phone" }
+    Switch { key: "notificationsToPhone"; text: "Notifications of this PC" }
+    Switch { visible: settings.notificationsToPhone; key: "notificationsOnlyLocked"; text: "Only while the screen is locked" }
+    Repeater {
+        model: settings.notificationsToPhone ? settings.seenPcApps : []
+        Toggle {
+            required property string modelData
+            width: parent.width
+            text: modelData
+            checked: settings.quietPcApps.indexOf(modelData) < 0
+            onClicked: settings.setListed("quietPcApps", modelData, !checked)
+        }
+    }
+
+    Heading { text: "What the phone may do" }
+    Toggle {
+        width: parent.width
+        text: "Move the mouse and type"
+        checked: !app.paused
+        onClicked: app.paused = !checked
+    }
+    Switch { key: "allowBrowsing"; text: "Look through my home folder"; detail: "Hidden files and everything outside of it stay invisible." }
+    Switch { key: "allowPower"; text: "Restart, shut down, put to sleep"; detail: "Locking the screen always works." }
+    Switch { key: "allowUnlock"; text: "Unlock the screen"; detail: "Whoever can open Symbolon on the phone can then unlock this PC without its password." }
 
     Heading { text: "This program" }
     Toggle {
@@ -43,13 +99,7 @@ Page {
         checked: app.autostart
         onClicked: app.autostart = checked
     }
-    Toggle {
-        width: parent.width
-        text: "Pause mouse and keyboard"
-        detail: "The phone cannot move or type anything until you switch this off."
-        checked: app.paused
-        onClicked: app.paused = checked
-    }
+    Switch { key: "keepAwake"; text: "Keep the screen on while the phone controls the mouse" }
 
     Heading { text: "Paired phones" }
     Repeater {
