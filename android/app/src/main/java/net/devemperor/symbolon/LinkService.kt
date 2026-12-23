@@ -88,7 +88,7 @@ object Notes {
     const val CONNECTION = "connection"
     const val FILES = "files"
     const val RECEIVED = "received"
-    const val RING = "ring"
+    const val RING = "ringing"
     const val PC = "pc"
     const val MEDIA = "media"
 
@@ -101,7 +101,12 @@ object Notes {
             channel(RECEIVED, R.string.channel_received, NotificationManager.IMPORTANCE_HIGH),
             channel(PC, R.string.channel_pc, NotificationManager.IMPORTANCE_DEFAULT),
             channel(MEDIA, R.string.channel_media, NotificationManager.IMPORTANCE_LOW) { setShowBadge(false) },
-            channel(RING, R.string.channel_ring, NotificationManager.IMPORTANCE_HIGH) { setSound(null, null) },
+            // the Ringer makes the sound. Without the vibration, Android would take it for a silent one and not show it in full
+            channel(RING, R.string.channel_ring, NotificationManager.IMPORTANCE_HIGH) {
+                setSound(null, null)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 700, 300, 700, 300, 700, 300, 700)
+            },
         ))
     }
 

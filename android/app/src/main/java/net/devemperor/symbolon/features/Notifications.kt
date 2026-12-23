@@ -78,6 +78,9 @@ class Notifications(hub: Hub) : Feature(hub) {
         for (note in all.sortedBy { it.postTime }) describe(note)?.let { (body, picture) -> pc.send("notification", body.put("known", true), picture) }
     }
 
+    /** Who has something to say at the moment, also parts of the system without an icon on the home screen. */
+    fun senders(): Set<String> = runCatching { listener?.activeNotifications }.getOrNull().orEmpty().map { it.packageName }.toSet()
+
     private fun active(): List<StatusBarNotification> {
         if (!hub.settings.value.notifications) return emptyList()
         val all = runCatching { listener?.activeNotifications }.getOrNull().orEmpty()

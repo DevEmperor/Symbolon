@@ -64,6 +64,9 @@ class Status(hub: Hub) : Feature(hub) {
         registered = false
     }
 
+    /** The setting was changed: without a level, the PC shows none. */
+    fun switched() = hub.broadcast("battery", battery.takeIf { hub.settings.value.battery } ?: JSONObject().put("level", -1))
+
     override fun connected(pc: PcLink) {
         if (hub.settings.value.battery) battery?.let { pc.send("battery", JSONObject(it.toString())) }
         signal?.let { pc.send("signal", JSONObject(it.toString())) }

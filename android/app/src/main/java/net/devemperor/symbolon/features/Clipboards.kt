@@ -5,7 +5,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -17,6 +17,8 @@ import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import kotlinx.coroutines.launch
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.PcLink
@@ -78,16 +80,31 @@ class Clipboards(hub: Hub) : Feature(hub) {
     }
 
     private fun sendImage(links: List<PcLink>, uri: Uri, quiet: Boolean) {
-        val png = runCatching {
-            val raw = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-            if (raw.contentHashCode() == last && quiet) return
-            last = raw.contentHashCode()
-            val image = BitmapFactory.decodeByteArray(raw, 0, raw.size)
-            ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        }.getOrNull()
-        if (png == null || png.size > 7_000_000) return if (quiet) Unit else toast(R.string.clipboard_too_large)
-        for (link in links) link.send("clipboard", JSONObject().put("image", "image/png").put("asked", true), png)
-        if (!quiet) toast(R.string.clipboard_sent)
+        val raw = runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrDefault(ByteArray(0))
+        if (raw.contentHashCode() == last && quiet) return
+        last = raw.contentHashCode()
+        // a photo takes a moment
+        hub.scope.launch {
+            val png = runCatching { toPng(raw) }.getOrNull()
+            if (png != null) for (link in links) link.send("clipboard", JSONObject().put("image", "image/png").put("asked", !quiet), png)
+            if (!quiet) main.post { toast(if (png != null) R.string.clipboard_sent else R.string.clipboard_unreadable) }
+        }
+    }
+
+    /** Every program on the PC can paste PNG. Large photos are made smaller until they fit into one message. */
+    private fun toPng(raw: ByteArray): ByteArray {
+        var longest = 4000
+        while (true) {
+            val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(raw))) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val shrink = maxOf(1f, maxOf(info.size.width, info.size.height) / longest.toFloat())
+                decoder.setTargetSize((info.size.width / shrink).toInt().coerceAtLeast(1), (info.size.height / shrink).toInt().coerceAtLeast(1))
+            }
+            val png = ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            image.recycle()
+            if (png.size <= 7_000_000) return png
+            longest = longest * 2 / 3
+        }
     }
 
     fun ask(from: PcLink) = from.send("clipboard-wanted")

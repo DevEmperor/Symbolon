@@ -61,12 +61,13 @@ import net.devemperor.symbolon.features.Share
 
 private class InstalledApp(val id: String, val name: String, val icon: Bitmap?)
 
-/** Everything that has an icon on the home screen, by name. */
-private fun installedApps(context: Context): List<InstalledApp> {
+/** Everything that has an icon on the home screen, by name, and the parts of the system in `more`. */
+private fun installedApps(context: Context, more: Set<String>): List<InstalledApp> {
     val packages = context.packageManager
-    return packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        .distinctBy { it.activityInfo.packageName }.filter { it.activityInfo.packageName != context.packageName }
-        .map { InstalledApp(it.activityInfo.packageName, it.loadLabel(packages).toString(), runCatching { it.loadIcon(packages).toBitmap(96, 96) }.getOrNull()) }
+    val onHomeScreen = packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.applicationInfo }
+    val others = more.mapNotNull { runCatching { packages.getApplicationInfo(it, 0) }.getOrNull() }
+    return (onHomeScreen + others).distinctBy { it.packageName }.filter { it.packageName != context.packageName }
+        .map { InstalledApp(it.packageName, it.loadLabel(packages).toString(), runCatching { it.loadIcon(packages).toBitmap(96, 96) }.getOrNull()) }
         .sortedBy { it.name.lowercase() }
 }
 
@@ -83,7 +84,7 @@ fun AppsScreen(model: AppModel) {
     val context = LocalContext.current
     val notifications = model.hub.notifications
     val limited by notifications.limited.collectAsStateWithLifecycle()
-    val apps by produceState<List<InstalledApp>?>(null) { value = withContext(Dispatchers.IO) { installedApps(context) } }
+    val apps by produceState<List<InstalledApp>?>(null) { value = withContext(Dispatchers.IO) { installedApps(context, notifications.senders() + limited.keys) } }
     var search by rememberSaveable { mutableStateOf("") }
     // what has been changed is on top when the page opens, but does not jump away under the finger
     val changed = remember { limited.keys }

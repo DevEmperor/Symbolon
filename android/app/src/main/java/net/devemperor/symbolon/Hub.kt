@@ -69,6 +69,7 @@ class Hub(val app: Application) {
     val pcs = MutableStateFlow(loadPcs())
     val links = MutableStateFlow(pcs.value.map { PcLink(this, it) })
 
+    private val status = Status(this)
     val pcStatus = PcStatus(this)
     val clipboards = Clipboards(this)
     val sharing = Sharing(this)
@@ -81,7 +82,7 @@ class Hub(val app: Application) {
     val pcControl = PcControl(this)
     val phoneControl = PhoneControl(this)
     private val features = listOf(
-        Status(this), pcStatus, clipboards, sharing, ringer, notifications, calls, messages, media, Files(this), pcControl, phoneControl,
+        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, media, Files(this), pcControl, phoneControl,
     )
 
     private val power = app.getSystemService(PowerManager::class.java)
@@ -263,6 +264,7 @@ class Hub(val app: Application) {
         if (before.background != settings.background) if (settings.background) LinkService.start(app) else LinkService.stop(app)
         // the PC must not go on showing what has just been switched off
         tellPermissions()
+        if (before.battery != settings.battery) status.switched()
         if (before.notifications != settings.notifications) notifications.switched()
         if (before.phoneMedia != settings.phoneMedia || before.mediaNotification != settings.mediaNotification) media.switched()
     }

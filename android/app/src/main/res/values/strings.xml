@@ -194,7 +194,7 @@
     <string name="clipboard_sent">Clipboard sent</string>
     <string name="clipboard_received">Copied from the PC</string>
     <string name="clipboard_empty">The clipboard is empty</string>
-    <string name="clipboard_too_large">This picture is too large for the clipboard</string>
+    <string name="clipboard_unreadable">This picture could not be read</string>
 
     <!-- notifications -->
     <string name="channel_connection">Connection</string>

@@ -3,6 +3,7 @@ package net.devemperor.symbolon.features
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
@@ -13,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -105,7 +107,7 @@ class Ringer(hub: Hub) : Feature(hub) {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
-            .setContentIntent(screen)
+            .setContentIntent(stop)
             .setFullScreenIntent(screen, true)
             .addAction(0, context.getString(R.string.ring_stop), stop)
             .build())
@@ -134,7 +136,7 @@ class RingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
-        enableEdgeToEdge()
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         val ringer = Hub.of(this).ringer
         setContent {
             val name by ringer.lookedForBy.collectAsStateWithLifecycle()
