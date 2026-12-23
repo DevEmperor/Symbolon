@@ -1,6 +1,6 @@
 # Privacy Policy of Symbolon
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 
 Symbolon (application ID `net.devemperor.symbolon`) connects your Android phone with your own Linux PC. It is made by
 DevEmperor. Questions: contact@devemperor.net
@@ -35,10 +35,16 @@ list of the last transfers and notifications in memory and forgets it when it en
 open on the PC is kept in a temporary folder until the program starts the next time. On the PC, it stores the paired
 phones, your settings and your commands.
 
+If you allow the terminal on the PC, the phone sends what you type there and receives what the PC answers. Symbolon keeps
+this in memory only, while the terminal is open. The shell itself may write a history on the PC, as in any terminal.
+
 ## What is stored on the phone
 
 The paired PCs with their keys, your settings, and the names of your commands on the PC. This is left out of Android's
 backups. It is deleted when you remove a PC in the app or uninstall the app.
+
+The app lock and the terminal ask for your fingerprint or the PIN of the phone. Android does the checking and only tells the
+app whether it was right. The app never sees the fingerprint or the PIN.
 
 ## Finding PCs
 

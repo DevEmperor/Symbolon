@@ -61,7 +61,18 @@ only while it is on the screen, so the other direction needs a tap on the notifi
 calls, write SMS. Each app can be left out, or only show that there is something.
 
 **The PC from the phone:** lock, unlock with the fingerprint, sleep, restart, shut down, wake up over the network, run
-your own commands, also as a widget on the home screen. Use the phone as a drawing tablet.
+your own commands. Use the phone as a drawing tablet.
+
+**Terminal:** a shell of the PC on the phone, with colours, several at a time, and the keys a phone lacks. Pinch to change
+the size of the letters, hold to select. What runs in it goes on while the phone is away. The PC asks once whether the
+phone may do this, and shows when a terminal is open. On the phone, every opening needs the fingerprint or the PIN.
+Terminals end when the program on the PC ends.
+
+**Widgets:** tools of your choice, a single tool, files and clipboard, your commands, the music, and the state of the PC.
+"Widgets" in the settings of the app puts them on the home screen.
+
+**App lock:** if you switch it on, Symbolon opens only with the fingerprint or the PIN of the phone. This includes
+widgets, sharing and the clipboard button. The buttons for music and volume work without it.
 
 **The phone from the PC:** let it ring, see its battery, control its music, and use its screen with mouse and keyboard.
 
@@ -83,3 +94,6 @@ From the command line: `symbolon send FILE`, `symbolon ring`, `symbolon --help`.
 ## License
 
 GPL-3.0-or-later, see `LICENSE`. What the app does with your data: `PRIVACY_POLICY.md`.
+
+The terminal on the phone uses the font [Hack](https://github.com/source-foundry/Hack), whose license is in
+`android/app/src/main/assets/licenses`, with the icons of [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts).

@@ -129,7 +129,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 * The first message decides what the connection is for:
   * `{"type":"control"}`: the lasting connection with the messages below. One per phone, a new one replaces the old one.
   * ticket ≠ 0: a stream the PC has asked for with `stream{ticket}`.
-  * `{"kind":"files"}` or `{"kind":"browse"}` with ticket 0: a stream that the phone wants.
+  * `{"kind":"files"}`, `{"kind":"browse"}` or `{"kind":"terminal"}` with ticket 0: a stream that the phone wants.
 * Both sides expect a sign of life within 75 s. The PC sends `alive` every 30 s and the phone answers it.
 * Unknown messages and unknown fields are ignored, so that phone and PC may have different versions.
 
@@ -158,6 +158,9 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `laser` | on, dx, dy (steps of a screen that is 1920 wide) |
 | `slide` | next |
 | `want-file` | path of a file in the home folder of the PC |
+| `terminal-ask` | key: the public key (P-256, 65 bytes in hex) that proves who opens a terminal. The PC asks whether this phone may |
+| `terminals-wanted` | |
+| `terminal-end` | number, 0 for all of them |
 
 ### Messages PC → phone
 
@@ -176,6 +179,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `phone-media-action` | action, value |
 | `commands`, `command-output` | id, name, ask / id, text, over, code |
 | `phone-input` | kind (begin, end, at, move, down, up, scroll, text, erase, enter, key), dx, dy, x, y, text, key |
+| `terminals` | allowed, shells: number, name (what runs in it), shown. Sent at the beginning and with every change |
 
 ### Files
 
@@ -188,3 +192,36 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 * "Open in the file manager" starts a small WebDAV server on the PC. It listens on localhost only, and its address
   contains a secret that changes with every start. For KDE programs, the plugin in `linux/kde/worker` shows the same folders as
   `symbolon://phone-ID/`. It asks the running program for the address over D-Bus.
+
+### Terminal
+
+A phone may open one only after somebody has allowed it on the PC, which then keeps the key from `terminal-ask`. The private
+half lies in the secure hardware of the phone, which uses it only for a few seconds after the fingerprint or the PIN.
+
+1. Phone: `{"kind":"terminal","number","have","columns","rows","grant"}`. number 0 is a new one, have is how many bytes of
+   it the phone already knows, grant is left out if there is none.
+2. Without a valid grant, the PC answers `{"ok":true,"challenge"}` (32 bytes in hex), and the phone `{"signature"}`: ECDSA
+   with SHA-256 over "symbolon terminal" ‖ pcId ‖ phoneId ‖ challenge.
+3. PC: `{"ok":true,"grant"}`. The grant is valid for further terminals and connections as long as one is open, and five
+   minutes longer.
+4. PC: `{"ok":true,"number","at","fresh","end"}`. at is the number of the first byte that follows. fresh = the phone has to
+   begin with an empty screen. Everything before end was said before this connection.
+
+An answer with `"ok":false` has an `error` that can be shown. After that, each piece begins with a byte for what it is:
+
+| Phone → PC | |
+|---|---|
+| 0 | typed bytes |
+| 1 | the size of the screen: columns u16, rows u16 |
+| 2 | confirms everything up to this byte: u64 |
+| 3 | ends the shell |
+| 4 | sign of life |
+
+| PC → phone | |
+|---|---|
+| 0 | what the shell says |
+| 1 | the shell is over: u32, 128 + the signal if one has ended it |
+| 2 | the size that the screen had from the next byte on: columns u16, rows u16. Only for what was said before `end` |
+
+At most 128 KiB are on the way without being confirmed, so that Ctrl+C takes effect at once. The PC keeps the last MiB of
+each shell, up to eight shells for each phone, and ends the ones that nobody has looked at for a day.
