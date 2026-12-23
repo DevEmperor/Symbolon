@@ -1,0 +1,276 @@
+package net.devemperor.symbolon.features
+
+import android.content.ContentUris
+import android.graphics.Bitmap
+import android.media.MediaScannerConnection
+import android.media.ThumbnailUtils
+import android.os.Environment
+import android.os.storage.StorageManager
+import android.provider.MediaStore
+import android.util.Size
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import kotlin.math.min
+import kotlinx.coroutines.flow.MutableStateFlow
+import net.devemperor.symbolon.Feature
+import net.devemperor.symbolon.Hub
+import net.devemperor.symbolon.PcLink
+import net.devemperor.symbolon.Permission
+import net.devemperor.symbolon.net.Message
+import net.devemperor.symbolon.net.SecureSocket
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A file or folder, here or on the PC. */
+data class FileEntry(val name: String, val path: String, val folder: Boolean, val size: Long, val time: Long)
+
+/**
+ * Lets the PC look at the files of the phone. The PC opens a connection for it and asks one question after the other;
+ * docs/PROTOCOL.md describes them.
+ */
+class Files(hub: Hub) : Feature(hub) {
+    override fun serveStream(pc: PcLink, request: Message, stream: SecureSocket): Boolean {
+        if (request.text("kind") != "browse") return false
+        if (!hub.settings.value.browsing || !Permission.FILES.granted(context)) {
+            stream.writeMessage(Message(JSONObject().put("ok", false).put("error", "The phone does not allow this")))
+            return true
+        }
+        stream.writeMessage(Message(JSONObject().put("ok", true)))
+        try {
+            while (true) answer(stream.readMessage().body, stream)
+        } catch (_: IOException) {
+            // the PC is done
+        }
+        return true
+    }
+
+    private fun answer(question: JSONObject, stream: SecureSocket) {
+        fun fine(body: JSONObject = JSONObject(), blob: ByteArray = ByteArray(0)) = stream.writeMessage(Message(body.put("ok", true), blob))
+        fun wrong(reason: String) = stream.writeMessage(Message(JSONObject().put("ok", false).put("error", reason)))
+        val path = question.optString("path")
+        if (question.optString("op") !in setOf("roots", "recent") && !allowed(path)) return wrong("Not found")
+        val file = File(path)
+        when (question.optString("op")) {
+            "roots" -> fine(JSONObject().put("entries", roots()))
+            "recent" -> fine(JSONObject().put("entries", recent(question.optInt("count", 200))))
+            "list" -> {
+                val all = file.listFiles() ?: return wrong(if (file.isDirectory) "This folder cannot be read" else "Not found")
+                val list = JSONArray()
+                for (child in all) if (question.optBoolean("hidden") || !child.name.startsWith('.')) list.put(describe(child))
+                fine(JSONObject().put("entries", list))
+            }
+            "stat" -> if (file.exists()) fine(JSONObject().put("entry", describe(file))) else wrong("Not found")
+            "read" -> read(file, question.optLong("offset"), question.optLong("length", Long.MAX_VALUE), stream) { wrong(it) }
+            "write" -> write(file, question.getLong("size"), question.optLong("time"), stream) { error -> if (error == null) fine() else wrong(error) }
+            "mkdir" -> if (file.mkdir() || file.isDirectory) fine() else wrong("The folder could not be created")
+            "delete" -> {
+                val gone = file.walkTopDown().filter { it.isFile }.map { it.path }.take(2000).toList()
+                if (file.deleteRecursively()) fine() else wrong("Not everything could be deleted")
+                scan(gone)
+            }
+            "move" -> {
+                val to = File(question.optString("to"))
+                when {
+                    !allowed(to.path) -> wrong("Not found")
+                    to.exists() -> wrong("There is already something with this name")
+                    file.renameTo(to) || (file.copyRecursively(to) && file.deleteRecursively()) -> {
+                        fine()
+                        scan(listOf(file.path, to.path))
+                    }
+                    else -> wrong("It could not be moved")
+                }
+            }
+            "thumb" -> thumbnail(file, question.optInt("size", 256))?.let { fine(blob = it) } ?: wrong("No picture")
+            else -> wrong("Unknown question")
+        }
+    }
+
+    private fun volumes(): List<Pair<String, File>> = context.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { volume ->
+        val folder = if (android.os.Build.VERSION.SDK_INT >= 30) volume.directory else Environment.getExternalStorageDirectory().takeIf { volume.isPrimary }
+        folder?.let { volume.getDescription(context) to it }
+    }
+
+    /** Only what the user sees as storage, without the detour over "..". */
+    private fun allowed(path: String): Boolean {
+        val real = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+        return volumes().any { (_, root) -> root.canonicalPath.let { real == it || real.startsWith("$it/") } }
+    }
+
+    private fun roots() = JSONArray(volumes().map { (name, folder) ->
+        describe(folder).put("name", if (folder == Environment.getExternalStorageDirectory()) "Phone storage" else name)
+            .put("total", folder.totalSpace).put("free", folder.usableSpace)
+    })
+
+    private fun describe(file: File) = JSONObject().put("name", file.name).put("path", file.path).put("folder", file.isDirectory)
+        .put("size", if (file.isDirectory) 0 else file.length()).put("time", file.lastModified())
+
+    /** The latest photos and videos. */
+    private fun recent(count: Int): JSONArray {
+        val list = JSONArray()
+        val columns = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED)
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val kinds = "media_type IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
+        context.contentResolver.query(files, columns, kinds, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { row ->
+            while (row.moveToNext() && list.length() < count.coerceAtMost(2000)) {
+                val path = row.getString(0) ?: continue
+                list.put(JSONObject().put("name", path.substringAfterLast('/')).put("path", path).put("folder", false).put("size", row.getLong(1)).put("time", row.getLong(2) * 1000))
+            }
+        }
+        return list
+    }
+
+    private fun read(file: File, offset: Long, length: Long, stream: SecureSocket, wrong: (String) -> Unit) {
+        val input = try {
+            RandomAccessFile(file, "r")
+        } catch (_: IOException) {
+            return wrong("This file cannot be read")
+        }
+        input.use {
+            val size = it.length()
+            var left = min(length, (size - offset).coerceAtLeast(0))
+            stream.writeMessage(Message(JSONObject().put("ok", true).put("size", size).put("length", left)))
+            it.seek(offset)
+            val buffer = ByteArray(SecureSocket.PIECE)
+            while (left > 0) {
+                val n = it.read(buffer, 0, min(left, buffer.size.toLong()).toInt())
+                // the file has become shorter; the PC is waiting for the rest, so the connection has to end
+                if (n <= 0) throw IOException("File changed")
+                stream.write(buffer, n)
+                left -= n
+            }
+        }
+    }
+
+    private fun write(file: File, size: Long, time: Long, stream: SecureSocket, done: (String?) -> Unit) {
+        val part = File(file.path + ".part")
+        var problem: String? = null
+        val output = runCatching { part.outputStream() }.onFailure { problem = "This folder cannot be written" }.getOrNull()
+        var left = size
+        try {
+            // what was announced has to be taken off the line in any case
+            while (left > 0) {
+                val piece = stream.read()
+                left -= piece.size
+                if (problem == null) runCatching { output?.write(piece) }.onFailure { problem = "There is not enough space on the phone" }
+            }
+        } catch (e: IOException) {
+            output?.close()
+            part.delete()
+            throw e
+        }
+        runCatching { output?.close() }
+        if (problem == null && !part.renameTo(file)) problem = "This file could not be saved"
+        if (problem != null) part.delete()
+        else {
+            if (time > 0) file.setLastModified(time)
+            scan(listOf(file.path))
+        }
+        done(problem)
+    }
+
+    private fun scan(paths: List<String>) {
+        if (paths.isNotEmpty()) MediaScannerConnection.scanFile(context, paths.toTypedArray(), null, null)
+    }
+
+    private fun thumbnail(file: File, size: Int): ByteArray? = runCatching {
+        val name = file.name.lowercase()
+        val bounds = Size(size, size)
+        val bitmap = when {
+            name.endsWithAny("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "avif") -> stored(file, bounds) ?: ThumbnailUtils.createImageThumbnail(file, bounds, null)
+            name.endsWithAny("mp4", "mkv", "webm", "3gp", "mov") -> stored(file, bounds) ?: ThumbnailUtils.createVideoThumbnail(file, bounds, null)
+            name.endsWithAny("mp3", "m4a", "ogg", "opus", "flac") -> ThumbnailUtils.createAudioThumbnail(file, bounds, null)
+            else -> return null
+        }
+        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+    }.getOrNull()
+
+    /** Android keeps small pictures of its own, which are there much faster. */
+    private fun stored(file: File, size: Size): Bitmap? = runCatching {
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val id = context.contentResolver.query(files, arrayOf("_id"), "${MediaStore.MediaColumns.DATA} = ?", arrayOf(file.path), null)?.use {
+            if (it.moveToFirst()) it.getLong(0) else null
+        } ?: return null
+        context.contentResolver.loadThumbnail(ContentUris.withAppendedId(files, id), size, null)
+    }.getOrNull()
+
+    private fun String.endsWithAny(vararg ends: String) = substringAfterLast('.', "") in ends
+}
+
+/** What the page with the files of the PC shows. Nothing above [root] can be seen. */
+data class PcFolder(
+    val path: String = "", val root: String = "", val entries: List<FileEntry> = emptyList(), val loading: Boolean = false, val error: String? = null,
+)
+
+/** The files of the PC, as far as it allows. Every function blocks. */
+class PcFiles(private val hub: Hub) {
+    val folder = MutableStateFlow(PcFolder())
+
+    /** A connection that asks the PC questions. */
+    private class Session(val stream: SecureSocket) : Closeable {
+        fun ask(op: String, body: JSONObject = JSONObject()): Message {
+            stream.writeMessage(Message(body.put("op", op)))
+            val answer = stream.readMessage()
+            if (!answer.body.optBoolean("ok")) throw IOException(answer.text("error"))
+            return answer
+        }
+
+        override fun close() = stream.close()
+    }
+
+    private fun open(pc: PcLink): Session {
+        val stream = pc.openStream(JSONObject().put("kind", "browse"))
+        val answer = stream.readMessage()
+        if (!answer.body.optBoolean("ok")) {
+            stream.close()
+            throw IOException(answer.text("error"))
+        }
+        return Session(stream)
+    }
+
+    private var session: Pair<String, Session>? = null
+
+    /** The connection of the last question, if it is still open. */
+    @Synchronized
+    private fun <T> ask(pc: PcLink, work: (Session) -> T): T {
+        session?.let { (id, old) ->
+            if (id == pc.id) try {
+                return work(old)
+            } catch (e: IOException) {
+                old.close()
+                session = null
+                if (e.message?.contains(' ') == true) throw e
+            }
+        }
+        val fresh = open(pc)
+        session?.second?.close()
+        session = pc.id to fresh
+        return work(fresh)
+    }
+
+    @Synchronized
+    fun close() {
+        session?.second?.close()
+        session = null
+    }
+
+    /** An empty path is where the PC wants to begin. */
+    fun show(pc: PcLink, path: String) {
+        folder.value = folder.value.copy(loading = true, error = null)
+        folder.value = try {
+            val answer = ask(pc) { it.ask("list", JSONObject().put("path", path)) }.body
+            val list = answer.getJSONArray("entries")
+            val entries = (0 until list.length()).map(list::getJSONObject).map {
+                FileEntry(it.getString("name"), it.getString("path"), it.optBoolean("folder"), it.optLong("size"), it.optLong("time"))
+            }
+            PcFolder(answer.getString("path"), answer.getString("root"), entries.sortedWith(compareBy({ !it.folder }, { it.name.lowercase() })))
+        } catch (e: IOException) {
+            PcFolder(path, folder.value.root, error =e.message?.takeIf { it.contains(' ') } ?: hub.app.getString(net.devemperor.symbolon.R.string.connection_lost))
+        }
+    }
+
+    /** Lets the PC send it like any other file, so that it shows up in the transfers. */
+    fun fetch(pc: PcLink, entry: FileEntry) = pc.send("want-file", JSONObject().put("path", entry.path))
+}

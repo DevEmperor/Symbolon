@@ -1,5 +1,6 @@
 package net.devemperor.symbolon
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Bundle
@@ -22,14 +23,19 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.devemperor.symbolon.core.Button
 import net.devemperor.symbolon.ui.AirSettings
+import net.devemperor.symbolon.ui.AppsScreen
+import net.devemperor.symbolon.ui.CommandScreen
 import net.devemperor.symbolon.ui.ConnectScreen
 import net.devemperor.symbolon.ui.ConnectionSettings
 import net.devemperor.symbolon.ui.ControlPadView
 import net.devemperor.symbolon.ui.FeaturesScreen
 import net.devemperor.symbolon.ui.GesturesScreen
 import net.devemperor.symbolon.ui.MainScreen
+import net.devemperor.symbolon.ui.PcFilesScreen
+import net.devemperor.symbolon.ui.PermissionsScreen
 import net.devemperor.symbolon.ui.SettingsScreen
 import net.devemperor.symbolon.ui.SymbolonTheme
+import net.devemperor.symbolon.ui.TabletScreen
 import net.devemperor.symbolon.ui.TouchpadSettings
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) follow(intent)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
@@ -49,7 +56,10 @@ class MainActivity : ComponentActivity() {
                 bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 if (state.steering && !state.keyboard) bars.hide(WindowInsetsCompat.Type.systemBars())
                 else bars.show(WindowInsetsCompat.Type.systemBars())
-                if (state.steering) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            // slides are talked about for longer than a screen stays on, that is why the remote counts as well
+            LaunchedEffect(state.stayOn) {
+                if (state.stayOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             // while the phone is waved about as an air mouse, the screen must not turn
@@ -62,7 +72,12 @@ class MainActivity : ComponentActivity() {
                     when (state.screen) {
                         Screen.CONNECT -> ConnectScreen(model, state)
                         Screen.MAIN -> MainScreen(model, state, onPad = { pad = it })
-                        Screen.FEATURES, Screen.SET_FEATURES -> FeaturesScreen(model, state)
+                        Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
+                        Screen.PC_FILES -> PcFilesScreen(model, state)
+                        Screen.COMMAND -> CommandScreen(model, state)
+                        Screen.TABLET -> TabletScreen(model, state)
+                        Screen.SET_FEATURES -> FeaturesScreen(model, state)
+                        Screen.SET_APPS -> AppsScreen(model)
                         Screen.SETTINGS -> SettingsScreen(model, state)
                         Screen.SET_TOUCHPAD -> TouchpadSettings(model, state)
                         Screen.SET_AIR -> AirSettings(model, state)
@@ -73,6 +88,17 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = state.keyboard || state.screen.parent != null && state.pc != null) { model.back() }
             }
         }
+    }
+
+    /** Notifications lead to a page of the app. */
+    private fun follow(intent: Intent?) {
+        intent?.getStringExtra("screen")?.let { name -> Screen.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) model.show(it) }
+        intent?.getStringExtra("tab")?.let { name -> Tab.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) { model.show(Screen.MAIN); model.setTab(it) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
     }
 
     override fun onStart() {

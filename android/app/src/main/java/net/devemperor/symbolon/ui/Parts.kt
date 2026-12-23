@@ -1,7 +1,7 @@
 package net.devemperor.symbolon.ui
 
-import android.app.Activity
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -25,14 +25,17 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,11 +67,17 @@ import net.devemperor.symbolon.R
 @Composable
 fun isLandscape() = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-/** A page with a title. [below] stays at the bottom of the screen, or at the side when the phone lies on its side. */
+/**
+ * A page with a title. [below] stays at the bottom of the screen, or at the side when the phone lies on its side.
+ * [buttons] stay at the bottom in any case.
+ */
 @Composable
-fun Page(title: String, onBack: (() -> Unit)?, below: (@Composable (Modifier) -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Page(
+    title: String, onBack: (() -> Unit)?, below: (@Composable (Modifier) -> Unit)? = null, buttons: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val list: @Composable (Modifier) -> Unit = { modifier ->
-        Box(modifier, contentAlignment = Alignment.TopCenter) {
+        Box(modifier) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
                 content()
                 Spacer(Modifier.height(24.dp))
@@ -89,6 +98,10 @@ fun Page(title: String, onBack: (() -> Unit)?, below: (@Composable (Modifier) ->
         } else {
             list(Modifier.weight(1f).fillMaxWidth())
             below?.invoke(Modifier.fillMaxWidth().height(230.dp).padding(horizontal = 12.dp, vertical = 10.dp))
+            if (buttons != null) Row(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
+                Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically, buttons,
+            )
         }
     }
 }
@@ -124,6 +137,16 @@ fun Entry(
         trailing()
     }
 }
+
+/** A question before something happens. [yes] is the name of what happens. */
+@Composable
+fun Question(title: String, text: String?, yes: String, close: () -> Unit, act: () -> Unit) = AlertDialog(
+    onDismissRequest = close,
+    title = { Text(title, fontSize = 20.sp) },
+    text = text?.let { { Text(it) } },
+    confirmButton = { TextButton(onClick = { close(); act() }) { Text(yes) } },
+    dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+)
 
 @Composable
 fun Choice(title: Int, more: Int?, value: Boolean, onChange: (Boolean) -> Unit) = Row(
@@ -163,6 +186,23 @@ fun Level(title: Int, more: Int?, value: Float, range: ClosedFloatingPointRange<
 
 // --- permissions --------------------------------------------------------------------------------------------
 
+/**
+ * Lets Android ask for permissions. [answered] gets true if there was no question at all, because the user has refused
+ * for good.
+ */
+@Composable
+fun rememberQuestion(answered: (silent: Boolean) -> Unit): (List<String>) -> Unit {
+    var asked by remember { mutableLongStateOf(0L) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        // nobody reads and answers a question that fast
+        answered(answers.values.any { !it } && SystemClock.elapsedRealtime() - asked < 350)
+    }
+    return { permissions ->
+        asked = SystemClock.elapsedRealtime()
+        launcher.launch(permissions.toTypedArray())
+    }
+}
+
 class PermissionState(val granted: Boolean, val ask: () -> Unit)
 
 /** Whether Android allows all of [permissions], and the way to ask for what is missing. */
@@ -182,18 +222,14 @@ fun rememberPermissions(vararg permissions: Permission): PermissionState {
         check()
         onPauseOrDispose {}
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+    val question = rememberQuestion { silent ->
         check()
-        // refused for good: Android shows no question any more, only its settings help
-        val activity = context as? Activity
-        if (answers.any { (name, yes) -> !yes && activity?.shouldShowRequestPermissionRationale(name) == false }) {
-            runCatching { context.startActivity(Permission.appPage(context)) }
-        }
+        if (silent) runCatching { context.startActivity(Permission.appPage(context)) }
     }
     return PermissionState(granted) {
         val missing = permissions.filterNot { it.granted(context) }
         val questions = missing.flatMap { it.runtime }.distinct()
-        if (questions.isNotEmpty()) launcher.launch(questions.toTypedArray())
+        if (questions.isNotEmpty()) question(questions)
         else missing.firstNotNullOfOrNull { it.page(context) }?.let { page -> runCatching { context.startActivity(page) } }
     }
 }

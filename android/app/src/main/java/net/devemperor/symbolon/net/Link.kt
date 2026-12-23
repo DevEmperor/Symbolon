@@ -15,8 +15,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import net.devemperor.symbolon.core.PointerSink
 
-/** A PC this phone is paired with. */
-data class Pc(val id: String, val name: String, val address: String, val key: String)
+/** A PC this phone is paired with. [macs] are the numbers of its network cards, to wake it. */
+data class Pc(val id: String, val name: String, val address: String, val key: String, val macs: List<String> = emptyList())
 
 enum class LinkState { OFF, CONNECTING, CONNECTED, NOT_PAIRED }
 
@@ -138,6 +138,14 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
     fun text(text: String) {
         for (piece in text.toPieces()) event(Wire.EVENT_TEXT, piece.toByteArray())
+    }
+
+    /** The drawing tablet. Everything from 0 to 1; [state] is made of the PEN_ numbers. */
+    fun pen(x: Float, y: Float, pressure: Float, state: Int) {
+        fun part(value: Float) = (value.coerceIn(0f, 1f) * 65535).roundToInt()
+        val payload = ByteBuffer.allocate(7)
+        for (value in listOf(x, y, pressure)) payload.putShort(part(value).toShort())
+        event(Wire.EVENT_PEN, payload.put(state.toByte()).array())
     }
 
     fun erase(count: Int) = event(Wire.EVENT_ERASE, byteArrayOf((count shr 8).toByte(), count.toByte()))

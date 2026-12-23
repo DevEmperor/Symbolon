@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.R
@@ -103,7 +104,10 @@ private fun Content(model: AppModel, state: UiState, onPad: (ControlPadView?) ->
     Box(modifier.padding(horizontal = 12.dp)) {
         when (state.tab) {
             Tab.TOUCHPAD, Tab.AIR -> Pad(model, state, state.tab == Tab.AIR, connected, Modifier.fillMaxSize(), onPad)
-            Tab.REMOTE -> RemotePanel(model, connected)
+            Tab.REMOTE -> {
+                val links by model.hub.links.collectAsStateWithLifecycle()
+                RemotePanel(model, links.find { it.id == state.pc?.id }, connected)
+            }
             Tab.PC -> PcPage(model, state)
         }
         if (!connected) NotConnected(model, state)
@@ -200,8 +204,18 @@ private fun NotConnected(model: AppModel, state: UiState) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(18.dp))
+        val macs = state.pc?.macs.orEmpty()
         if (lost) Button(onClick = { model.show(Screen.CONNECT) }) { Text(stringResource(R.string.overlay_pair_again)) }
-        else TextButton(onClick = { model.show(Screen.CONNECT) }) { Text(stringResource(R.string.overlay_other_pc)) }
+        else if (macs.isNotEmpty() && model.network.available) {
+            // it takes the PC a while: the button says that something has happened
+            var called by remember { mutableStateOf(false) }
+            Button(onClick = { called = true; model.hub.pcControl.wake(macs) }, enabled = !called) { Text(stringResource(if (called) R.string.overlay_waking else R.string.overlay_wake)) }
+            LaunchedEffect(called) {
+                delay(15_000)
+                called = false
+            }
+        }
+        if (!lost) TextButton(onClick = { model.show(Screen.CONNECT) }) { Text(stringResource(R.string.overlay_other_pc)) }
     }
 }
 

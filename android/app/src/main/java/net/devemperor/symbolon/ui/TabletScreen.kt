@@ -1,0 +1,145 @@
+package net.devemperor.symbolon.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import net.devemperor.symbolon.AppModel
+import net.devemperor.symbolon.R
+import net.devemperor.symbolon.UiState
+import net.devemperor.symbolon.net.Link
+import net.devemperor.symbolon.net.LinkState
+import net.devemperor.symbolon.net.Wire
+
+/** The whole screen is a drawing tablet. A pen draws with pressure, without one a finger does. */
+@Composable
+fun TabletScreen(model: AppModel, state: UiState) = Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+    AndroidView(
+        { context -> TabletView(context, model.link) },
+        Modifier.fillMaxSize().padding(10.dp),
+        update = {
+            it.enabledInput = state.link == LinkState.CONNECTED
+            it.contentDescription = it.resources.getString(R.string.tablet)
+        },
+    )
+    if (state.link != LinkState.CONNECTED) Hint(stringResource(R.string.not_connected), Modifier.align(Alignment.Center))
+    IconButton(model::back, Modifier.align(Alignment.TopEnd).padding(14.dp)) {
+        Icon(Icons.Outlined.Close, stringResource(R.string.tablet_close), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@SuppressLint("ViewConstructor")
+private class TabletView(context: Context, private val link: Link) : View(context) {
+    var enabledInput = true
+    private val dp = resources.displayMetrics.density
+    private val hint = context.getString(R.string.tablet_hint)
+    /** Once a pen has been seen, the hand that rests on the screen must not draw. */
+    private var hasPen = false
+    private var drawing = -1
+    private var used = false
+    private val area = RectF()
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * dp
+        color = 0xff3a353d.toInt()
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.SURFACE }
+    private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Palette.TEXT_DIM
+        textSize = 15 * resources.displayMetrics.scaledDensity
+        textAlign = Paint.Align.CENTER
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = area.set(dp, dp, w - dp, h - dp)
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawRoundRect(area, 18 * dp, 18 * dp, fill)
+        canvas.drawRoundRect(area, 18 * dp, 18 * dp, edge)
+        if (!used) canvas.drawText(hint, area.centerX(), area.centerY(), words)
+    }
+
+    private fun isPen(tool: Int) = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
+
+    private fun send(event: MotionEvent, index: Int, down: Boolean) {
+        val tool = event.getToolType(index)
+        var state = Wire.PEN_NEAR
+        if (down) state = state or Wire.PEN_DOWN
+        if (event.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_SECONDARY) != 0) state = state or Wire.PEN_BUTTON
+        if (tool == MotionEvent.TOOL_TYPE_ERASER) state = state or Wire.PEN_ERASER
+        fun point(x: Float, y: Float, pressure: Float) =
+            // a finger has no real pressure
+            link.pen((x - area.left) / area.width(), (y - area.top) / area.height(), if (!down) 0f else if (isPen(tool)) pressure else 0.5f, state)
+        for (i in 0 until event.historySize) point(event.getHistoricalX(index, i), event.getHistoricalY(index, i), event.getHistoricalPressure(index, i))
+        point(event.getX(index), event.getY(index), event.getPressure(index))
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!enabledInput) return true
+        val index = event.actionIndex
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val pen = isPen(event.getToolType(index))
+                if (pen && !hasPen) {
+                    // a hand that was there before the pen
+                    if (drawing >= 0) link.pen(0f, 0f, 0f, 0)
+                    drawing = -1
+                    hasPen = true
+                }
+                if (drawing < 0 && (pen || !hasPen)) {
+                    requestUnbufferedDispatch(event)
+                    drawing = event.getPointerId(index)
+                    if (!used) invalidate()
+                    used = true
+                    send(event, index, true)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> event.findPointerIndex(drawing).takeIf { it >= 0 }?.let { send(event, it, true) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(index) == drawing) {
+                send(event, index, false)
+                if (!isPen(event.getToolType(index))) link.pen(0f, 0f, 0f, 0)
+                drawing = -1
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                link.pen(0f, 0f, 0f, 0)
+                drawing = -1
+            }
+        }
+        return true
+    }
+
+    /** The pen above the screen: the pointer already shows where the line would begin. */
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (!enabledInput || !isPen(event.getToolType(0))) return false
+        hasPen = true
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
+            if (drawing < 0) link.pen(0f, 0f, 0f, 0)
+        } else {
+            send(event, 0, false)
+        }
+        return true
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        link.pen(0f, 0f, 0f, 0)
+    }
+}

@@ -1,5 +1,6 @@
 package net.devemperor.symbolon.features
 
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,7 +11,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
+import net.devemperor.symbolon.MainActivity
+import net.devemperor.symbolon.Notes
 import net.devemperor.symbolon.PcLink
+import net.devemperor.symbolon.Permission
+import net.devemperor.symbolon.R
+import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.net.Message
 import org.json.JSONObject
 
@@ -65,8 +71,19 @@ class Status(hub: Hub) : Feature(hub) {
 }
 
 /** What the PC tells about itself. */
-data class PcInfo(val battery: Int? = null, val charging: Boolean = false, val locked: Boolean = false, val ringing: Boolean = false)
+data class PcInfo(
+    val battery: Int? = null,
+    val charging: Boolean = false,
+    val locked: Boolean = false,
+    val ringing: Boolean = false,
+    /** The PC lets its files be seen. */
+    val files: Boolean = false,
+    /** What it can do of "sleep", "restart", "shutdown", "screen-off" and "unlock". */
+    val power: Set<String> = emptySet(),
+    val awake: Boolean = false,
+)
 
+/** What the PC tells about itself, and short messages from it. */
 class PcStatus(hub: Hub) : Feature(hub) {
     /** By the id of the PC. */
     val info = MutableStateFlow<Map<String, PcInfo>>(emptyMap())
@@ -77,12 +94,36 @@ class PcStatus(hub: Hub) : Feature(hub) {
         val body = message.body
         when (message.type) {
             "pc-status" -> change(pc) {
-                it.copy(battery = if (body.has("battery")) body.getInt("battery") else null, charging = body.optBoolean("charging"), locked = body.optBoolean("locked"))
+                it.copy(
+                    battery = if (body.has("battery")) body.getInt("battery") else null, charging = body.optBoolean("charging"), locked = body.optBoolean("locked"),
+                    files = body.optBoolean("files"), power = body.optString("power").split(' ').filter(String::isNotEmpty).toSet(), awake = body.optBoolean("awake"),
+                )
             }
             "pc-ringing" -> change(pc) { it.copy(ringing = body.optBoolean("on")) }
+            "ping" -> Notes.show(context, "ping", Notes.builder(context, Notes.RECEIVED)
+                .setContentTitle(pc.pc.name)
+                .setContentText(message.text("text").ifEmpty { context.getString(R.string.ping) })
+                .setAutoCancel(true)
+                .build())
+            "ask-permission" -> askFor(pc)
             else -> return false
         }
         return true
+    }
+
+    /** Something on the PC needs a permission: shows the page with all of them. */
+    private fun askFor(pc: PcLink) {
+        val page = Intent(context, MainActivity::class.java).putExtra("screen", Screen.SET_PERMISSIONS.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (hub.visible || Permission.OVERLAY.granted(context)) {
+            if (runCatching { context.startActivity(page) }.isSuccess) return
+        }
+        val open = PendingIntent.getActivity(context, 6, page, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        Notes.show(context, "permission", Notes.builder(context, Notes.RECEIVED)
+            .setContentTitle(context.getString(R.string.permission_wanted, pc.pc.name))
+            .setContentText(context.getString(R.string.permission_wanted_more))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build())
     }
 
     override fun disconnected(pc: PcLink) = info.update { it - pc.id }

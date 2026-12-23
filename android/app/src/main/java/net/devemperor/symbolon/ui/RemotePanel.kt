@@ -1,7 +1,12 @@
 package net.devemperor.symbolon.ui
 
+import android.os.SystemClock
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,55 +22,121 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.VolumeDown
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.Keys
+import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.R
 
 /** Slides and music. The most used key, "next", is the largest: it has to be found without looking. */
 @Composable
-fun RemotePanel(model: AppModel, enabled: Boolean) {
+fun RemotePanel(model: AppModel, link: PcLink?, enabled: Boolean) {
+    val media: @Composable () -> Unit = {
+        Heading(R.string.remote_media)
+        MediaPanel(model, link, enabled)
+    }
     if (isLandscape()) {
         Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Slides(model, enabled) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Media(model, enabled) }
+            Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Slides(model, link, enabled) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { media() }
         }
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Media(model, enabled)
-            Slides(model, enabled)
+            media()
+            Slides(model, link, enabled)
             Spacer(Modifier.height(4.dp))
         }
     }
 }
 
+/** How long the talk has been going on. Runs from "Start" to "End", a tap on it begins again. */
 @Composable
-private fun Slides(model: AppModel, enabled: Boolean) {
-    Heading(R.string.remote_slides)
+private fun Clock(began: Long, restart: () -> Unit) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(began) {
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            delay(500)
+        }
+    }
+    TextButton(restart) {
+        Text(DateUtils.formatElapsedTime((now - began).coerceAtLeast(0) / 1000), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+    }
+}
+
+/** As long as it is held, the movements of the phone move a red spot on the screen of the PC. */
+@Composable
+private fun LaserKey(model: AppModel, link: PcLink, enabled: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    var on by remember { mutableStateOf(false) }
+    if (on) DisposableEffect(link) {
+        val steering = GyroSteering(context, model.state.value.settings) { dx, dy -> model.hub.pcControl.laser(link, true, dx, dy) }
+        model.hub.pcControl.laser(link, true)
+        steering.start()
+        onDispose {
+            steering.stop()
+            model.hub.pcControl.laser(link, false)
+        }
+    }
+    val name = stringResource(R.string.remote_laser)
+    Box(
+        modifier.heightIn(min = 54.dp).clip(RoundedCornerShape(18.dp))
+            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .semantics { contentDescription = name }
+            .pointerInput(enabled) {
+                if (enabled) awaitEachGesture {
+                    awaitFirstDown()
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    on = true
+                    waitForUpOrCancellation()
+                    on = false
+                }
+            }.padding(8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Label(R.string.remote_laser) }
+}
+
+@Composable
+private fun Slides(model: AppModel, link: PcLink?, enabled: Boolean) {
+    var began by rememberSaveable { mutableLongStateOf(0L) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Heading(R.string.remote_slides)
+        if (began != 0L) Clock(began) { began = SystemClock.elapsedRealtime() }
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BigKey(Modifier.weight(1f), 148.dp, enabled, onClick = { model.press(Keys.PAGE_UP) }) { Label(R.string.remote_previous, 17) }
         BigKey(Modifier.weight(2f), 148.dp, enabled, MaterialTheme.colorScheme.primaryContainer, onClick = { model.press(Keys.PAGE_DOWN) }) {
@@ -73,25 +144,11 @@ private fun Slides(model: AppModel, enabled: Boolean) {
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BigKey(Modifier.weight(1f), 54.dp, enabled, onClick = { model.press(Keys.F1 + 4) }) { Label(R.string.remote_start) }
+        BigKey(Modifier.weight(1f), 54.dp, enabled, onClick = { model.press(Keys.F1 + 4); began = SystemClock.elapsedRealtime() }) { Label(R.string.remote_start) }
         BigKey(Modifier.weight(1f), 54.dp, enabled, onClick = { model.press(Keys.PERIOD) }) { Label(R.string.remote_black) }
-        BigKey(Modifier.weight(1f), 54.dp, enabled, onClick = { model.press(Keys.ESC) }) { Label(R.string.remote_end) }
+        BigKey(Modifier.weight(1f), 54.dp, enabled, onClick = { model.press(Keys.ESC); began = 0 }) { Label(R.string.remote_end) }
     }
-}
-
-@Composable
-private fun Media(model: AppModel, enabled: Boolean) {
-    Heading(R.string.remote_media)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        IconKey(Icons.Outlined.SkipPrevious, R.string.remote_track_previous, enabled) { model.press(Keys.PREVIOUS_TRACK) }
-        IconKey(Icons.Outlined.PlayArrow, R.string.remote_play, enabled) { model.press(Keys.PLAY_PAUSE) }
-        IconKey(Icons.Outlined.SkipNext, R.string.remote_track_next, enabled) { model.press(Keys.NEXT_TRACK) }
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        IconKey(Icons.AutoMirrored.Outlined.VolumeDown, R.string.remote_volume_down, enabled) { model.press(Keys.VOLUME_DOWN) }
-        IconKey(Icons.AutoMirrored.Outlined.VolumeOff, R.string.remote_mute, enabled) { model.press(Keys.MUTE) }
-        IconKey(Icons.AutoMirrored.Outlined.VolumeUp, R.string.remote_volume_up, enabled) { model.press(Keys.VOLUME_UP) }
-    }
+    if (link != null && GyroSteering.available(LocalContext.current)) LaserKey(model, link, enabled, Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -103,7 +160,7 @@ private fun Label(text: Int, size: Int = 15) = Text(stringResource(text), fontSi
     fontWeight = if (size > 15) FontWeight.SemiBold else FontWeight.Normal)
 
 @Composable
-private fun RowScope.IconKey(icon: ImageVector, name: Int, enabled: Boolean, onClick: () -> Unit) =
+fun RowScope.IconKey(icon: ImageVector, name: Int, enabled: Boolean, onClick: () -> Unit) =
     BigKey(Modifier.weight(1f), 60.dp, enabled, onClick = onClick) { Icon(icon, stringResource(name), Modifier.size(28.dp)) }
 
 @Composable

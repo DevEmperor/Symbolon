@@ -3,7 +3,7 @@ package net.devemperor.symbolon
 import android.content.SharedPreferences
 import androidx.core.content.edit
 
-/** Everything that can be changed on the settings pages. */
+/** Everything that can be changed on the settings pages. What needs a permission only works once Android agrees. */
 data class Settings(
     // touchpad
     val pointerSpeed: Float = 1f,
@@ -25,7 +25,18 @@ data class Settings(
     val clipboardOnOpen: Boolean = false,
     val battery: Boolean = true,
     /** Links from the PC open at once, not only after a tap on the notification. */
-    val openLinks: Boolean = false,
+    val openLinks: Boolean = true,
+    val notifications: Boolean = true,
+    val calls: Boolean = true,
+    val messages: Boolean = true,
+    /** The PC may look at the files of the phone. */
+    val browsing: Boolean = true,
+    /** Mouse and keyboard of the PC work here. */
+    val control: Boolean = true,
+    /** The PC shows and controls what plays here. */
+    val phoneMedia: Boolean = true,
+    /** The music of the PC in the notification area and on the lock screen. */
+    val mediaNotification: Boolean = true,
 ) {
     fun save(store: SharedPreferences) = store.edit {
         putFloat("pointerSpeed", pointerSpeed)
@@ -42,6 +53,13 @@ data class Settings(
         putBoolean("clipboardOnOpen", clipboardOnOpen)
         putBoolean("battery", battery)
         putBoolean("openLinks", openLinks)
+        putBoolean("notifications", notifications)
+        putBoolean("calls", calls)
+        putBoolean("messages", messages)
+        putBoolean("browsing", browsing)
+        putBoolean("control", control)
+        putBoolean("phoneMedia", phoneMedia)
+        putBoolean("mediaNotification", mediaNotification)
     }
 
     companion object {
@@ -61,6 +79,13 @@ data class Settings(
                 clipboardOnOpen = store.getBoolean("clipboardOnOpen", clipboardOnOpen),
                 battery = store.getBoolean("battery", battery),
                 openLinks = store.getBoolean("openLinks", openLinks),
+                notifications = store.getBoolean("notifications", notifications),
+                calls = store.getBoolean("calls", calls),
+                messages = store.getBoolean("messages", messages),
+                browsing = store.getBoolean("browsing", browsing),
+                control = store.getBoolean("control", control),
+                phoneMedia = store.getBoolean("phoneMedia", phoneMedia),
+                mediaNotification = store.getBoolean("mediaNotification", mediaNotification),
             )
         }
     }

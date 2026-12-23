@@ -89,6 +89,8 @@ object Notes {
     const val FILES = "files"
     const val RECEIVED = "received"
     const val RING = "ring"
+    const val PC = "pc"
+    const val MEDIA = "media"
 
     fun createChannels(context: Context) {
         fun channel(id: String, name: Int, importance: Int, change: NotificationChannel.() -> Unit = {}) =
@@ -97,6 +99,8 @@ object Notes {
             channel(CONNECTION, R.string.channel_connection, NotificationManager.IMPORTANCE_LOW) { setShowBadge(false) },
             channel(FILES, R.string.channel_files, NotificationManager.IMPORTANCE_LOW),
             channel(RECEIVED, R.string.channel_received, NotificationManager.IMPORTANCE_HIGH),
+            channel(PC, R.string.channel_pc, NotificationManager.IMPORTANCE_DEFAULT),
+            channel(MEDIA, R.string.channel_media, NotificationManager.IMPORTANCE_LOW) { setShowBadge(false) },
             channel(RING, R.string.channel_ring, NotificationManager.IMPORTANCE_HIGH) { setSound(null, null) },
         ))
     }

@@ -28,12 +28,18 @@ class SymbolonApp : Application() {
 enum class Screen(val parent: Screen? = null) {
     MAIN,
     CONNECT(MAIN),
-    FEATURES(MAIN),
+    /** After pairing. */
+    PERMISSIONS(MAIN),
+    PC_FILES(MAIN),
+    COMMAND(MAIN),
+    TABLET(MAIN),
     SETTINGS(MAIN),
     SET_TOUCHPAD(SETTINGS),
     SET_AIR(SETTINGS),
     SET_CONNECTION(SETTINGS),
     SET_FEATURES(SETTINGS),
+    SET_APPS(SET_FEATURES),
+    SET_PERMISSIONS(SETTINGS),
     GESTURES(SETTINGS),
 }
 
@@ -60,8 +66,9 @@ data class UiState(
 ) {
     val pc get() = pcs.firstOrNull()
 
-    /** Pointer or keys are in use, so every swipe belongs to the PC. */
-    val steering get() = screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR)
+    /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
+    val steering get() = screen == Screen.TABLET || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR)
+    val stayOn get() = steering || screen == Screen.MAIN && tab == Tab.REMOTE
 }
 
 /** What the screens show and do. Pointer and keys go through [link], everything else through the [hub]. */
@@ -106,7 +113,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         val isNew = hub.pcs.value.none { it.id == pc.id }
         hub.use(pc)
         pairing.value = null
-        mutableState.update { it.copy(screen = if (isNew) Screen.FEATURES else Screen.MAIN, pcs = hub.pcs.value, roundTrip = null, paused = false, holds = emptyMap()) }
+        mutableState.update { it.copy(screen = if (isNew && Permission.entries.any { p -> !p.granted(hub.app) }) Screen.PERMISSIONS else Screen.MAIN,pcs = hub.pcs.value, roundTrip = null, paused = false, holds = emptyMap()) }
         if (visible) link.connect(pc)
     }
 

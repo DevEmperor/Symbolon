@@ -122,6 +122,12 @@ class LocalNetwork(context: Context) {
     private fun toInt(address: InetAddress) = ByteBuffer.wrap(address.address).getInt()
     private fun toAddress(value: Int) = InetAddress.getByAddress(ByteBuffer.allocate(4).putInt(value).array())
 
+    /** The address that reaches every device of the Wi-Fi. */
+    fun broadcasts(): List<InetAddress> {
+        val own = ownAddress()?.takeIf { it.prefixLength in 1..30 } ?: return emptyList()
+        return listOf(toAddress(toInt(own.address) or (-1 ushr own.prefixLength)))
+    }
+
     /** Asks for PCs with a broadcast, and the addresses in [known] directly. */
     fun search(socket: DatagramSocket, nonce: ByteArray, known: List<String> = emptyList()) {
         ask(socket, nonce, InetAddress.getByName("255.255.255.255"))

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Taps, swipes and text from the PC. No events are asked for: the app does not watch what happens on the phone. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/permission_control_long"
+    android:notificationTimeout="1000"
+    android:settingsActivity="net.devemperor.symbolon.MainActivity"
+    android:summary="@string/permission_control_why" />

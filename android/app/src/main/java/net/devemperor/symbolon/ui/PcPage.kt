@@ -23,9 +23,15 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ContentPasteGo
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,10 +60,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.devemperor.symbolon.AppModel
+import net.devemperor.symbolon.Identity
 import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.R
+import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.UiState
-import net.devemperor.symbolon.core.Action
+import net.devemperor.symbolon.features.PcCommand
 import net.devemperor.symbolon.features.PcInfo
 import net.devemperor.symbolon.features.Transfer
 import net.devemperor.symbolon.net.LinkState
@@ -79,16 +87,91 @@ fun PcPage(model: AppModel, state: UiState) {
             }
             Transfers(model)
             Share(model, link)
-            Section(R.string.pc_more)
-            Entry(stringResource(R.string.pc_lock), icon = Icons.Outlined.Lock, onClick = { model.link.action(Action.LOCK) })
-            Entry(
-                stringResource(if (info.ringing) R.string.pc_ring_stop else R.string.pc_ring),
-                stringResource(R.string.pc_ring_more), Icons.Outlined.NotificationsActive,
-                onClick = { model.hub.pcStatus.ring(link, !info.ringing) },
-            )
+            Tools(model, info)
+            Commands(model, link)
+            ThisPc(model, link, info)
             Spacer(Modifier.height(16.dp))
         }
     }
+}
+
+@Composable
+private fun Tools(model: AppModel, info: PcInfo) {
+    Section(R.string.pc_tools)
+    if (info.files) Entry(stringResource(R.string.pc_files), stringResource(R.string.pc_files_more), Icons.Outlined.FolderOpen, onClick = { model.show(Screen.PC_FILES) })
+    Entry(stringResource(R.string.tablet), stringResource(R.string.tablet_more), Icons.Outlined.Draw, onClick = { model.show(Screen.TABLET) })
+}
+
+@Composable
+private fun Commands(model: AppModel, link: PcLink) {
+    val all by model.hub.pcControl.commands.collectAsStateWithLifecycle()
+    val commands = all[link.id].orEmpty()
+    var asking by remember { mutableStateOf<PcCommand?>(null) }
+    fun start(command: PcCommand) {
+        model.hub.pcControl.start(link, command)
+        model.show(Screen.COMMAND)
+    }
+    Section(R.string.commands)
+    if (commands.isEmpty()) Hint(stringResource(R.string.commands_none), Modifier.padding(vertical = 8.dp))
+    for (command in commands) Entry(command.name, icon = Icons.Outlined.Terminal, onClick = { if (command.ask) asking = command else start(command) })
+    asking?.let { command ->
+        Question(stringResource(R.string.command_ask, command.name), null, stringResource(R.string.command_run), { asking = null }) { start(command) }
+    }
+}
+
+@Composable
+private fun ThisPc(model: AppModel, link: PcLink, info: PcInfo) {
+    val context = LocalContext.current
+    val control = model.hub.pcControl
+    var power by remember { mutableStateOf(false) }
+    Section(R.string.pc_more)
+    if (info.locked && "unlock" in info.power) {
+        Entry(stringResource(R.string.pc_unlock), stringResource(R.string.pc_unlock_more), Icons.Outlined.LockOpen, onClick = {
+            Identity.confirm(context, context.getString(R.string.pc_unlock_who, link.pc.name)) { control.power(link, "unlock") }
+        })
+    } else {
+        Entry(stringResource(R.string.pc_lock), icon = Icons.Outlined.Lock, onClick = { control.power(link, "lock") })
+    }
+    if (info.power.any { it != "unlock" }) Entry(stringResource(R.string.pc_power), stringResource(R.string.pc_power_more), Icons.Outlined.PowerSettingsNew, onClick = { power = true })
+    Entry(
+        stringResource(if (info.ringing) R.string.pc_ring_stop else R.string.pc_ring),
+        stringResource(R.string.pc_ring_more), Icons.Outlined.NotificationsActive,
+        onClick = { model.hub.pcStatus.ring(link, !info.ringing) },
+    )
+    if (power) PowerDialog(info, { power = false }) { control.power(link, it) }
+}
+
+private val POWER = listOf(
+    "screen-off" to R.string.power_screen_off, "sleep" to R.string.power_sleep, "restart" to R.string.power_restart, "shutdown" to R.string.power_shutdown,
+)
+
+/** What cannot be taken back asks once more. */
+@Composable
+private fun PowerDialog(info: PcInfo, close: () -> Unit, act: (String) -> Unit) {
+    var sure by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val chosen = sure
+    if (chosen != null) {
+        Question(stringResource(if (chosen.first == "restart") R.string.power_restart_ask else R.string.power_shutdown_ask), stringResource(R.string.power_ask_more), stringResource(chosen.second), close) { act(chosen.first) }
+        return
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        confirmButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.pc_power), fontSize = 20.sp) },
+        text = {
+            Column {
+                for ((action, name) in POWER) if (action in info.power) {
+                    Text(stringResource(name), fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        if (action == "restart" || action == "shutdown") sure = action to name
+                        else {
+                            act(action)
+                            close()
+                        }
+                    }.padding(vertical = 14.dp))
+                }
+            }
+        },
+    )
 }
 
 /** The pointer works, but not the rest: this happens for a moment after connecting, or with an old PC program. */

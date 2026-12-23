@@ -15,8 +15,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import net.devemperor.symbolon.features.Calls
 import net.devemperor.symbolon.features.Clipboards
+import net.devemperor.symbolon.features.Files
+import net.devemperor.symbolon.features.Media
+import net.devemperor.symbolon.features.Messages
+import net.devemperor.symbolon.features.Notifications
+import net.devemperor.symbolon.features.PcControl
+import net.devemperor.symbolon.features.PcFiles
 import net.devemperor.symbolon.features.PcStatus
+import net.devemperor.symbolon.features.PhoneControl
 import net.devemperor.symbolon.features.Ringer
 import net.devemperor.symbolon.features.Sharing
 import net.devemperor.symbolon.features.Status
@@ -65,7 +73,16 @@ class Hub(val app: Application) {
     val clipboards = Clipboards(this)
     val sharing = Sharing(this)
     val ringer = Ringer(this)
-    private val features = listOf(Status(this), pcStatus, clipboards, sharing, ringer)
+    val notifications = Notifications(this)
+    val calls = Calls(this)
+    val messages = Messages(this)
+    val media = Media(this)
+    val pcFiles = PcFiles(this)
+    val pcControl = PcControl(this)
+    val phoneControl = PhoneControl(this)
+    private val features = listOf(
+        Status(this), pcStatus, clipboards, sharing, ringer, notifications, calls, messages, media, Files(this), pcControl, phoneControl,
+    )
 
     private val power = app.getSystemService(PowerManager::class.java)
     val awake get() = visible || power.isInteractive
@@ -82,6 +99,7 @@ class Hub(val app: Application) {
 
     init {
         network.watch { if (running) links.value.forEach { it.wake() } }
+        notifications.onListening = { media.listening(it != null) }
     }
 
     // --- running or not -------------------------------------------------------------------------------------
@@ -176,13 +194,17 @@ class Hub(val app: Application) {
 
     private fun loadPcs(): List<Pc> = runCatching {
         val list = JSONArray(store.getString("pcs", "[]"))
-        (0 until list.length()).map { list.getJSONObject(it) }.map { Pc(it.getString("id"), it.getString("name"), it.getString("address"), it.getString("key")) }
+        (0 until list.length()).map { list.getJSONObject(it) }.map {
+            Pc(it.getString("id"), it.getString("name"), it.getString("address"), it.getString("key"), it.optString("macs").split(' ').filter(String::isNotEmpty))
+        }
     }.getOrDefault(emptyList())
 
     private fun savePcs() {
         val list = JSONArray()
         pcs.value = links.value.map { it.pc }
-        for (pc in pcs.value) with(pc) { list.put(JSONObject().put("id", id).put("name", name).put("address", address).put("key", key)) }
+        for (pc in pcs.value) with(pc) {
+            list.put(JSONObject().put("id", id).put("name", name).put("address", address).put("key", key).put("macs", macs.joinToString(" ")))
+        }
         store.edit { putString("pcs", list.toString()) }
     }
 
@@ -212,9 +234,14 @@ class Hub(val app: Application) {
         for (link in links.value) if (link.connected) link.send(type, JSONObject(body.toString()), blob)
     }
 
-    /** What the user has allowed, so that the PC only offers what works. */
+    /** What the PC can count on, and if not, whether the user has switched it off here or Android does not permit it. */
     fun tellPermissions(link: PcLink? = null) {
-        val can = Permission.entries.associate { it.key to it.granted(app) }
+        val s = settings.value
+        val off = mapOf(
+            Permission.NOTIFICATIONS to !s.notifications, Permission.CALLS to !s.calls, Permission.SMS to !s.messages,
+            Permission.FILES to !s.browsing, Permission.CONTROL to !s.control,
+        )
+        val can = Permission.entries.associate { it.key to if (off[it] == true) "off" else if (it.granted(app)) "yes" else "permission" }
         for (to in link?.let(::listOf) ?: links.value) to.send("can", JSONObject(can))
     }
 
@@ -228,6 +255,10 @@ class Hub(val app: Application) {
         this.settings.value = settings
         settings.save(store)
         if (before.background != settings.background) if (settings.background) LinkService.start(app) else LinkService.stop(app)
+        // the PC must not go on showing what has just been switched off
+        tellPermissions()
+        if (before.notifications != settings.notifications) notifications.switched()
+        if (before.phoneMedia != settings.phoneMedia || before.mediaNotification != settings.mediaNotification) media.switched()
     }
 
     companion object {

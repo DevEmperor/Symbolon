@@ -66,9 +66,9 @@ class PcLink(private val hub: Hub, pc: Pc) {
         hub.changed()
     }
 
-    fun rename(name: String) {
-        if (name.isEmpty() || name == pc.name) return
-        pc = pc.copy(name = name)
+    fun rename(name: String, macs: List<String> = pc.macs) {
+        if (name.isEmpty() || name == pc.name && macs == pc.macs) return
+        pc = pc.copy(name = name, macs = macs)
         hub.changed()
     }
 
@@ -154,7 +154,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
                 val message = socket.readMessage()
                 when (message.type) {
                     "alive" -> send("alive")
-                    "hello" -> rename(message.text("name"))
+                    "hello" -> rename(message.text("name"), message.text("macs").split(' ').filter(String::isNotEmpty))
                     "stream" -> answerStream(message.body.getLong("ticket").toInt())
                     else -> try {
                         hub.received(this, message)

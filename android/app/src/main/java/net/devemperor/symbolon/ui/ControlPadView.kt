@@ -9,19 +9,11 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
-import android.os.HandlerThread
-import android.os.Process
-import android.os.SystemClock
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
-import android.view.Surface
 import android.view.View
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -86,16 +78,17 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
             invalidate()
         }
 
-    private val sensors = context.getSystemService(SensorManager::class.java)
-    private val gyroscope: Sensor? = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-    private val gravity: Sensor? = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    val hasGyroscope get() = gyroscope != null
-
     @Volatile private var airSpeed = 1.0
     private val airLock = Any()
     private val air = AirPointer { dx, dy, time -> output.move(dx * airSpeed, dy * airSpeed, time) }.apply {
         onDrag = { buzz(HapticFeedbackConstants.CLOCK_TICK) }
     }
+    private val sensors = MotionSensors(
+        context,
+        { x, y, z, time -> synchronized(airLock) { air.gyroscope(x, y, z, time) } },
+        { x, y, z -> synchronized(airLock) { air.gravity(x, y, z) } },
+    )
+    val hasGyroscope get() = sensors.available
 
     /** Clicks of the touch surface and of the buttons take the same way. */
     private val clicks = object : PointerSink by output {
@@ -321,30 +314,6 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     // --- air mouse ------------------------------------------------------------------------------------------
 
-    private var sensorThread: HandlerThread? = null
-
-    private val sensorListener = object : SensorEventListener {
-        // sensors count from the start of the phone including its sleep, touches without it
-        private val clockDifference = SystemClock.elapsedRealtimeNanos() - System.nanoTime()
-
-        override fun onSensorChanged(event: SensorEvent) {
-            // the axes of the sensors stay with the phone, but right and left are those of the screen
-            val along = event.values[0].toDouble()
-            val across = event.values[1].toDouble()
-            val x = when (rotation) { Surface.ROTATION_90 -> -across; Surface.ROTATION_180 -> -along; Surface.ROTATION_270 -> across; else -> along }
-            val y = when (rotation) { Surface.ROTATION_90 -> along; Surface.ROTATION_180 -> -across; Surface.ROTATION_270 -> -along; else -> across }
-            val z = event.values[2].toDouble()
-            synchronized(airLock) {
-                if (event.sensor.type == Sensor.TYPE_GYROSCOPE) air.gyroscope(x, y, z, (event.timestamp - clockDifference) / 1000)
-                else air.gravity(x, y, z)
-            }
-        }
-
-        override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
-    }
-
-    @Volatile private var rotation = Surface.ROTATION_0
-
     private fun updateMode() {
         touchpad.onHold = if (airMode && settings.airHold) {
             { holding, time ->
@@ -373,25 +342,11 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
-        rotation = display?.rotation ?: Surface.ROTATION_0
+        sensors.turned()
     }
 
     private fun updateSensors() {
-        val wanted = airMode && isAttachedToWindow && windowVisibility == VISIBLE && gyroscope != null
-        if (wanted == (sensorThread != null)) return
-        if (wanted) {
-            rotation = display?.rotation ?: Surface.ROTATION_0
-            val thread = HandlerThread("sensors", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
-            val handler = Handler(thread.looper)
-            // 200 times a second, the most that is allowed without a further permission
-            sensors.registerListener(sensorListener, gyroscope, 5_000, 0, handler)
-            gravity?.let { sensors.registerListener(sensorListener, it, 20_000, 0, handler) }
-            sensorThread = thread
-        } else {
-            sensors.unregisterListener(sensorListener)
-            sensorThread?.quitSafely()
-            sensorThread = null
-        }
+        if (airMode && isAttachedToWindow && windowVisibility == VISIBLE) sensors.start() else sensors.stop()
     }
 
     override fun onAttachedToWindow() {
