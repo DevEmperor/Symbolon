@@ -558,6 +558,19 @@ void openWithDesktop(const QUrl &url)
         QDesktopServices::openUrl(url);
 }
 
+static void askFileManager(const QString &method, const QStringList &urls, const QUrl &otherwise)
+{
+    QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("/org/freedesktop/FileManager1"),
+                                                       QStringLiteral("org.freedesktop.FileManager1"), method);
+    call << urls << qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 5000));
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [watcher, otherwise] {
+        if (watcher->isError())
+            openWithDesktop(otherwise);
+        watcher->deleteLater();
+    });
+}
+
 void showInFileManager(const QStringList &paths)
 {
     if (paths.isEmpty())
@@ -567,15 +580,16 @@ void showInFileManager(const QStringList &paths)
     QStringList urls;
     for (const QString &path : paths)
         urls += QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
-    QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("/org/freedesktop/FileManager1"),
-                                                       QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("ShowItems"));
-    call << urls << qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 5000));
-    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [watcher, folder = QFileInfo(paths.first()).absolutePath()] {
-        if (watcher->isError())
-            openWithDesktop(QUrl::fromLocalFile(folder));
-        watcher->deleteLater();
-    });
+    askFileManager(QStringLiteral("ShowItems"), urls, QUrl::fromLocalFile(QFileInfo(paths.first()).absolutePath()));
+}
+
+void openInFileManager(QUrl folder)
+{
+    // KDE has a name of its own for WebDAV
+    folder.setScheme(qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QLatin1String("KDE")) ? QStringLiteral("webdav") : QStringLiteral("dav"));
+    if (pretendToOpen)
+        return pretendToOpen(QStringLiteral("folder ") + folder.toString(QUrl::FullyEncoded));
+    askFileManager(QStringLiteral("ShowFolders"), {folder.toString(QUrl::FullyEncoded)}, folder);
 }
 
 QString sizeText(qint64 bytes) { return QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeSIFormat); }

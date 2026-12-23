@@ -10,6 +10,8 @@
 
 namespace symbolon {
 
+class DavServer;
+
 class PhoneFiles : public Feature {
     Q_OBJECT
     // Maps with name, path, free and total: the storage of the phone and its memory cards
@@ -49,6 +51,8 @@ public:
     Q_INVOKABLE void openFile(const QString &path);
     Q_INVOKABLE void chooseUpload();
     Q_INVOKABLE void upload(const QList<QUrl> &urls);
+    // The folder that is shown, in the file manager of the desktop.
+    Q_INVOKABLE void showInFileManager();
 
     void disconnected() override;
 
@@ -77,6 +81,7 @@ private:
     std::shared_ptr<PhoneDisk> m_thumbs;
     QThreadPool m_pool;          // one after the other
     QThreadPool m_transferPool;
+    std::unique_ptr<DavServer> m_dav;
 };
 
 // "image://phone/<id of the phone>/<path>" shows the small picture of a file.

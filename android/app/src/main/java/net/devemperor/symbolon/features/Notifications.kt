@@ -1,15 +1,18 @@
 package net.devemperor.symbolon.features
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.os.Bundle
+import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -66,7 +69,10 @@ class Notifications(hub: Hub) : Feature(hub) {
 
     override fun connected(pc: PcLink) = sendAll(pc)
 
-    private fun sendAll(pc: PcLink) = worker.execute {
+    /** Other apps fill their notifications in the strangest ways. None of them may end this app. */
+    private fun work(task: () -> Unit) = worker.execute { runCatching(task).onFailure { Log.w("Symbolon", "Notification failed", it) } }
+
+    private fun sendAll(pc: PcLink) = work {
         val all = active()
         pc.send("notifications", JSONObject().put("keys", JSONArray(all.map { it.key })))
         for (note in all.sortedBy { it.postTime }) describe(note)?.let { (body, picture) -> pc.send("notification", body.put("known", true), picture) }
@@ -89,20 +95,20 @@ class Notifications(hub: Hub) : Feature(hub) {
 
     fun posted(note: StatusBarNotification) {
         if (!hub.settings.value.notifications || !wanted(note)) return
-        worker.execute {
-            val (body, picture) = describe(note) ?: return@execute
+        work {
+            val (body, picture) = describe(note) ?: return@work
             val before = sent.put(note.key, fingerprint(body))
-            if (before == fingerprint(body)) return@execute
-            if (before != null && note.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0) body.put("silent", true)
+            if (before == fingerprint(body)) return@work
+            if (before != null && note.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || hub.calls.alreadyTold(note.packageName)) body.put("silent", true)
             hub.broadcast("notification", body, picture)
         }
     }
 
-    fun gone(note: StatusBarNotification) = worker.execute {
+    fun gone(note: StatusBarNotification) = work {
         if (sent.remove(note.key) != null || wanted(note)) hub.broadcast("notification-gone", JSONObject().put("key", note.key))
     }
 
-    private fun fingerprint(body: JSONObject) = listOf("title", "text", "actions").joinToString("\n") { body.opt(it).toString() }
+    private fun fingerprint(body: JSONObject) = listOf("title", "text", "actions").joinToString("\n") { "${body.opt(it)}" }
 
     private fun describe(note: StatusBarNotification): Pair<JSONObject, ByteArray>? {
         val notification = note.notification
@@ -116,7 +122,8 @@ class Notifications(hub: Hub) : Feature(hub) {
             body.put("title", app).put("text", context.getString(R.string.notification_hidden))
             return body to picture(note, false)
         }
-        val (title, text) = words(notification)
+        val shown = words(notification)
+        val (title, text) = if (shown.second == concealed) message(note.packageName) ?: shown else shown
         if (title.isEmpty() && text.isEmpty()) return null
         body.put("title", title.ifEmpty { app }).put("text", text)
         val actions = JSONArray()
@@ -128,6 +135,16 @@ class Notifications(hub: Hub) : Feature(hub) {
         if (actions.length() > 0) body.put("actions", actions)
         return body to picture(note, true)
     }
+
+    /** What Android writes in place of a notification with a login code before it hands it on. */
+    private val concealed: String? by lazy {
+        val system = Resources.getSystem()
+        @SuppressLint("DiscouragedApi") val id = system.getIdentifier("redacted_notification_message", "string", "android")
+        if (id == 0) null else system.getString(id)
+    }
+
+    /** With the permission for text messages, the message itself can be read. */
+    private fun message(app: String) = if (app == Telephony.Sms.getDefaultSmsPackage(context)) hub.messages.justArrived() else null
 
     private fun words(notification: Notification): Pair<String, String> {
         val extras = notification.extras

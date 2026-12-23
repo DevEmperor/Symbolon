@@ -51,6 +51,12 @@ Item {
         }
         IconButton {
             visible: page.ready
+            iconName: "open"
+            tip: "Open in the file manager"
+            onClicked: page.files.showInFileManager()
+        }
+        IconButton {
+            visible: page.ready
             iconName: "refresh"
             tip: "Refresh"
             onClicked: page.files.refresh()
@@ -217,7 +223,22 @@ Item {
                 Rectangle {
                     anchors { fill: parent; margins: 2 }
                     color: Theme.surface
+                    Column {
+                        visible: picture.status === Image.Error && !photo.modelData.video
+                        anchors { left: parent.left; right: parent.right; margins: 10; verticalCenter: parent.verticalCenter }
+                        spacing: 8
+                        Icon { anchors.horizontalCenter: parent.horizontalCenter; iconName: "image"; size: 22; color: Theme.textFaint }
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideMiddle
+                            text: photo.modelData.name
+                            color: Theme.textDim
+                            font.pixelSize: 12
+                        }
+                    }
                     Image {
+                        id: picture
                         anchors { fill: parent; margins: photo.marked ? 8 : 0 }
                         source: photo.modelData.thumb
                         sourceSize: Qt.size(256, 256)

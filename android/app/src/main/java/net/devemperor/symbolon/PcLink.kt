@@ -120,6 +120,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
             }
             failures = 0
             serve(fresh)
+            if (failures > 0) pause()
         }
     }
 
@@ -165,6 +166,9 @@ class PcLink(private val hub: Hub, pc: Pc) {
             }
         } catch (_: IOException) {
             // gone; the loop above starts again
+        } catch (e: Exception) {
+            Log.w("Symbolon", "The connection ended with an error", e)
+            failures = 2
         } finally {
             socket.close()
             queue.add(Outgoing(null))
@@ -179,7 +183,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
         thread(name = "stream") {
             try {
                 openStream(JSONObject().put("kind", "answer"), ticket).use { stream -> hub.serveStream(this, stream.readMessage(), stream) }
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 Log.w("Symbolon", "Stream failed", e)
             }
         }

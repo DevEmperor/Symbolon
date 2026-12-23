@@ -109,6 +109,8 @@ class Hub(val app: Application) {
         if (settings.value.background && links.value.isNotEmpty()) LinkService.start(app)
         update()
         links.value.forEach { it.wake() }
+        // the user may come back from the system settings
+        tellPermissions()
         features.forEach { it.appeared() }
     }
 
@@ -234,6 +236,8 @@ class Hub(val app: Application) {
         for (link in links.value) if (link.connected) link.send(type, JSONObject(body.toString()), blob)
     }
 
+    private var told: Map<String, String>? = null
+
     /** What the PC can count on, and if not, whether the user has switched it off here or Android does not permit it. */
     fun tellPermissions(link: PcLink? = null) {
         val s = settings.value
@@ -242,6 +246,8 @@ class Hub(val app: Application) {
             Permission.FILES to !s.browsing, Permission.CONTROL to !s.control,
         )
         val can = Permission.entries.associate { it.key to if (off[it] == true) "off" else if (it.granted(app)) "yes" else "permission" }
+        if (link == null && can == told) return
+        told = can
         for (to in link?.let(::listOf) ?: links.value) to.send("can", JSONObject(can))
     }
 

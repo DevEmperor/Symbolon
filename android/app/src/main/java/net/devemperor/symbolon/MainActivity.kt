@@ -106,6 +106,12 @@ class MainActivity : ComponentActivity() {
         model.appeared()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // back from the system settings, where permissions are given and taken away
+        model.hub.tellPermissions()
+    }
+
     override fun onStop() {
         super.onStop()
         model.disappeared()

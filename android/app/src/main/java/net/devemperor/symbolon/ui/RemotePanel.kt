@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -152,8 +154,8 @@ private fun Slides(model: AppModel, link: PcLink?, enabled: Boolean) {
 }
 
 @Composable
-private fun Heading(text: Int) = Text(stringResource(text), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
-    modifier = Modifier.padding(start = 8.dp, top = 8.dp))
+private fun Heading(text: Int) = Text(stringResource(text), color = MaterialTheme.colorScheme.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(start = 8.dp, top = 8.dp).semantics { heading() })
 
 @Composable
 private fun Label(text: Int, size: Int = 15) = Text(stringResource(text), fontSize = size.sp, textAlign = TextAlign.Center,
@@ -170,7 +172,7 @@ fun BigKey(
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
-        modifier.heightIn(min = height).clip(RoundedCornerShape(18.dp)).background(colour)
+        modifier.heightIn(min = height).alpha(if (enabled) 1f else 0.45f).clip(RoundedCornerShape(18.dp)).background(colour)
             .clickable(enabled, role = Role.Button) {
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 onClick()

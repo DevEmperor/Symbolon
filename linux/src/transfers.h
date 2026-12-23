@@ -134,6 +134,8 @@ void openWithDesktop(const QUrl &url);
 // Tests: nothing is opened, this hears about it instead.
 extern std::function<void(const QString &)> pretendToOpen;
 void showInFileManager(const QStringList &paths);
+// A folder of a WebDAV server; the scheme of the address is added here.
+void openInFileManager(QUrl folder);
 QString sizeText(qint64 bytes);
 
 }  // namespace symbolon

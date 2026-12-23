@@ -8,6 +8,7 @@
 import base64
 import functools
 import hashlib
+import http.client
 import json
 import os
 import socket
@@ -16,8 +17,10 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
+import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "pc_files", "commands", "power", "pen", "pc_notifications", "volume"]
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume"]
 if __name__ == "__main__":
     os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * GROUPS.index(sys.argv[2])))
 
@@ -354,6 +357,9 @@ class Storage:
             elif q["op"] == "move":
                 os.rename(self.real(path), self.real(q["to"]))
                 stream.send({"ok": True})
+            elif q["op"] == "copy":
+                subprocess.run(["cp", "-r", self.real(path), self.real(q["to"])], check=True)
+                stream.send({"ok": True})
             elif q["op"] == "thumb":
                 stream.send({"ok": True}, PNG)
         except OSError as error:
@@ -419,6 +425,75 @@ def phone_files(pc, phone, desktop):
     expect(open(folder + "/list.txt").read() == "milk" and open(folder + "/up/deep/x.txt").read() == "X", "folders are uploaded")
     expect(until(lambda: "up" in names()), "the page shows them")
     expect(disk.questions.count("roots") == 1, "the storage is only asked for once")
+
+
+def file_manager(pc, phone, desktop):
+    """The storage of the phone as a WebDAV folder."""
+    disk, folder = storage(pc, phone)
+    pc.call("files", "begin")
+    until(lambda: pc.read("files", "entries"))
+    pc.call("files", "open", "/storage/emulated/0/Music")
+    pc.call("files", "showInFileManager")
+    expect(pc.noted("folder "), "the file manager opens")
+    address = urllib.parse.urlsplit([line for line in pc.lines() if "folder " in line][-1].split("folder ")[1])
+    expect(address.scheme in ("dav", "webdav") and address.hostname == "127.0.0.1" and address.path.endswith("/Phone/Music/"), f"where the window is: {address.scheme}://…{address.path[33:]}")
+    secret = "/" + address.path.split("/")[1]
+    line = http.client.HTTPConnection("127.0.0.1", address.port, timeout=10)
+
+    def ask(method, path, body=None, secret=secret, **headers):
+        line.request(method, secret + urllib.parse.quote(path), body, {k.replace("_", "-"): v for k, v in headers.items()})
+        answer = line.getresponse()
+        return answer.status, answer.read(), answer
+
+    def names(path):
+        code, text, _ = ask("PROPFIND", path, Depth="1")
+        return code, [e.text for e in xml.etree.ElementTree.fromstring(text).iter("{DAV:}displayname")] if code == 207 else []
+
+    expect(names("/") == (207, ["Phone", "Phone"]), "the storage is listed")
+    code, below = names("/Phone/")
+    expect(code == 207 and sorted(below[1:]) == [".hidden", "DCIM", "Music", "list.txt"], "a folder with everything in it")
+    expect(ask("PROPFIND", "/Phone/", Depth="0")[1].count(b"<D:response>") == 1, "or only the folder itself")
+    expect(b"quota-available-bytes>5000000000<" in ask("PROPFIND", "/Phone", Depth="0")[1], "with the space that is left")
+    code, text, answer = ask("GET", "/Phone/Music/Album 9/song.ogg")
+    expect(code == 200 and text == b"song" * 200_000 and answer.headers["Content-Type"] == "audio/ogg", "a file is read")
+    code, text, answer = ask("GET", "/Phone/list.txt", Range="bytes=1-2")
+    expect(code == 206 and text == b"il" and answer.headers["Content-Range"] == "bytes 1-2/4", "or a part of it")
+    expect(ask("GET", "/Phone/list.txt", Range="bytes=-2")[1] == b"lk", "or its end")
+    expect(ask("GET", "/Phone/list.txt", Range="bytes=9-")[0] == 416, "but nothing behind it")
+    code, text, answer = ask("HEAD", "/Phone/list.txt")
+    expect(code == 200 and text == b"" and answer.headers["Content-Length"] == "4", "how large it is")
+
+    big = os.urandom(3_000_000)
+    expect(ask("PUT", "/Phone/Ä & #1 <new>.bin", big)[0] == 201 and open(folder + "/Ä & #1 <new>.bin", "rb").read() == big, "a file with a difficult name is written")
+    expect(names("/Phone/")[1].count("Ä & #1 <new>.bin") == 1, "and listed")
+    expect(ask("PUT", "/Phone/list.txt", b"bread")[0] == 204 and open(folder + "/list.txt").read() == "bread", "a file is replaced")
+    expect(ask("PUT", "/Phone/empty", b"")[0] == 201 and os.path.getsize(folder + "/empty") == 0, "an empty file")
+    pieces = iter([b"one ", b"two"])
+    expect(ask("PUT", "/Phone/pieces", pieces)[0] == 201 and open(folder + "/pieces").read() == "one two", "a file whose size is not known in advance")
+    expect(ask("MKCOL", "/Phone/New")[0] == 201 and os.path.isdir(folder + "/New") and ask("MKCOL", "/Phone/New")[0] == 405, "a new folder, but only once")
+
+    def to(path):
+        return f"webdav://127.0.0.1:{address.port}{secret}{urllib.parse.quote(path)}"
+
+    expect(ask("MOVE", "/Phone/empty", Destination=to("/Phone/New/nothing"))[0] == 201 and os.path.exists(folder + "/New/nothing"), "a file moves")
+    expect(ask("COPY", "/Phone/New", Destination=to("/Phone/Copy"))[0] == 201 and os.path.exists(folder + "/Copy/nothing") and os.path.exists(folder + "/New"), "a folder is copied")
+    expect(ask("MOVE", "/Phone/pieces", Destination=to("/Phone/list.txt"), Overwrite="F")[0] == 412, "nothing is replaced unasked")
+    expect(ask("MOVE", "/Phone/pieces", Destination=to("/Phone/list.txt"))[0] == 204 and open(folder + "/list.txt").read() == "one two", "but if it is wanted")
+    expect(ask("MOVE", "/Phone/list.txt", Destination=to("/Phone/Music"))[0] == 412 and os.path.isdir(folder + "/Music/Album 9"), "a folder is never replaced by a file")
+    expect(ask("DELETE", "/Phone/Copy")[0] == 204 and not os.path.exists(folder + "/Copy"), "a folder is deleted")
+    expect(ask("DELETE", "/Phone")[0] == 403 and ask("DELETE", "/")[0] == 403 and os.path.exists(folder), "but not the storage")
+
+    expect(ask("PROPFIND", "/Phone/", secret="/" + "0" * 32)[0] == 404 and ask("GET", "/Phone/list.txt", secret="")[0] == 404, "without the secret there is nothing")
+    for path in ["/Phone/../x", "/Phone/%2e%2e/x", "/Phone/Gone", "/Other/list.txt"]:
+        line.request("GET", secret + path)
+        answer = line.getresponse()
+        answer.read()
+        expect(answer.status == 404, f"not found: {path}")
+    listening = subprocess.run(["ss", "-ltnH", f"sport = :{address.port}"], capture_output=True, text=True).stdout.split()
+    expect("127.0.0.1:%d" % address.port in listening and len(listening) < 8, "only this PC can reach it")
+    phone.socket.close()
+    code = ask("PROPFIND", "/Phone/Music", Depth="1")[0]
+    expect(code in (207, 404, 503), f"the end of the connection to the phone does no harm ({code})")
 
 
 def pc_files(pc, phone, desktop):

@@ -71,16 +71,18 @@ class Files(hub: Hub) : Feature(hub) {
                 if (file.deleteRecursively()) fine() else wrong("Not everything could be deleted")
                 scan(gone)
             }
-            "move" -> {
+            "move", "copy" -> {
                 val to = File(question.optString("to"))
+                val move = question.optString("op") == "move"
                 when {
-                    !allowed(to.path) -> wrong("Not found")
+                    !allowed(to.path) || !file.exists() -> wrong("Not found")
                     to.exists() -> wrong("There is already something with this name")
-                    file.renameTo(to) || (file.copyRecursively(to) && file.deleteRecursively()) -> {
+                    to.startsWith(file) -> wrong("A folder cannot be put into itself")
+                    move && file.renameTo(to) || runCatching { file.copyRecursively(to) }.getOrDefault(false) && (!move || file.deleteRecursively()) -> {
                         fine()
-                        scan(listOf(file.path, to.path))
+                        scan(listOf(file.path) + to.walkTopDown().filter { it.isFile }.map { it.path }.take(2000))
                     }
-                    else -> wrong("It could not be moved")
+                    else -> wrong(if (move) "It could not be moved" else "It could not be copied")
                 }
             }
             "thumb" -> thumbnail(file, question.optInt("size", 256))?.let { fine(blob = it) } ?: wrong("No picture")
@@ -115,7 +117,7 @@ class Files(hub: Hub) : Feature(hub) {
         val kinds = "media_type IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
         context.contentResolver.query(files, columns, kinds, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { row ->
             while (row.moveToNext() && list.length() < count.coerceAtMost(2000)) {
-                val path = row.getString(0) ?: continue
+                val path = row.getString(0)?.takeIf { File(it).exists() } ?: continue
                 list.put(JSONObject().put("name", path.substringAfterLast('/')).put("path", path).put("folder", false).put("size", row.getLong(1)).put("time", row.getLong(2) * 1000))
             }
         }

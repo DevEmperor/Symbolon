@@ -31,7 +31,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -155,9 +154,9 @@ private fun Position(media: Media, link: PcLink, player: Player) {
     }
     val name = stringResource(R.string.remote_position)
     Column(Modifier.padding(horizontal = 8.dp)) {
-        Slider(
+        ThinSlider(
             dragged ?: (now.toFloat() / player.length).coerceIn(0f, 1f), { dragged = it }, Modifier.semantics { contentDescription = name }, enabled = player.canSeek,
-            onValueChangeFinished = {
+            onFinished = {
                 dragged?.let {
                     now = (it * player.length).toLong()
                     media.control(link, player, "position", now)
@@ -183,7 +182,7 @@ private fun Volume(media: Media, link: PcLink, sound: Sound) {
         }
         // some speakers are set louder than 100 %: the slider then ends there
         val most = maxOf(100, output.volume).toFloat()
-        Slider(output.volume.toFloat(), { media.setVolume(link, output, volume = it.toInt()) }, Modifier.weight(1f).semantics { contentDescription = name }, valueRange = 0f..most)
+        ThinSlider(output.volume.toFloat(), { media.setVolume(link, output, volume = it.toInt()) }, Modifier.weight(1f).semantics { contentDescription = name }, 0f..most)
         Text(stringResource(R.string.percent, output.volume), Modifier.padding(start = 10.dp).size(width = 48.dp, height = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
         if (sound.outputs.size > 1 || sound.microphone != null) {
             var open by remember { mutableStateOf(false) }

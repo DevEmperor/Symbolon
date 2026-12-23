@@ -17,6 +17,7 @@ import android.telephony.SmsManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
@@ -31,7 +32,7 @@ class Messages(hub: Hub) : Feature(hub) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val resolver get() = context.contentResolver
-    private val names = HashMap<String, String>()
+    private val names = ConcurrentHashMap<String, String>()
     private var watching = false
 
     private val changed = Runnable {
@@ -54,7 +55,16 @@ class Messages(hub: Hub) : Feature(hub) {
     private fun watch() {
         if (watching || !ready) return
         watching = runCatching { resolver.registerContentObserver(Uri.parse("content://mms-sms/"), true, observer) }.isSuccess
+        // names of the people in the list may change
+        runCatching { resolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer) }
     }
+
+    /** Who wrote the newest message and what, if it has only just arrived. */
+    fun justArrived(): Pair<String, String>? = if (!ready) null else runCatching {
+        resolver.query(
+            Telephony.Sms.Inbox.CONTENT_URI, arrayOf("address", "body"), "date > ?", arrayOf((System.currentTimeMillis() - 60_000).toString()), "date DESC LIMIT 1",
+        ).rows { nameOf(it.getString(0).orEmpty()) to it.getString(1).orEmpty() }.firstOrNull()
+    }.getOrNull()
 
     override fun stop() {
         if (watching) resolver.unregisterContentObserver(observer)

@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -161,6 +168,30 @@ fun Choice(title: Int, more: Int?, value: Boolean, onChange: (Boolean) -> Unit) 
     Switch(value, null)
 }
 
+/** A thin line with a round handle. Without [enabled] only the line is left, as a progress bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThinSlider(
+    value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, range: ClosedFloatingPointRange<Float> = 0f..1f, enabled: Boolean = true,
+    onFinished: (() -> Unit)? = null,
+) {
+    val filled = MaterialTheme.colorScheme.primary
+    val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+    Slider(
+        value, onChange, modifier, enabled, onFinished, valueRange = range,
+        thumb = { Box(Modifier.size(20.dp).then(if (enabled) Modifier.background(filled, CircleShape) else Modifier)) },
+        track = { state ->
+            Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                val done = (state.value - range.start) / (range.endInclusive - range.start)
+                val end = if (layoutDirection == LayoutDirection.Rtl) size.width else 0f
+                val handle = if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - done) else size.width * done
+                drawLine(rest, Offset(0f, center.y), Offset(size.width, center.y), size.height, StrokeCap.Round)
+                if (done > 0) drawLine(filled, Offset(end, center.y), Offset(handle, center.y), size.height, StrokeCap.Round)
+            }
+        },
+    )
+}
+
 /** From a third to three times the normal speed; the middle of the slider is the normal one. */
 @Composable
 fun Speed(title: Int, value: Float, onChange: (Float) -> Unit) = Level(
@@ -177,10 +208,10 @@ fun Level(title: Int, more: Int?, value: Float, range: ClosedFloatingPointRange<
             if (shown != null) Text(shown, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
         if (more != null) Hint(stringResource(more), Modifier.padding(top = 2.dp))
-        Slider(value, onChange, Modifier.semantics {
+        ThinSlider(value, onChange, Modifier.semantics {
             contentDescription = name
             if (shown != null) stateDescription = shown
-        }, valueRange = range)
+        }, range)
     }
 }
 

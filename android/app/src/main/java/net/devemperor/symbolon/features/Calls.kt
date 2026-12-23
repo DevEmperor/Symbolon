@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
@@ -25,6 +26,11 @@ class Calls(hub: Hub) : Feature(hub) {
     private var number = ""
     private var last: Message? = null
     private var silenced = false
+    private var missedAt = 0L
+
+    /** The PC has just been told about a missed call. The phone app says the same again in a notification of its own. */
+    fun alreadyTold(app: String) = SystemClock.elapsedRealtime() - missedAt < 20_000 && missedAt > 0 &&
+        app == context.getSystemService(TelecomManager::class.java).defaultDialerPackage
 
     /** Android sends every change twice, once without the number. */
     class Receiver : BroadcastReceiver() {
@@ -53,6 +59,7 @@ class Calls(hub: Hub) : Feature(hub) {
             State.TALKING -> "talking"
             State.IDLE -> if (before == State.RINGING) "missed" else "over"
         }
+        if (name == "missed") missedAt = SystemClock.elapsedRealtime()
         val (person, picture) = who(number)
         val message = Message(JSONObject().put("state", name).put("number", number).put("name", person).put("time", System.currentTimeMillis()), picture)
         last = message.takeIf { state != State.IDLE }

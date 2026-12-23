@@ -1,5 +1,6 @@
 #include "phonefiles.h"
 
+#include "dav.h"
 #include "texts.h"
 #include "transfers.h"
 
@@ -400,6 +401,21 @@ void PhoneFiles::chooseUpload()
     dialog->setFileMode(QFileDialog::ExistingFiles);
     connect(dialog, &QFileDialog::accepted, this, [this, dialog] { upload(dialog->selectedUrls()); });
     dialog->open();
+}
+
+void PhoneFiles::showInFileManager()
+{
+    if (!m_dav)
+        m_dav = std::make_unique<DavServer>(m_services.channel, m_phone->id(), nullptr);
+    // the server knows the storage by its name, not by where Android keeps it
+    QString path;
+    for (const QVariant &place : std::as_const(m_places)) {
+        const QString root = place.toMap()[QStringLiteral("path")].toString();
+        if (!m_photos && (m_path + u'/').startsWith(root + u'/'))
+            path = place.toMap()[QStringLiteral("name")].toString() + m_path.sliced(root.size());
+    }
+    if (const QUrl address = m_dav->address(path); address.isValid())
+        openInFileManager(address);
 }
 
 void PhoneFiles::upload(const QList<QUrl> &urls)
