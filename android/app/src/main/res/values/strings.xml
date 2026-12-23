@@ -8,6 +8,7 @@
     <string name="done">Done</string>
     <string name="more">More</string>
     <string name="open">Open</string>
+    <string name="save_to">Save to…</string>
     <string name="share">Share</string>
     <string name="remove">Remove</string>
     <string name="allow">Allow</string>
@@ -185,6 +186,7 @@
     <string name="received_from">From %1$s</string>
     <string name="files_unreadable">The file cannot be read</string>
     <string name="files_not_saved">The file could not be saved</string>
+    <string name="files_saved">Saved</string>
     <string name="link_from">Link from %1$s</string>
     <string name="link_opened">Opened on %1$s</string>
     <string name="text_sent">Copied to %1$s</string>

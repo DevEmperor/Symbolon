@@ -7,6 +7,7 @@
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusInterface>
+#include <QDBusMessage>
 #include <QLocale>
 #include <QSocketNotifier>
 
@@ -35,6 +36,14 @@ void quitOnSignals(QApplication &app)
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
     std::signal(SIGPIPE, SIG_IGN);
+}
+
+void notify(const QString &text)
+{
+    QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"),
+                                                       QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
+    call << QStringLiteral("Symbolon") << 0u << QStringLiteral("net.devemperor.Symbolon") << text << QString() << QStringList() << QVariantMap() << -1;
+    QDBusConnection::sessionBus().call(call, QDBus::Block, 1000);
 }
 
 struct Options {
@@ -75,6 +84,10 @@ int main(int argc, char *argv[])
             if (code < 0)
                 answer = QStringLiteral("Symbolon is not running.\n");
             std::fputs(qPrintable(answer), code == 0 ? stdout : stderr);
+            // the menu of a file manager shows no output
+            const QString command = parser.positionalArguments().first();
+            if (code != 0 && !isatty(STDERR_FILENO) && (command == QLatin1String("send") || command == QLatin1String("open")))
+                notify(answer.trimmed());
             return code < 0 ? 1 : code;
         }
     }

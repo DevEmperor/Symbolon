@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/octet-stream;inode/directory;
+Actions=send;
+X-KDE-Priority=TopLevel
+
+[Desktop Action send]
+Name=Send to phone
+Icon=net.devemperor.Symbolon
+Exec=symbolon send %F

@@ -1,0 +1,7 @@
+[Nemo Action]
+Name=Send to phone
+Comment=Send with Symbolon
+Exec=symbolon send %F
+Icon-Name=net.devemperor.Symbolon
+Selection=notnone
+Extensions=any;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Phone (Symbolon)
+Icon=net.devemperor.Symbolon
+Exec=symbolon send %F
+MimeType=application/octet-stream;inode/directory;

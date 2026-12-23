@@ -2,6 +2,7 @@ package net.devemperor.symbolon.features
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Environment
 import android.os.PowerManager
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.text.format.Formatter
@@ -23,6 +25,7 @@ import androidx.core.graphics.drawable.IconCompat
 import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -49,12 +52,18 @@ data class Transfer(
     val done: Long = 0,
     val state: State = State.RUNNING,
     val error: String? = null,
-    /** What was received, to open it. */
-    val uri: Uri? = null,
+    /** What was received. */
+    val saved: List<Uri> = emptyList(),
     val mime: String? = null,
+    /** The user has chosen a place for it. */
+    val moved: Boolean = false,
 ) {
     enum class State { RUNNING, DONE, FAILED, CANCELLED }
     val progress get() = if (total > 0) done.toFloat() / total else 0f
+    /** A single file can be opened, several are found in their folder. */
+    val uri get() = saved.singleOrNull()
+    /** An intent cannot carry any number of files. */
+    val movable get() = state == State.DONE && !moved && saved.size in 1..500
 }
 
 /** Files, links and text, in both directions. */
@@ -169,9 +178,9 @@ class Sharing(hub: Hub) : Feature(hub) {
                         }
                     }
                     val answer = stream.readMessage()
-                    if (!answer.body.optBoolean("ok")) throw IOException(answer.text("error"))
+                    if (!answer.body.optBoolean("ok")) throw Refused(answer.text("error"))
                 }
-                null
+                emptyList()
             }
             sources.forEach(Source::close)
         }
@@ -198,13 +207,43 @@ class Sharing(hub: Hub) : Feature(hub) {
         val transfer = begin(Transfer(numbers.incrementAndGet(), title, true, files.sumOf { it.getLong("size") }), pc.pc.name)
         run(transfer) {
             hold(transfer.id, stream)
-            var last: Uri? = null
-            for (file in files) last = save(file, stream, transfer.id)
+            val saved = runCatching { files.map { save(it, stream, transfer.id) } }.onFailure {
+                runCatching { stream.writeMessage(Message(JSONObject().put("ok", false).put("error", reason(it, true)))) }
+            }.getOrThrow()
             stream.writeMessage(Message(JSONObject().put("ok", true)))
-            // several files: the folder they are in
-            if (files.size == 1) last else null
+            saved
         }
         return true
+    }
+
+    /** Moves received files to the [place] the user has chosen: the new file itself, or a folder for all of them. */
+    fun move(id: Int, files: List<Uri>, place: Uri, folder: Boolean) = thread(name = "move") {
+        val resolver = context.contentResolver
+        val folders = HashMap<String, Uri>()
+        if (folder) folders[""] = DocumentsContract.buildDocumentUriUsingTree(place, DocumentsContract.getTreeDocumentId(place))
+        fun create(parent: Uri, type: String, name: String) =
+            DocumentsContract.createDocument(resolver, parent, type, name) ?: throw IOException(context.getString(R.string.files_not_saved))
+        fun folderFor(path: String): Uri = folders[path]
+            ?: create(folderFor(path.substringBeforeLast('/', "")), DocumentsContract.Document.MIME_TYPE_DIR, path.substringAfterLast('/')).also { folders[path] = it }
+
+        val moved = files.map { from ->
+            runCatching {
+                val to = if (!folder) place else {
+                    val (name, below) = resolver.query(from, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)!!.use {
+                        it.moveToFirst()
+                        it.getString(0) to it.getString(1).removePrefix(Environment.DIRECTORY_DOWNLOADS).trim('/')
+                    }
+                    create(folderFor(below), mimeOf(name), name)
+                }
+                resolver.openInputStream(from)!!.use { input -> resolver.openOutputStream(to)!!.use { input.copyTo(it, 256 * 1024) } }
+                runCatching { resolver.delete(from, null, null) }
+                to
+            }.getOrNull()
+        }
+        if (folder) runCatching { resolver.releasePersistableUriPermission(place, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        change(id) { transfer -> transfer.copy(saved = files.mapIndexed { i, old -> moved[i] ?: old }, moved = moved.any { it != null }) }
+        if (moved.all { it != null }) Notes.cancel(context, "transfer-$id")
+        toast(context.getString(if (moved.all { it != null }) R.string.files_saved else R.string.files_not_saved))
     }
 
     private fun save(file: JSONObject, stream: SecureSocket, transfer: Int): Uri {
@@ -212,6 +251,7 @@ class Sharing(hub: Hub) : Feature(hub) {
         val name = path.lastOrNull() ?: "file"
         val folder = (listOf(Environment.DIRECTORY_DOWNLOADS) + path.dropLast(1)).joinToString("/")
         val resolver = context.contentResolver
+        forgetDeleted(folder, name)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
@@ -230,14 +270,31 @@ class Sharing(hub: Hub) : Feature(hub) {
                     advance(transfer, piece.size)
                 }
             }
-            resolver.update(uri, ContentValues().apply {
+            val finished = ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
                 file.optLong("time").takeIf { it > 0 }?.let { put(MediaStore.MediaColumns.DATE_MODIFIED, it / 1000) }
-            }, null, null)
+            }
+            resolver.update(uri, finished, null, null)
             return uri
         } catch (e: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
+        }
+    }
+
+    /** Some tools delete files without telling Android. Its list then blocks the name for the next file that is called the same. */
+    private fun forgetDeleted(folder: String, name: String) {
+        val resolver = context.contentResolver
+        val downloads = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val columns = "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?"
+        runCatching {
+            val known = resolver.query(downloads, arrayOf(MediaStore.MediaColumns._ID), columns, arrayOf("$folder/", name), null)!!.use { rows ->
+                generateSequence { if (rows.moveToNext()) ContentUris.withAppendedId(downloads, rows.getLong(0)) else null }.toList()
+            }
+            for (uri in known) {
+                val gone = runCatching { resolver.openFileDescriptor(uri, "r")?.close() }.exceptionOrNull() is FileNotFoundException
+                if (gone) resolver.delete(uri, null, null)
+            }
         }
     }
 
@@ -258,16 +315,16 @@ class Sharing(hub: Hub) : Feature(hub) {
     private val shown = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     /** Does the work and notes how it ended. [work] returns what can be opened afterwards. */
-    private fun run(transfer: Transfer, work: () -> Uri?) {
+    private fun run(transfer: Transfer, work: () -> List<Uri>) {
         @Suppress("WakelockTimeout")
         wakeLock.acquire()
         try {
-            val uri = work()
-            change(transfer.id) { it.copy(state = Transfer.State.DONE, done = it.total, uri = uri, mime = uri?.let { mimeOf(transfer.title) }) }
+            val saved = work()
+            change(transfer.id) { it.copy(state = Transfer.State.DONE, done = it.total, saved = saved, mime = if (saved.size == 1) mimeOf(transfer.title) else null) }
         } catch (e: Exception) {
             change(transfer.id) {
                 if (it.state == Transfer.State.CANCELLED) it
-                else it.copy(state = Transfer.State.FAILED, error = e.message?.takeIf { text -> e is IOException && text.contains(' ') } ?: context.getString(R.string.connection_lost))
+                else it.copy(state = Transfer.State.FAILED, error = reason(e, it.incoming))
             }
         } finally {
             wakeLock.release()
@@ -276,6 +333,19 @@ class Sharing(hub: Hub) : Feature(hub) {
             shown.remove(transfer.id)
         }
     }
+
+    /** Our own sentences are kept, everything else becomes one that says what it means for the user. */
+    private fun reason(e: Throwable, incoming: Boolean): String {
+        val known = listOf(R.string.files_unreadable, R.string.files_not_saved).map(context::getString)
+        return when {
+            e.message in known || e is Refused -> e.message.orEmpty()
+            e !is IOException && incoming -> context.getString(R.string.files_not_saved)
+            else -> context.getString(R.string.connection_lost)
+        }
+    }
+
+    /** The PC has said why it does not take the files. */
+    private class Refused(reason: String) : IOException(reason)
 
     private fun hold(id: Int, stream: Closeable) = synchronized(streams) { streams[id] = stream }.let { }
 
@@ -322,12 +392,14 @@ class Sharing(hub: Hub) : Feature(hub) {
                 val open = PendingIntent.getActivity(context, transfer.id, openIntent(transfer), PendingIntent.FLAG_IMMUTABLE)
                 note.setContentText(context.getString(R.string.received_from, pcName) + ", " + Formatter.formatShortFileSize(context, transfer.total))
                     .setContentIntent(open).setAutoCancel(true)
-                if (transfer.uri != null) {
-                    val share = Intent.createChooser(Intent(Intent.ACTION_SEND).setType(transfer.mime).putExtra(Intent.EXTRA_STREAM, transfer.uri)
+                val uri = transfer.uri
+                if (uri != null) note.addAction(0, context.getString(R.string.open), open)
+                if (transfer.movable) note.addAction(0, context.getString(R.string.save_to), PendingIntent.getActivity(context, transfer.id, SaveActivity.intent(context, transfer), PendingIntent.FLAG_IMMUTABLE))
+                if (uri != null) {
+                    val share = Intent.createChooser(Intent(Intent.ACTION_SEND).setType(transfer.mime).putExtra(Intent.EXTRA_STREAM, uri)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)
-                    note.addAction(0, context.getString(R.string.open), open)
                     note.addAction(0, context.getString(R.string.share), PendingIntent.getActivity(context, -transfer.id, share, PendingIntent.FLAG_IMMUTABLE))
-                    if (transfer.mime?.startsWith("image/") == true) picture(transfer.uri)?.let {
+                    if (transfer.mime?.startsWith("image/") == true) picture(uri)?.let {
                         note.setLargeIcon(it).setStyle(NotificationCompat.BigPictureStyle().bigPicture(it).bigLargeIcon(null as Bitmap?))
                     }
                 }

@@ -1,14 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Symbolon
-GenericName=Phone as Mouse and Keyboard
-GenericName[de]=Handy als Maus und Tastatur
-Comment=Move the pointer, click and type with the phone
-Comment[de]=Mit dem Handy den Zeiger bewegen, klicken und tippen
+GenericName=Phone and PC together
+Comment=Use the phone as mouse and keyboard, and share files, notifications, messages and more with it
 Exec=symbolon
 Icon=net.devemperor.Symbolon
 Terminal=false
 Categories=Utility;Qt;
-Keywords=mouse;touchpad;air mouse;remote;phone;keyboard;Maus;Luftmaus;Fernbedienung;Handy;Tastatur;
+Keywords=phone;android;mouse;touchpad;air mouse;remote;keyboard;files;clipboard;sms;notifications;
 StartupWMClass=net.devemperor.Symbolon
 SingleMainWindow=true

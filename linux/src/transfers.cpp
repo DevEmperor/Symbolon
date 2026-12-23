@@ -426,6 +426,8 @@ void Transfers::saveAs(Transfer *transfer)
         // one file can get another name at the same time
         dialog->setAcceptMode(QFileDialog::AcceptSave);
         dialog->setFileMode(QFileDialog::AnyFile);
+        // nothing is ever overwritten, and the file itself may be in this folder already
+        dialog->setOption(QFileDialog::DontConfirmOverwrite);
         dialog->selectFile(QFileInfo(transfer->entries().first()).fileName());
     } else {
         dialog->setFileMode(QFileDialog::Directory);

@@ -67,6 +67,7 @@ import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.UiState
 import net.devemperor.symbolon.features.PcCommand
 import net.devemperor.symbolon.features.PcInfo
+import net.devemperor.symbolon.features.SaveActivity
 import net.devemperor.symbolon.features.Transfer
 import net.devemperor.symbolon.net.LinkState
 
@@ -227,7 +228,8 @@ private fun TransferRow(model: AppModel, transfer: Transfer) {
         Transfer.State.CANCELLED -> stringResource(R.string.transfer_cancelled)
         Transfer.State.FAILED -> transfer.error.orEmpty()
     }
-    val open = if (transfer.incoming && transfer.state == Transfer.State.DONE) {
+    // several files that were moved are not in the download folder any more
+    val open = if (transfer.incoming && transfer.state == Transfer.State.DONE && (transfer.uri != null || !transfer.moved)) {
         { runCatching { context.startActivity(model.hub.sharing.openIntent(transfer)) }.let { } }
     } else null
     Column(Modifier.fillMaxWidth()) {
@@ -241,6 +243,7 @@ private fun TransferRow(model: AppModel, transfer: Transfer) {
                 Text(transfer.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 Hint(detail)
             }
+            if (transfer.movable) TextButton(onClick = { runCatching { context.startActivity(SaveActivity.intent(context, transfer)) } }) { Text(stringResource(R.string.save_to)) }
             if (running) IconButton(onClick = { model.hub.sharing.cancel(transfer.id) }) { Icon(Icons.Outlined.Close, stringResource(R.string.cancel)) }
         }
         if (running) LinearProgressIndicator({ transfer.progress }, Modifier.fillMaxWidth().padding(start = 42.dp, bottom = 8.dp))

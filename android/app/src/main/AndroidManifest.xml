@@ -92,6 +92,14 @@
             android:theme="@style/Theme.Symbolon.Over" />
 
         <activity
+            android:name=".features.SaveActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/save_to"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Symbolon.Over" />
+
+        <activity
             android:name=".features.RingActivity"
             android:excludeFromRecents="true"
             android:exported="false"

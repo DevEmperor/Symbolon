@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Symbolon (on the phone)
+Comment=Opens a phone number on the phone
+Exec=symbolon open %u
+Icon=net.devemperor.Symbolon
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/tel;x-scheme-handler/sms;
