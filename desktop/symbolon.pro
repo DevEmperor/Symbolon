@@ -1,0 +1,45 @@
+# Build: ./build.sh (or: mkdir build && cd build && qmake6 .. && make)
+#
+# src/ is the same for every system. What only one system knows lies in src/platform/<system>: devices, media players,
+# notifications, the clipboard in the background, and what src/platform/platform.h asks for.
+TEMPLATE = app
+TARGET = symbolon
+VERSION = $$cat($$PWD/../VERSION)
+DEFINES += SYMBOLON_VERSION=\\\"$$VERSION\\\"
+
+QT += core gui widgets network qml quick quickcontrols2 svg
+CONFIG += c++20 release link_pkgconfig
+CONFIG -= debug_and_release
+PKGCONFIG += libcrypto libavcodec libavutil libswscale
+QMAKE_CXXFLAGS += -Wall -Wextra -Wno-missing-field-initializers
+
+OBJECTS_DIR = obj
+MOC_DIR = moc
+RCC_DIR = rcc
+
+INCLUDEPATH += src src/platform $$OUT_PWD
+HEADERS += $$files(src/*.h) $$files(src/platform/*.h)
+SOURCES += $$files(src/*.cpp)
+RESOURCES += resources.qrc
+OTHER_FILES += $$files(qml/*.qml)
+
+linux {
+    QT += dbus
+    PKGCONFIG += xkbcommon wayland-client libpulse libpulse-simple dbus-1 libpipewire-0.3
+    INCLUDEPATH += src/platform/linux
+    HEADERS += $$files(src/platform/linux/*.h)
+    SOURCES += $$files(src/platform/linux/*.cpp)
+
+    # Wayland: the clipboard in the background, and the light spot above all windows
+    PROTOCOLS = $$files(protocols/*.xml)
+    scannerHeader.input = PROTOCOLS
+    scannerHeader.output = ${QMAKE_FILE_BASE}-client-protocol.h
+    scannerHeader.commands = wayland-scanner client-header ${QMAKE_FILE_IN} ${QMAKE_FILE_OUT}
+    scannerHeader.variable_out = HEADERS
+    scannerHeader.CONFIG = target_predeps no_link
+    scannerCode.input = PROTOCOLS
+    scannerCode.output = ${QMAKE_FILE_BASE}-protocol.c
+    scannerCode.commands = wayland-scanner private-code ${QMAKE_FILE_IN} ${QMAKE_FILE_OUT}
+    scannerCode.variable_out = SOURCES
+    QMAKE_EXTRA_COMPILERS += scannerHeader scannerCode
+}

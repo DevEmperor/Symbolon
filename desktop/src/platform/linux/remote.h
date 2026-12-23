@@ -25,7 +25,7 @@ public:
 public slots:
     void show();
     int command(const QStringList &arguments, const QString &phone, const QString &folder, QString &answer);
-    // For the plugins in linux/kde. The phones are called what they are called in symbolon://NAME/.
+    // For the plugins in desktop/kde. The phones are called what they are called in symbolon://NAME/.
     QVariantMap connectedPhones();
     void storage(const QString &phone, QString &address, QString &name, QString &problem);
 

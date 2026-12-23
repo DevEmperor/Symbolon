@@ -190,7 +190,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
   `read`, `write`, `mkdir`, `delete`, `move`, `copy`, `thumb`. The phone asks the PC only for `list`, and only sees the
   home folder without hidden files.
 * "Open in the file manager" starts a small WebDAV server on the PC. It listens on localhost only, and its address
-  contains a secret that changes with every start. For KDE programs, the plugin in `linux/kde/worker` shows the same folders as
+  contains a secret that changes with every start. For KDE programs, the plugin in `desktop/kde/worker` shows the same folders as
   `symbolon://phone-ID/`. It asks the running program for the address over D-Bus.
 
 ### Terminal

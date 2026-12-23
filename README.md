@@ -9,8 +9,8 @@ Wi-Fi, encrypted. There is no account and no server.
 **PC** (Arch, Manjaro):
 
 ```bash
-linux/packaging/build.sh
-sudo pacman -U linux/packaging/out/symbolon-*.pkg.tar.zst
+desktop/packaging/build.sh
+sudo pacman -U desktop/packaging/out/symbolon-*.pkg.tar.zst
 ```
 
 Start "Symbolon" from the menu. It sits in the tray. "Start when I log in" is a switch in its settings.
@@ -81,11 +81,11 @@ From the command line: `symbolon send FILE`, `symbolon ring`, `symbolon --help`.
 ## Develop
 
 - `docs/PROTOCOL.md`: what goes over the network, and how it is encrypted
-- `linux/build.sh`: build the PC program (Qt 6, libxkbcommon, wayland, openssl, libpulse, dbus)
-- `linux/kde`: two small plugins for Dolphin (KDE Frameworks 6), built as well if KIO is installed
-- `linux/tests/run.sh`: all tests of the PC program, with an independent phone in Python and a desktop of their own
+- `desktop/build.sh`: build the PC program (Qt 6, libxkbcommon, wayland, openssl, libpulse, dbus)
+- `desktop/kde`: two small plugins for Dolphin (KDE Frameworks 6), built as well if KIO is installed
+- `desktop/tests/run.sh`: all tests of the PC program, with an independent phone in Python and a desktop of their own
 - `cd android && ./gradlew testDebugUnitTest`: gestures and simulated hands, prints the measurements
-- `linux/build/symbolon --log FILE --store FILE --port 47999 --accept-all`: writes down what it would do and leaves the
+- `desktop/build/symbolon --log FILE --store FILE --port 47999 --accept-all`: writes down what it would do and leaves the
   desktop alone
 - `android/tools/fingers.py`: several real fingers on an emulator
 

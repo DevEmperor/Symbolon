@@ -559,7 +559,7 @@ PLACES = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 def dolphin(pc, phone, desktop):
-    """symbolon:/ in KDE programs, and the phone in their sidebar. Needs the plugins from linux/kde."""
+    """symbolon:/ in KDE programs, and the phone in their sidebar. Needs the plugins from desktop/kde."""
     if not os.path.exists(os.path.join(KDE, "kf6/kio/symbolon.so")):
         print("skipped, the plugins for KDE are not built")
         return

@@ -1,5 +1,5 @@
 // The phone in the sidebar of Dolphin and of the file dialogs of KDE, while it is connected. Only there if the plugins from
-// linux/kde are installed, which know what symbolon:/ means.
+// desktop/kde are installed, which know what symbolon:/ means.
 #pragma once
 
 #include "phones.h"

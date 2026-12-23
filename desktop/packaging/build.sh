@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Arch package of the PC program into linux/packaging/out. Install it with: sudo pacman -U <file>
+# Builds the Arch package of the PC program into desktop/packaging/out. Install it with: sudo pacman -U <file>
 set -e
 cd "$(dirname "$(readlink -f "$0")")"
 mkdir -p out

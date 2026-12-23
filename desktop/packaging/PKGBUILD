@@ -1,4 +1,4 @@
-# Local Arch package of the PC program, built straight from the project folder: linux/packaging/build.sh
+# Local Arch package of the PC program, built straight from the project folder: desktop/packaging/build.sh
 pkgname=symbolon
 pkgver=0.10.0  # taken from the VERSION file (pkgver())
 pkgrel=1

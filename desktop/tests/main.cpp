@@ -1,9 +1,9 @@
 // Tests without a desktop: typing, encryption and the even playback of movement. Run: ./build.sh test
-#include "../src/crypto.h"
-#include "../src/keymap.h"
-#include "../src/playback.h"
-#include "../src/syncedlist.h"
-#include "../src/texts.h"
+#include "crypto.h"
+#include "keymap.h"
+#include "playback.h"
+#include "syncedlist.h"
+#include "texts.h"
 
 #include <QAbstractItemModelTester>
 #include <QString>
