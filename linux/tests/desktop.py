@@ -1,0 +1,115 @@
+"""Stand-ins for the services of a desktop, for the private D-Bus session of the tests.
+
+Everything Symbolon does to them is kept in lists, everything they can do to Symbolon is a method here.
+"""
+
+import threading
+import time
+
+from gi.repository import Gio, GLib
+
+
+class Service:
+    """Offers an object on the bus. The methods of the class are the methods of the interface."""
+
+    NAME = PATH = XML = ""
+
+    def __init__(self, name=None, path=None):
+        self.connection = Gio.DBusConnection.new_for_address_sync(
+            Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION),
+            Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+        self.path = path or self.PATH
+        for interface in Gio.DBusNodeInfo.new_for_xml(f"<node>{self.XML}</node>").interfaces:
+            self.connection.register_object(self.path, interface, self.called, self.read, self.written)
+        self.owner = Gio.bus_own_name_on_connection(self.connection, name or self.NAME, Gio.BusNameOwnerFlags.NONE, None, None)
+
+    def called(self, connection, sender, path, interface, method, arguments, invocation):
+        try:
+            result = getattr(self, method)(*arguments.unpack())
+        except Exception as error:  # the caller shall see it, not wait for it
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.Failed", repr(error))
+            return
+        signature = "".join(a.signature for a in invocation.get_method_info().out_args)
+        invocation.return_value(GLib.Variant(f"({signature})", (result,)) if signature else None)
+
+    def read(self, connection, sender, path, interface, name):
+        kind = next(p.signature for i in Gio.DBusNodeInfo.new_for_xml(f"<node>{self.XML}</node>").interfaces if i.name == interface
+                    for p in i.properties if p.name == name)
+        return GLib.Variant(kind, self.properties[name])
+
+    def written(self, connection, sender, path, interface, name, value):
+        self.properties[name] = value.unpack()
+        return True
+
+    def emit(self, interface, signal, kind, *arguments):
+        self.connection.emit_signal(None, self.path, interface, signal, GLib.Variant(kind, arguments))
+
+    def leave(self):
+        Gio.bus_unown_name(self.owner)
+        self.connection.close_sync(None)
+
+
+class Notifications(Service):
+    """Shows notifications: remembers them and lets the test press their buttons."""
+
+    NAME = "org.freedesktop.Notifications"
+    PATH = "/org/freedesktop/Notifications"
+    XML = """<interface name="org.freedesktop.Notifications">
+        <method name="GetCapabilities"><arg type="as" direction="out"/></method>
+        <method name="Notify"><arg type="s"/><arg type="u"/><arg type="s"/><arg type="s"/><arg type="s"/><arg type="as"/><arg type="a{sv}"/><arg type="i"/>
+            <arg type="u" direction="out"/></method>
+        <method name="CloseNotification"><arg type="u"/></method>
+        <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
+        <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+        <signal name="NotificationReplied"><arg type="u"/><arg type="s"/></signal>
+    </interface>"""
+
+    def __init__(self):
+        self.shown = {}      # number: dict
+        self.history = []
+        self.next = 1
+        super().__init__()
+
+    def GetCapabilities(self):
+        return ["actions", "body", "body-markup", "inline-reply", "icon-static", "persistence"]
+
+    def Notify(self, app, replaces, icon, title, body, actions, hints, timeout):
+        number = replaces or self.next
+        self.next = max(self.next, number + 1)
+        note = {"number": number, "app": app, "icon": icon, "title": title, "body": body, "actions": actions, "hints": hints, "timeout": timeout}
+        self.shown[number] = note
+        self.history.append(note)
+        return number
+
+    def CloseNotification(self, number):
+        if self.shown.pop(number, None):
+            self.emit(self.NAME, "NotificationClosed", "(uu)", number, 3)
+
+    def find(self, title):
+        return next((n for n in reversed(list(self.shown.values())) if title in n["title"]), None)
+
+    def press(self, note, action):
+        self.emit(self.NAME, "ActionInvoked", "(us)", note["number"], action)
+
+    def reply(self, note, text):
+        self.emit(self.NAME, "NotificationReplied", "(us)", note["number"], text)
+
+    def dismiss(self, note):
+        self.shown.pop(note["number"], None)
+        self.emit(self.NAME, "NotificationClosed", "(uu)", note["number"], 2)
+
+
+class Desktop:
+    def __init__(self):
+        threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
+        self.notifications = Notifications()
+
+
+def until(condition, seconds=3.0):
+    """Waits until the condition gives something, and returns that."""
+    end = time.monotonic() + seconds
+    while True:
+        result = condition()
+        if result or time.monotonic() > end:
+            return result
+        time.sleep(0.02)

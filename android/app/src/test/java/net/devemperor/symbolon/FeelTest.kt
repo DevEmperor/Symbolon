@@ -9,6 +9,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import net.devemperor.symbolon.core.AirPointer
 import net.devemperor.symbolon.core.FingerPointer
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,14 +57,14 @@ class FeelTest {
     fun `resting finger leaves the pointer alone`() {
         val path = finger(3.0) { 20.0 to 20.0 }
         val wander = path.x.indices.maxOf { hypot(path.x[it], path.y[it]) }
-        report("Finger ruht 3 s: Zeiger wandert höchstens %.2f px".format(wander))
+        report("finger rests for 3 s: pointer wanders %.2f px at most".format(wander))
         assertTrue(wander < 0.6)
     }
 
     @Test
     fun `slow finger places the pointer finely`() {
         val path = finger(1.0) { t -> (reach(t / 0.8) * 2.0) to 0.0 }
-        report("2 mm langsam: %.1f px, quer dazu %.2f px".format(path.x.last(), abs(path.y.last())))
+        report("2 mm slowly: %.1f px, %.2f px sideways".format(path.x.last(), abs(path.y.last())))
         assertTrue(path.x.last() in 7.0..13.0)
     }
 
@@ -80,7 +81,7 @@ class FeelTest {
     @Test
     fun `there and back again`() {
         val path = finger(1.0) { t -> (reach(t / 0.4) - reach((t - 0.5) / 0.4)) * 30.0 to 0.0 }
-        report("30 mm hin und genauso zurück: Abstand zum Start %.1f px".format(path.x.last()))
+        report("30 mm there and back: %.1f px from the start".format(path.x.last()))
         assertTrue(abs(path.x.last()) < 15)
     }
 
@@ -92,7 +93,7 @@ class FeelTest {
             val path = finger(0.95, size = { t -> if (!sensing) 0.0 else if (t < 0.9) 8.0 else 8.0 * (1 - (t - 0.9) / 0.05 * 0.8) }, at = at)
             return abs(path.y.last())
         }
-        report("Abheben: Zeiger verrutscht um %.1f px (ohne Kontaktfläche %.1f px)".format(shift(true), shift(false)))
+        report("lifting the finger shifts the pointer by %.1f px (without the contact area %.1f px)".format(shift(true), shift(false)))
         assertTrue(shift(true) < 1.5)
     }
 
@@ -148,7 +149,7 @@ class FeelTest {
             val rest = (12 until xs.size - 12).map { i -> xs[i] - xs.subList(i - 12, i + 13).average() }
             val jitter = sqrt(rest.sumOf { it * it } / rest.size)
             val raw = 0.047 * 13
-            report("Zittern (Ruhe %.1f): %.2f px statt %.2f px, Bereich %.1f px".format(calm, jitter, raw, xs.max() - xs.min()))
+            report("trembling (calm %.1f): %.2f px instead of %.2f px, range %.1f px".format(calm, jitter, raw, xs.max() - xs.min()))
             if (calm == 0.5) assertTrue(jitter < 0.3)
         }
     }
@@ -164,7 +165,7 @@ class FeelTest {
             // when has the pointer done half of its way, compared to the hand?
             val half = way.first { it.second > end / 2 }.first - (0.3 + seconds / 2)
             val arrived = way.first { it.second > end * 0.97 }.first - (0.3 + seconds)
-            report("%.0f° in %.2f s: %.0f px, Verzug in der Mitte %.0f ms, am Ziel %.0f ms".format(degrees, seconds, end, half * 1000, arrived * 1000))
+            report("%.0f° in %.2f s: %.0f px, late by %.0f ms half way and %.0f ms at the target".format(degrees, seconds, end, half * 1000, arrived * 1000))
             assertTrue(half < 0.045)
         }
     }
@@ -174,18 +175,18 @@ class FeelTest {
         val tilted = Math.toRadians(35.0)
         val rolled = Math.toRadians(40.0)
         val holds = mapOf(
-            "flach" to Triple(0.0, 0.0, 1.0),
-            "vorn angehoben" to Triple(0.0, sin(tilted), cos(tilted)),
-            "nach unten" to Triple(0.0, -sin(tilted), cos(tilted)),
-            "seitlich gekippt" to Triple(-sin(rolled), 0.0, cos(rolled)),
-            "aufrecht" to Triple(0.0, 1.0, 0.0),
+            "flat" to Triple(0.0, 0.0, 1.0),
+            "front raised" to Triple(0.0, sin(tilted), cos(tilted)),
+            "front lowered" to Triple(0.0, -sin(tilted), cos(tilted)),
+            "rolled sideways" to Triple(-sin(rolled), 0.0, cos(rolled)),
+            "upright" to Triple(0.0, 1.0, 0.0),
         )
         for ((name, up) in holds) {
             val right = Hand().apply { this.up = up; pointer.startAiming(0) }
             right.move(0.0, 1.0, { reach((it - 0.2) / 0.4) * 10 }, { 0.0 }, null)
             val above = Hand().apply { this.up = up; pointer.startAiming(0) }
             above.move(0.0, 1.0, { 0.0 }, { reach((it - 0.2) / 0.4) * 10 }, null)
-            report("%-17s 10° rechts: %4.0f / %4.0f px, 10° hoch: %4.0f / %4.0f px".format(name, right.x, right.y, above.x, above.y))
+            report("%-17s 10° right: %4.0f, %4.0f px, 10° up: %4.0f, %4.0f px".format(name, right.x, right.y, above.x, above.y))
             assertTrue(right.x > 200 && abs(right.y) < right.x * 0.05)
             assertTrue(above.y < -200 && abs(above.x) < -above.y * 0.05)
         }
@@ -197,7 +198,7 @@ class FeelTest {
         hand.pointer.startAiming(0)
         hand.pointer.gravity(0.0, 0.0, 9.81)
         for (i in 1..200) hand.pointer.gyroscope(0.0, Math.toRadians(40.0), 0.0, i * 5_000L)
-        report("Handgelenk rollen: %.1f px".format(hypot(hand.x, hand.y)))
+        report("rolling the wrist: %.1f px".format(hypot(hand.x, hand.y)))
         assertTrue(hypot(hand.x, hand.y) < 5)
     }
 
@@ -217,7 +218,7 @@ class FeelTest {
             hand.move(1.03, 0.12, { tremor(it, 0.2) }, push, random) { pressed = maxOf(pressed, abs(hand.y - before)) }
             return pressed
         }
-        report("Klick in der Luft: Zeiger verrutscht um %.1f px (ohne Schutz %.1f px)".format(shift(true), shift(false)))
+        report("a click in the air shifts the pointer by %.1f px (without protection %.1f px)".format(shift(true), shift(false)))
         assertTrue(shift(true) < 3)
     }
 
@@ -225,11 +226,63 @@ class FeelTest {
     fun `dragging in the air still works after pressing`() {
         val hand = Hand()
         hand.pointer.startAiming(0)
+        var drags = 0
+        hand.pointer.onDrag = { drags++ }
         hand.move(0.0, 0.5, { 0.0 }, { 0.0 }, random)
         hand.pointer.pressed(500_000)
-        hand.move(0.5, 1.2, { reach((it - 0.55) / 0.6) * 20 }, { 0.0 }, random)
-        report("Ziehen in der Luft um 20°: %.0f px".format(hand.x))
+        hand.move(0.5, 1.8, { reach((it - 0.9) / 0.6) * 20 }, { 0.0 }, random)
+        report("dragging through the air by 20°: %.0f px".format(hand.x))
         assertTrue(hand.x > 500)
+        assertEquals(1, drags)
+    }
+
+    @Test
+    fun `a click in the air never becomes a drag`() {
+        // a firm tap: the phone turns by a whole degree to and fro while the finger is down
+        val hand = Hand()
+        var drags = 0
+        hand.pointer.onDrag = { drags++ }
+        hand.pointer.startAiming(0)
+        hand.move(0.0, 0.5, { tremor(it, 0.4) }, { tremor(it, 1.0) }, random)
+        val x = hand.x
+        val y = hand.y
+        for (i in 0 until 5) {
+            val start = 0.5 + i
+            hand.pointer.pressed((start * 1e6).toLong())
+            var far = 0.0
+            hand.move(start, 0.28, { sin((it - start) / 0.28 * PI) * 1.0 }, { sin((it - start) / 0.28 * PI) * -0.8 }, random) { far = maxOf(far, hypot(hand.x - x, hand.y - y)) }
+            hand.pointer.released(((start + 0.28) * 1e6).toLong())
+            hand.move(start + 0.28, 0.12, { 0.0 }, { 0.0 }, random) { far = maxOf(far, hypot(hand.x - x, hand.y - y)) }
+            assertTrue("moved by $far px", far < 1)
+            hand.move(start + 0.4, 0.6, { 0.0 }, { 0.0 }, null)
+        }
+        assertEquals(0, drags)
+    }
+
+    @Test
+    fun `the pointer keeps following for as long as somebody moves`() {
+        val hand = Hand()
+        hand.pointer.startAiming(0)
+        var last = 0.0
+        for (second in 0 until 20) {
+            hand.move(second.toDouble(), 1.0, { 20 * sin(it * 2 * PI / 2.5) }, { 0.0 }, random)
+            assertTrue("stopped after $second s", abs(hand.x - last) > 50)
+            last = hand.x
+        }
+    }
+
+    @Test
+    fun `scrolling with two fingers holds the pointer`() {
+        val hand = Hand()
+        hand.pointer.startAiming(0)
+        hand.move(0.0, 0.3, { 0.0 }, { 0.0 }, null)
+        hand.pointer.pressed(300_000)
+        hand.pointer.lock()
+        hand.move(0.3, 2.0, { reach((it - 0.5) / 1.0) * 15 }, { 0.0 }, random)
+        assertEquals(0.0, hand.x, 0.0)
+        hand.pointer.released(2_300_000)
+        hand.move(2.3, 1.0, { reach((it - 2.5) / 0.5) * 10 }, { 0.0 }, random)
+        assertTrue(hand.x > 150)
     }
 
     @Test
@@ -242,7 +295,7 @@ class FeelTest {
         feed(1, 1600)
         val learned = hand.x
         feed(1601, 3600)
-        report("Gyroskop mit 1,4°/s Fehler: nach 8 s Ruhe noch %.1f px Drift in 10 s".format(abs(hand.x - learned)))
+        report("gyroscope with an error of 1.4°/s: %.1f px of drift in 10 s after 8 s of rest".format(abs(hand.x - learned)))
         assertTrue(abs(hand.x - learned) < 3)
     }
 }

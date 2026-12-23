@@ -1,6 +1,7 @@
 package net.devemperor.symbolon
 
 import net.devemperor.symbolon.core.Action
+import net.devemperor.symbolon.core.AirTouch
 import net.devemperor.symbolon.core.PointerSink
 import net.devemperor.symbolon.core.TextMirror
 import net.devemperor.symbolon.core.Touchpad
@@ -196,6 +197,41 @@ class GestureTest {
         stroke(listOf(20.0 to 30.0), 0.3, 0.0, 600)
         assertEquals(listOf("L+", "L-"), log)
         assertEquals(listOf(true, false), holds)
+    }
+
+    @Test
+    fun `while the pointer follows the phone a finger is the left button`() = Player().run {
+        val touches = ArrayList<AirTouch>()
+        pad.onTouch = { touch, _ -> touches += touch }
+        tap()
+        assertEquals("the click comes at once", listOf("L+", "L-"), log)
+        assertEquals(listOf(AirTouch.PRESSED, AirTouch.RELEASED), touches)
+        // two taps are a double click
+        wait(80)
+        tap()
+        assertEquals(listOf("L+", "L-", "L+", "L-"), log)
+        // a finger that stays holds the button, however much it slides
+        log.clear()
+        touches.clear()
+        wait(300)
+        stroke(listOf(20.0 to 30.0), 6.0, 4.0, 700)
+        assertEquals(listOf("L+", "L-"), log)
+        assertEquals(listOf(AirTouch.PRESSED, AirTouch.RELEASED), touches)
+        assertEquals(0.0, x, 0.0)
+        // two fingers scroll without a click
+        log.clear()
+        touches.clear()
+        wait(300)
+        stroke(listOf(20.0 to 30.0, 34.0 to 30.0), 0.0, 15.0, 300)
+        wait(300)
+        assertTrue(log.isEmpty())
+        assertTrue(scrollY != 0.0)
+        assertEquals(listOf(AirTouch.PRESSED, AirTouch.SEVERAL, AirTouch.RELEASED), touches)
+        // and tapping with two is the right button, once the page has come to rest
+        wait(4000)
+        tap(2)
+        wait(300)
+        assertEquals(listOf("R+", "R-"), log)
     }
 
     @Test

@@ -2,6 +2,22 @@
 <resources>
     <string name="app_name" translatable="false">Symbolon</string>
 
+    <!-- everywhere -->
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="more">More</string>
+    <string name="open">Open</string>
+    <string name="share">Share</string>
+    <string name="remove">Remove</string>
+    <string name="allow">Allow</string>
+    <string name="normal">Normal</string>
+    <string name="percent">%1$d %%</string>
+    <plurals name="files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+
     <!-- finding and pairing -->
     <string name="connect_title">Choose your PC</string>
     <string name="connect_searching">Searching in your Wi-Fi…</string>
@@ -15,12 +31,10 @@
     <string name="pair_asking">Asking the PC…</string>
     <string name="pair_compare">Does the PC show the same code?</string>
     <string name="pair_yes">Yes, same code</string>
-    <string name="pair_cancel">Cancel</string>
     <string name="pair_wait">Now confirm on the PC as well.</string>
     <string name="pair_closed">Pairing is not open on the PC. Open Symbolon there and choose “Pair a phone”.</string>
     <string name="pair_no_answer">The PC does not answer. Is Symbolon running there?</string>
     <string name="pair_refused">The PC refused.</string>
-    <string name="pair_back">Back</string>
 
     <!-- status -->
     <string name="status_connecting">Connecting…</string>
@@ -32,16 +46,23 @@
     <string name="overlay_not_paired">%1$s does not know this phone any more</string>
     <string name="overlay_pair_again">Pair again</string>
     <string name="overlay_other_pc">Choose another PC</string>
+    <string name="not_connected">Not connected to the PC</string>
+    <string name="no_pc">Pair a PC in Symbolon first</string>
+    <string name="connection_lost">The connection was lost</string>
 
-    <!-- control -->
-    <string name="mode_touchpad">Touchpad</string>
-    <string name="mode_air">Air mouse</string>
-    <string name="mode_keyboard">Keyboard</string>
-    <string name="mode_remote">Remote</string>
+    <!-- the bar -->
+    <string name="tab_touchpad">Touchpad</string>
+    <string name="tab_air">Air mouse</string>
+    <string name="tab_keyboard">Keyboard</string>
+    <string name="tab_remote">Remote</string>
+    <string name="tab_pc">PC</string>
     <string name="settings">Settings</string>
+
+    <!-- touch surface -->
     <string name="air_hold">Hold and move the phone</string>
     <string name="air_hold_more">Tap to click</string>
-    <string name="air_always">Move the phone</string>
+    <string name="air_follow">Move the phone to point</string>
+    <string name="air_follow_more">Tap to click, hold to drag</string>
     <string name="air_missing">This phone has no gyroscope</string>
     <string name="pad_hint">Swipe to move, tap to click</string>
     <string name="pad_hint_more">Two fingers scroll</string>
@@ -49,6 +70,7 @@
 
     <!-- keyboard -->
     <string name="type_hint">Type here, it appears on the PC</string>
+    <string name="keyboard_hide">Close the keyboard</string>
     <string name="key_esc" translatable="false">Esc</string>
     <string name="key_tab" translatable="false">Tab</string>
     <string name="key_ctrl">Ctrl</string>
@@ -58,13 +80,13 @@
     <string name="key_delete">Del</string>
     <string name="key_home">Home</string>
     <string name="key_end">End</string>
-    <string name="key_page_up">Page ↑</string>
-    <string name="key_page_down">Page ↓</string>
+    <string name="key_page_up">Page up</string>
+    <string name="key_page_down">Page down</string>
     <string name="key_left">Left</string>
     <string name="key_right">Right</string>
     <string name="key_up">Up</string>
     <string name="key_down">Down</string>
-    <string name="key_function">F1–F12</string>
+    <string name="key_function">F1 to F12</string>
     <string name="key_copy">Copy</string>
     <string name="key_paste">Paste</string>
     <string name="key_undo">Undo</string>
@@ -83,33 +105,116 @@
     <string name="remote_volume_up">Louder</string>
     <string name="remote_volume_down">Quieter</string>
     <string name="remote_mute">Mute</string>
-    <string name="remote_clipboard">Clipboard</string>
-    <string name="remote_clipboard_send">Phone to PC</string>
-    <string name="remote_clipboard_get">PC to phone</string>
-    <string name="remote_lock">Lock the PC</string>
-    <string name="clipboard_sent">Sent to the PC</string>
+
+    <!-- PC -->
+    <string name="pc_battery">PC battery %1$d %%</string>
+    <string name="pc_battery_charging">PC battery %1$d %%, charging</string>
+    <string name="pc_old">This page needs a newer version of Symbolon on the PC.</string>
+    <string name="pc_share">Send</string>
+    <string name="pc_send_files">Files</string>
+    <string name="pc_send_files_more">They arrive in the download folder of the PC.</string>
+    <string name="send_clipboard">Send clipboard</string>
+    <string name="send_clipboard_more">What you copied here can be pasted on the PC.</string>
+    <string name="get_clipboard">Get clipboard</string>
+    <string name="get_clipboard_more">What was copied on the PC can be pasted here.</string>
+    <string name="pc_more">This PC</string>
+    <string name="pc_lock">Lock the PC</string>
+    <string name="pc_ring">Find the PC</string>
+    <string name="pc_ring_stop">Stop the sound</string>
+    <string name="pc_ring_more">Plays a loud sound on the PC.</string>
+    <string name="transfers">Transfers</string>
+    <string name="transfers_clear">Clear</string>
+    <plurals name="transfers_more">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
+    <string name="transfer_running">%1$s of %2$s</string>
+    <string name="transfer_received">Received, %1$s</string>
+    <string name="transfer_sent">Sent, %1$s</string>
+    <string name="transfer_cancelled">Cancelled</string>
+
+    <!-- sharing -->
+    <string name="send_where">Send to</string>
+    <string name="send_preparing">Connecting to the PC</string>
+    <string name="sending_to">Sending to %1$s</string>
+    <string name="receiving_from">Receiving from %1$s</string>
+    <string name="received_from">From %1$s</string>
+    <string name="files_unreadable">The file cannot be read</string>
+    <string name="files_not_saved">The file could not be saved</string>
+    <string name="link_from">Link from %1$s</string>
+    <string name="link_opened">Opened on %1$s</string>
+    <string name="text_sent">Copied to %1$s</string>
+    <string name="clipboard_sent">Clipboard sent</string>
     <string name="clipboard_received">Copied from the PC</string>
-    <string name="clipboard_empty">There is no text on the clipboard</string>
+    <string name="clipboard_empty">The clipboard is empty</string>
+    <string name="clipboard_too_large">This picture is too large for the clipboard</string>
+
+    <!-- notifications -->
+    <string name="channel_connection">Connection</string>
+    <string name="channel_files">File transfers</string>
+    <string name="channel_received">Received files and links</string>
+    <string name="channel_ring">Find this phone</string>
+    <string name="service_waiting">Waiting for the PC</string>
+    <string name="service_connected">Connected to %1$s</string>
+    <string name="ring_title">%1$s is looking for this phone</string>
+    <string name="ring_text">Tap to stop the sound</string>
+    <string name="ring_stop">Stop</string>
+
+    <!-- features -->
+    <string name="features_title">You are connected</string>
+    <string name="features_help">Choose what phone and PC may do for each other.</string>
+    <string name="features_later">You can change all of this later in the settings.</string>
+    <string name="features_clipboard">Clipboard</string>
+    <string name="features_more">More</string>
+    <string name="feature_notify">Show notifications</string>
+    <string name="feature_notify_more">For received files, links and the sound to find this phone.</string>
+    <string name="feature_clipboard_from">Take over what is copied on the PC</string>
+    <string name="feature_clipboard_open">Send the clipboard when Symbolon opens</string>
+    <string name="feature_clipboard_open_more">Android does not let any app read the clipboard in the background.</string>
+    <string name="feature_links">Open links from the PC at once</string>
+    <string name="feature_links_more">Otherwise they arrive as a notification.</string>
+    <string name="feature_battery">Show the battery level on the PC</string>
 
     <!-- settings -->
-    <string name="set_pointer">Pointer</string>
-    <string name="set_pointer_speed">Touchpad speed</string>
-    <string name="set_tap">Tap to click</string>
+    <string name="set_touchpad">Touchpad</string>
+    <string name="set_touchpad_more">Speed, scrolling, tapping</string>
     <string name="set_air">Air mouse</string>
-    <string name="set_air_speed">Speed</string>
-    <string name="set_air_calm">Steady the hand</string>
-    <string name="set_air_calm_more">More evens out trembling, less follows more directly.</string>
-    <string name="set_air_always">Always follow</string>
-    <string name="set_air_always_more">The pointer follows without a finger on the screen. Touching clicks.</string>
-    <string name="set_scroll">Scrolling</string>
-    <string name="set_scroll_speed">Speed</string>
-    <string name="set_scroll_natural">The page follows the fingers</string>
-    <string name="set_general">General</string>
-    <string name="set_volume_keys">Use the volume keys</string>
-    <string name="set_volume_keys_more">Air mouse: left and right click. Otherwise: volume of the PC.</string>
-    <string name="set_haptics">Vibrate on clicks</string>
-    <string name="set_pc_change">Choose another PC</string>
+    <string name="set_air_more">Speed, steadiness</string>
     <string name="set_gestures">Gestures</string>
+    <string name="set_gestures_more">What one, two and three fingers do</string>
+    <string name="set_features">Phone and PC together</string>
+    <string name="set_features_more">Clipboard, links, battery level</string>
+    <string name="set_connection">Connection</string>
+    <string name="set_version">Symbolon %1$s</string>
+    <string name="set_reset">Reset this page</string>
+    <string name="set_try_later">You can try the settings here once the PC is connected.</string>
+    <string name="set_pointer_speed">Pointer speed</string>
+    <string name="set_scroll_speed">Scrolling speed</string>
+    <string name="set_scroll_natural">Scroll like on a phone</string>
+    <string name="set_scroll_natural_more">The page follows the fingers. Off: like a mouse wheel.</string>
+    <string name="set_tap">Tap to click</string>
+    <string name="set_tap_more">Off: only the two buttons below the surface click.</string>
+    <string name="set_haptics">Vibrate on clicks</string>
+    <string name="set_volume_keys">Use the volume keys for the PC</string>
+    <string name="set_volume_keys_more">They change its volume. With the air mouse they are the left and right button.</string>
+    <string name="set_air_speed">Pointer speed</string>
+    <string name="set_air_calm">Steady the hand</string>
+    <string name="set_air_calm_more">Further right evens out more trembling, further left follows more directly.</string>
+    <string name="set_air_hold">Only move while a finger is down</string>
+    <string name="set_air_hold_more">Off: the pointer follows the phone all the time, and a finger clicks.</string>
+    <string name="set_background">Stay connected in the background</string>
+    <string name="set_background_more">Files, links and the clipboard arrive while Symbolon is closed.</string>
+    <string name="set_battery">Android may cut the connection</string>
+    <string name="set_battery_more">Allow Symbolon to stay connected while the screen is off.</string>
+    <string name="set_pcs">Paired PCs</string>
+    <string name="set_pc_add">Add a PC</string>
+    <string name="pc_used">In use</string>
+    <string name="pc_use">Use this PC</string>
+    <string name="pc_remove">Remove</string>
+    <string name="pc_remove_title">Remove %1$s?</string>
+    <string name="pc_remove_text">To use this PC again, you have to pair it once more.</string>
+
+    <!-- gestures -->
     <string name="gesture_move">One finger</string>
     <string name="gesture_move_does">Move the pointer</string>
     <string name="gesture_tap">Tap</string>
@@ -128,4 +233,6 @@
     <string name="gesture_three_side_does">Switch the desktop</string>
     <string name="gesture_three_up">Three fingers up or down</string>
     <string name="gesture_three_up_does">Overview or show the desktop</string>
+    <string name="gesture_air_move">Move the phone</string>
+    <string name="gesture_air_drag">Hold a finger, then move the phone</string>
 </resources>

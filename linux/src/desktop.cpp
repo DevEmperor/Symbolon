@@ -2,8 +2,6 @@
 
 #include "engine.h"
 
-#include <KSystemClipboard>
-
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
@@ -12,7 +10,6 @@
 #include <QDBusVariant>
 #include <QDebug>
 #include <QGuiApplication>
-#include <QMimeData>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
@@ -45,7 +42,8 @@ QDBusMessage setInputProperty(const QString &path, const QString &name, const QV
 }
 }  // namespace
 
-Desktop::Desktop(Engine *engine, bool dryRun, QObject *parent) : QObject(parent), m_engine(engine), m_dryRun(dryRun)
+Desktop::Desktop(Engine *engine, bool dryRun, QObject *parent)
+    : QObject(parent), m_engine(engine), m_dryRun(dryRun), m_clipboard(std::make_unique<Clipboard>())
 {
     connect(engine, &Engine::outputOpened, this, [this](const QString &node) {
         if (!node.isEmpty())
@@ -53,21 +51,6 @@ Desktop::Desktop(Engine *engine, bool dryRun, QObject *parent) : QObject(parent)
     });
     connect(engine, &Engine::actionRequested, this, &Desktop::performAction);
     connect(engine, &Engine::deskTask, this, &Desktop::performTask);
-    connect(engine, &Engine::clipboardReceived, this, [this](const QString &text) {
-        if (m_dryRun) {
-            m_engine->note("clipboard " + text.toStdString());
-            return;
-        }
-        m_restoreTimer.stop();
-        m_clipboardBorrowed = false;
-        m_savedClipboard.reset();
-        auto *data = new QMimeData;
-        data->setText(text);
-        KSystemClipboard::instance()->setMimeData(data, QClipboard::Clipboard);
-    });
-    connect(engine, &Engine::clipboardWanted, this, [this] {
-        m_engine->sendClipboard(m_dryRun ? QStringLiteral("Zwischenablage des PCs") : KSystemClipboard::instance()->text(QClipboard::Clipboard));
-    });
     m_restoreTimer.setSingleShot(true);
     m_restoreTimer.setInterval(700);
     connect(&m_restoreTimer, &QTimer::timeout, this, &Desktop::restoreClipboard);
@@ -77,7 +60,6 @@ Desktop::~Desktop() = default;
 
 void Desktop::begin()
 {
-    KSystemClipboard::instance();  // needs a moment to learn what is on the clipboard
     loadKeymap();
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.connect(kKeyboard, kLayoutsPath, kLayouts, QStringLiteral("layoutChanged"), this, SLOT(layoutChanged(uint)));
@@ -207,27 +189,19 @@ void Desktop::performTask(int token, int task, int number, const QString &text)
             m_engine->note("paste " + text.toStdString());
             break;
         }
-        auto *clipboard = KSystemClipboard::instance();
         m_restoreTimer.stop();
-        if (!m_clipboardBorrowed) {
-            m_savedClipboard = std::make_unique<QMimeData>();
-            if (const QMimeData *current = clipboard->mimeData(QClipboard::Clipboard)) {
-                qsizetype size = 0;
-                for (const QString &format : current->formats()) {
-                    const QByteArray bytes = current->data(format);
-                    size += bytes.size();
-                    if (size > 20'000'000)
-                        break;
-                    m_savedClipboard->setData(format, bytes);
-                }
-            }
-            m_clipboardBorrowed = true;
+        if (m_borrowed) {
+            m_clipboard->setText(text, true);
+            break;
         }
-        auto *data = new QMimeData;
-        data->setText(text);
-        data->setData(QStringLiteral("x-kde-passwordManagerHint"), "secret");  // stays out of the clipboard history
-        clipboard->setMimeData(data, QClipboard::Clipboard);
-        break;
+        // The engine waits until the old content is safe and the text is in its place.
+        m_clipboard->read(m_clipboard->formats(), [this, token, text](const Clipboard::Content &content) {
+            m_saved = content;
+            m_borrowed = true;
+            m_clipboard->setText(text, true);
+            m_engine->deskTaskDone(token);
+        });
+        return;
     }
     case Engine::RestoreClipboard:
         m_restoreTimer.start();
@@ -240,14 +214,19 @@ void Desktop::performTask(int token, int task, int number, const QString &text)
 
 void Desktop::restoreClipboard()
 {
-    if (!m_clipboardBorrowed)
+    if (!m_borrowed)
         return;
-    m_clipboardBorrowed = false;
-    if (m_savedClipboard && !m_savedClipboard->formats().isEmpty())
-        KSystemClipboard::instance()->setMimeData(m_savedClipboard.release(), QClipboard::Clipboard);
-    else
-        KSystemClipboard::instance()->clear(QClipboard::Clipboard);
-    m_savedClipboard.reset();
+    m_borrowed = false;
+    m_clipboard->set(m_saved);
+    m_saved.clear();
+}
+
+void Desktop::copyText(const QString &text)
+{
+    m_restoreTimer.stop();
+    m_borrowed = false;
+    m_saved.clear();
+    m_clipboard->setText(text);
 }
 
 // --- the compositor's keymap ----------------------------------------------------------------------------

@@ -1,11 +1,13 @@
-// The tray icon and the small window: pairing, paired phones, a few switches.
+// Holds everything together: tray icon, window, pairing, and the features that talk to the phones.
 #pragma once
 
+#include "phones.h"
+#include "settings.h"
 #include "store.h"
 
 #include <QColor>
 #include <QObject>
-#include <QStringList>
+#include <QPointer>
 #include <QTimer>
 #include <QVariantList>
 
@@ -20,6 +22,9 @@ namespace symbolon {
 
 class Desktop;
 class Engine;
+class Notifier;
+class PcStatus;
+class Share;
 
 struct Options {
     QString storePath;
@@ -31,18 +36,21 @@ struct Options {
 
 class App : public QObject {
     Q_OBJECT
-    Q_PROPERTY(bool connected READ connected NOTIFY changed)
-    Q_PROPERTY(QString phoneName READ phoneName NOTIFY changed)
+    Q_PROPERTY(QObjectList phones READ phones NOTIFY phonesChanged)
+    Q_PROPERTY(symbolon::Phone *current READ current WRITE setCurrent NOTIFY currentChanged)
+    Q_PROPERTY(bool steering READ steering NOTIFY changed)
     Q_PROPERTY(bool pairingOpen READ pairingOpen NOTIFY changed)
     Q_PROPERTY(QString pairingName READ pairingName NOTIFY changed)
     Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY changed)
     Q_PROPERTY(bool pairingAccepted READ pairingAccepted NOTIFY changed)
     Q_PROPERTY(QString pcName READ pcName CONSTANT)
+    Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString address READ address NOTIFY changed)
+    Q_PROPERTY(QString usualFolder READ usualFolder CONSTANT)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY changed)
     Q_PROPERTY(bool autostart READ autostart WRITE setAutostart NOTIFY changed)
-    Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
+    Q_PROPERTY(QString page READ page WRITE setPage NOTIFY pageChanged)
     Q_PROPERTY(bool dark READ dark NOTIFY paletteChanged)
     Q_PROPERTY(QColor accent READ accent NOTIFY paletteChanged)
 
@@ -52,66 +60,102 @@ public:
 
     void begin();
 
-    bool connected() const { return m_connected; }
-    QString phoneName() const { return m_phoneName; }
+    QObjectList phones() const;
+    Phone *current() const { return m_current; }
+    void setCurrent(Phone *phone);
+    bool steering() const { return m_steering; }
     bool pairingOpen() const { return m_pairingOpen; }
     QString pairingName() const { return m_pairingName; }
     QString pairingCode() const { return m_pairingCode; }
     bool pairingAccepted() const { return m_pairingAccepted; }
     QString pcName() const;
+    QString version() const;
     QString address() const;
+    QString usualFolder() const;
     QString error() const { return m_error; }
     bool paused() const { return m_paused; }
     void setPaused(bool paused);
     bool autostart() const;
     void setAutostart(bool on);
-    QVariantList devices() const;
+    QString page() const { return m_page; }
+    void setPage(const QString &page);
     bool dark() const;
     QColor accent() const;
+
+    Services &services() { return m_services; }
+    Phones *phoneList() { return m_phones.get(); }
+    Settings *settings() { return m_settings.get(); }
+    Share *share() { return m_share.get(); }
 
     Q_INVOKABLE void openPairing();
     Q_INVOKABLE void closePairing();
     Q_INVOKABLE void answerPairing(bool accept);
     Q_INVOKABLE void forget(const QString &id);
     Q_INVOKABLE void windowClosed();
-
-    // Pictures of every state of the window, without a visible window (QT_QPA_PLATFORM=offscreen).
-    void grabStates(const QString &directory);
+    Q_INVOKABLE void copyText(const QString &text);
+    Q_INVOKABLE void chooseDownloadFolder();
+    // "Last connected on 3 December 2026"
+    Q_INVOKABLE QString lastSeen(const QString &id) const;
+    // Tests only: a picture of the window.
+    QString shoot(const QString &page, const QString &file, int width, int height);
 
 public slots:
     void showWindow();
+    void showPage(const QString &page);
 
 signals:
     void changed();
+    void phonesChanged();
+    void currentChanged();
+    void pageChanged();
     void paletteChanged();
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
 
 private:
+    void connectEngine();
+    // Runs in the thread of the connection.
+    void servePhoneStream(const Id &phone, const Message &request, SecureSocket &socket);
+    void settingChanged(const QString &key);
+    void greet(Phone *phone);
+    void knock();
     void createTray();
     void updateTray();
     void loadWindow();
+    void saveDevices();
 
     Options m_options;
     Store m_store;
+    Services m_services;
+    std::unique_ptr<Settings> m_settings;
+    std::unique_ptr<Notifier> m_notifier;
+    std::unique_ptr<ChannelServer> m_channel;
+    std::unique_ptr<Phones> m_phones;
     std::unique_ptr<Engine> m_engine;
     std::unique_ptr<Desktop> m_desktop;
+    std::unique_ptr<PcStatus> m_pcStatus;
+    std::unique_ptr<Share> m_share;
+    std::mutex m_folderMutex;
+    QString m_downloadFolder;  // for the threads that receive files
     std::unique_ptr<QQmlApplicationEngine> m_window;
     std::unique_ptr<QMenu> m_menu;
     QSystemTrayIcon *m_tray = nullptr;
     QAction *m_statusAction = nullptr;
     QAction *m_pauseAction = nullptr;
+    QList<QAction *> m_phoneActions;
     QTimer m_pairingTimeout;
+    QTimer m_knockTimer;
 
-    bool m_connected = false;
+    QPointer<Phone> m_current;
+    bool m_steering = false;
     bool m_pairingOpen = false;
     bool m_pairingAccepted = false;
     bool m_paused = false;
-    QString m_phoneName;
     QString m_pairingName;
     QString m_pairingCode;
     QString m_error;
+    QString m_page = QStringLiteral("overview");
 };
 
 }  // namespace symbolon

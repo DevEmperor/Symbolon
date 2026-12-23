@@ -17,6 +17,15 @@ interface PointerSink {
     fun action(action: Int)
 }
 
+enum class AirTouch {
+    /** A finger has arrived: stand still, but a clear movement of the phone later on is a drag. */
+    PRESSED,
+
+    /** Several fingers scroll or zoom: stand still until they are gone. */
+    SEVERAL,
+    RELEASED,
+}
+
 object Button {
     const val LEFT = 0
     const val RIGHT = 1
@@ -51,6 +60,12 @@ class Touchpad(private val sink: PointerSink) {
     /** While the air mouse is on, one finger does not move the pointer itself: these are called instead. */
     var onHold: ((holding: Boolean, time: Long) -> Unit)? = null
 
+    /**
+     * While the pointer follows the phone all the time, one finger is the left button: a tap clicks, a finger that
+     * stays holds the button. The pointer is told to stand still, or the push of the finger would shift it.
+     */
+    var onTouch: ((touch: AirTouch, time: Long) -> Unit)? = null
+
     /** When [timer] wants to be called next, or null. */
     var deadline: Long? = null
         private set
@@ -58,7 +73,7 @@ class Touchpad(private val sink: PointerSink) {
     /** True while scrolling runs on by itself: then [glide] wants to be called for every picture. */
     val gliding get() = glideX != 0.0 || glideY != 0.0
 
-    private enum class Mode { IDLE, UNDECIDED, POINTER, HOLD, SEVERAL, SCROLL, ZOOM, SWIPE, SPENT }
+    private enum class Mode { IDLE, UNDECIDED, POINTER, HOLD, PRESSED, SEVERAL, SCROLL, ZOOM, SWIPE, SPENT }
     private enum class Tap { NONE, WAITING, SECOND, DRAGGING, DRAG_PAUSED }
 
     private class Finger(val id: Int, var x: Double, var y: Double) {
@@ -109,11 +124,18 @@ class Touchpad(private val sink: PointerSink) {
             }
             deadline = null
             if (tap == Tap.SECOND) deadline = time + SECOND_HOLD
-            else if (onHold != null) deadline = time + HOLD_DELAY
+            else if (onHold != null || onTouch != null) deadline = time + HOLD_DELAY
         }
         fingers += Finger(id, x, y)
         most = maxOf(most, fingers.size)
-        if (fingers.size == 1) return
+        if (fingers.size == 1) {
+            onTouch?.invoke(AirTouch.PRESSED, time)
+            return
+        }
+
+        // the button is held already: whatever the second finger does, it stays that way
+        if (mode == Mode.PRESSED) return
+        onTouch?.invoke(AirTouch.SEVERAL, time)
 
         // another finger while dragging changes nothing
         if (tap == Tap.DRAGGING) return
@@ -130,6 +152,7 @@ class Touchpad(private val sink: PointerSink) {
         if (fingers.isEmpty()) return
         when (mode) {
             Mode.UNDECIDED -> {
+                if (onTouch != null) return
                 val finger = fingers[0]
                 val way = hypot(finger.x - finger.startX, finger.y - finger.startY)
                 // A tap may slip a little; a finger that has been resting may start with the smallest movement.
@@ -188,7 +211,12 @@ class Touchpad(private val sink: PointerSink) {
 
         val short = time - began < TAP_TIME
         when (mode) {
+            Mode.PRESSED -> sink.button(Button.LEFT, false)
             Mode.UNDECIDED -> when {
+                onTouch != null -> if (!stoppedGlide) {
+                    sink.button(Button.LEFT, true)
+                    sink.button(Button.LEFT, false)
+                }
                 tap == Tap.DRAGGING -> endDrag()
                 short && tapToClick && !stoppedGlide -> tapped(time)
                 tap == Tap.SECOND -> endTap()
@@ -217,6 +245,7 @@ class Touchpad(private val sink: PointerSink) {
             Mode.SCROLL -> beginGlide(time)
             else -> {}
         }
+        onTouch?.invoke(AirTouch.RELEASED, time)
         mode = Mode.IDLE
         if (tap != Tap.WAITING && tap != Tap.DRAG_PAUSED) deadline = null
     }
@@ -224,6 +253,8 @@ class Touchpad(private val sink: PointerSink) {
     /** The system took the touch away, or the surface disappears. */
     fun cancel(time: Long) {
         if (mode == Mode.HOLD) onHold?.invoke(false, time)
+        if (mode == Mode.PRESSED) sink.button(Button.LEFT, false)
+        if (mode != Mode.IDLE) onTouch?.invoke(AirTouch.RELEASED, time)
         fingers.clear()
         mode = Mode.IDLE
         deadline = null
@@ -242,6 +273,10 @@ class Touchpad(private val sink: PointerSink) {
                 if (onHold != null && mode == Mode.UNDECIDED) hold(time)
             }
             onHold != null && mode == Mode.UNDECIDED -> hold(time)
+            onTouch != null && mode == Mode.UNDECIDED -> {
+                mode = Mode.PRESSED
+                sink.button(Button.LEFT, true)
+            }
         }
     }
 

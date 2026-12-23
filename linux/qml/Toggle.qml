@@ -4,18 +4,34 @@ import QtQuick.Controls.Basic
 // A line of text with a slim switch in the accent colour
 AbstractButton {
     id: toggle
+    property string detail
     checkable: true
-    implicitHeight: 44
+    implicitHeight: Math.max(44, labels.implicitHeight + 16)
     hoverEnabled: true
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: text
 
     background: null
     contentItem: Item {
-        Text {
-            anchors { left: parent.left; right: knob.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-            text: toggle.text
-            color: Theme.text
-            font.pixelSize: 14
-            elide: Text.ElideRight
+        Column {
+            id: labels
+            anchors { left: parent.left; right: knob.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+            spacing: 2
+            Text {
+                width: parent.width
+                text: toggle.text
+                color: Theme.text
+                font.pixelSize: 14
+                wrapMode: Text.WordWrap
+            }
+            Text {
+                visible: text.length > 0
+                width: parent.width
+                text: toggle.detail
+                color: Theme.textFaint
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
         }
         Rectangle {
             id: knob

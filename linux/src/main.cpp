@@ -1,20 +1,20 @@
 #include "app.h"
+#include "clipboard.h"
 #include "engine.h"
+#include "remote.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusInterface>
-#include <QLibraryInfo>
 #include <QLocale>
-#include <QTranslator>
+#include <QSocketNotifier>
 
 #include <csignal>
+#include <cstdio>
 
 #include <sys/socket.h>
 #include <unistd.h>
-
-#include <QSocketNotifier>
 
 namespace {
 int signalPipe[2];
@@ -34,74 +34,79 @@ void quitOnSignals(QApplication &app)
     QObject::connect(notifier, &QSocketNotifier::activated, &app, &QApplication::quit);
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
+    std::signal(SIGPIPE, SIG_IGN);
 }
-}  // namespace
 
-// Lets a second start bring up the window of the running program.
-class Remote : public QObject {
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "net.devemperor.Symbolon")
-public:
-    explicit Remote(symbolon::App *app) : QObject(app), m_app(app) {}
-public slots:
-    void show() { m_app->showWindow(); }
+struct Options {
+    QCommandLineOption phone{QStringLiteral("phone"), QStringLiteral("The phone a command is meant for, if there are several."), QStringLiteral("name")};
+    QCommandLineOption background{QStringLiteral("background"), QStringLiteral("Start in the tray without a window.")};
+    QCommandLineOption log{QStringLiteral("log"), QStringLiteral("For tests: write events to <file> instead of moving the pointer."), QStringLiteral("file")};
+    QCommandLineOption port{QStringLiteral("port"), QStringLiteral("Port for UDP and TCP (default 47820)."), QStringLiteral("port")};
+    QCommandLineOption store{QStringLiteral("store"), QStringLiteral("File with the paired phones."), QStringLiteral("file"), symbolon::Store::defaultPath()};
+    QCommandLineOption accept{QStringLiteral("accept-all"), QStringLiteral("For tests, only with --log: confirm pairings without asking.")};
 
-private:
-    symbolon::App *m_app;
+    void addTo(QCommandLineParser &parser)
+    {
+        parser.setApplicationDescription(QStringLiteral("Connects this PC with an Android phone.\n\n") + symbolon::Remote::help());
+        parser.addHelpOption();
+        parser.addVersionOption();
+        parser.addOptions({phone, background, log, port, store, accept});
+        parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("One of the commands above."), QStringLiteral("[command]"));
+    }
 };
+}  // namespace
 
 int main(int argc, char *argv[])
 {
+    QCoreApplication::setApplicationName(QStringLiteral("symbolon"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(SYMBOLON_VERSION));
+    // the program speaks English everywhere, numbers and times stay as the user is used to them
+    Options options;
+    QCommandLineParser parser;
+    options.addTo(parser);
+
+    {
+        // Commands for the running program need no window system and answer at once.
+        QCoreApplication small(argc, argv);
+        parser.process(small);
+        if (!parser.positionalArguments().isEmpty()) {
+            QString answer;
+            const int code = symbolon::Remote::ask(parser.positionalArguments(), parser.value(options.phone), answer);
+            if (code < 0)
+                answer = QStringLiteral("Symbolon is not running.\n");
+            std::fputs(qPrintable(answer), code == 0 ? stdout : stderr);
+            return code < 0 ? 1 : code;
+        }
+    }
+
+    // GNOME hides the clipboard from programs in the background. Its X11 side does not.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && !qEnvironmentVariableIsEmpty("DISPLAY")
+        && !symbolon::Clipboard::waylandOffersIt())
+        qputenv("QT_QPA_PLATFORM", "xcb");
+
     QApplication application(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("symbolon"));
     QApplication::setApplicationDisplayName(QStringLiteral("Symbolon"));
-    QApplication::setApplicationVersion(QStringLiteral(SYMBOLON_VERSION));
     QApplication::setDesktopFileName(QStringLiteral("net.devemperor.Symbolon"));
     QApplication::setQuitOnLastWindowClosed(false);
     qRegisterMetaType<symbolon::Device>();
     qRegisterMetaType<symbolon::Id>();
 
-    QTranslator translator;
-    if (translator.load(QLocale(), QStringLiteral("symbolon"), QStringLiteral("_"), QStringLiteral(":/i18n")))
-        QApplication::installTranslator(&translator);
+    symbolon::Options setup;
+    setup.storePath = parser.value(options.store);
+    setup.logPath = parser.value(options.log);
+    setup.port = static_cast<quint16>(parser.value(options.port).toUInt());
+    setup.background = parser.isSet(options.background);
+    setup.acceptAll = parser.isSet(options.accept);
 
-    QCommandLineParser parser;
-    parser.addHelpOption();
-    parser.addVersionOption();
-    const QCommandLineOption background(QStringLiteral("background"), QStringLiteral("Start in the tray without a window."));
-    const QCommandLineOption log(QStringLiteral("log"), QStringLiteral("For tests: write events to <file> instead of moving the pointer."), QStringLiteral("file"));
-    const QCommandLineOption port(QStringLiteral("port"), QStringLiteral("UDP port (default 47820)."), QStringLiteral("port"));
-    const QCommandLineOption store(QStringLiteral("store"), QStringLiteral("File with the paired phones."), QStringLiteral("file"), symbolon::Store::defaultPath());
-    const QCommandLineOption accept(QStringLiteral("accept-all"), QStringLiteral("For tests, only with --log: confirm pairings without asking."));
-    const QCommandLineOption shots(QStringLiteral("shots"), QStringLiteral("For tests: save pictures of the window to <directory>."), QStringLiteral("directory"));
-    parser.addOptions({background, log, port, store, accept, shots});
-    parser.process(application);
-
-    symbolon::Options options;
-    options.storePath = parser.value(store);
-    options.logPath = parser.value(log);
-    options.port = static_cast<quint16>(parser.value(port).toUInt());
-    options.background = parser.isSet(background);
-    options.acceptAll = parser.isSet(accept);
-
-    const bool test = !options.logPath.isEmpty() || parser.isSet(shots);
     QDBusConnection bus = QDBusConnection::sessionBus();
-    const QString service = QStringLiteral("net.devemperor.Symbolon");
-    if (!test && bus.isConnected() && !bus.registerService(service)) {
-        QDBusInterface(service, QStringLiteral("/"), service).call(QStringLiteral("show"));
+    if (bus.isConnected() && !bus.registerService(symbolon::Remote::kService) && setup.logPath.isEmpty()) {
+        QDBusInterface(symbolon::Remote::kService, QStringLiteral("/"), symbolon::Remote::kService).call(QStringLiteral("show"));
         return 0;
     }
 
-    symbolon::App app(options);
-    if (parser.isSet(shots)) {
-        app.grabStates(parser.value(shots));
-        return 0;
-    }
-    if (!test)
-        bus.registerObject(QStringLiteral("/"), new Remote(&app), QDBusConnection::ExportAllSlots);
+    symbolon::App app(setup);
+    bus.registerObject(QStringLiteral("/"), new symbolon::Remote(&app), QDBusConnection::ExportAllSlots);
     quitOnSignals(application);
     app.begin();
     return QApplication::exec();
 }
-
-#include "main.moc"

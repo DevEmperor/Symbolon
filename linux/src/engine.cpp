@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 
 #include <arpa/inet.h>
 #include <linux/input-event-codes.h>
@@ -25,8 +26,6 @@ constexpr int64_t kLetGoAfter = 1500 * kMs;    // silence with a held button
 constexpr int64_t kGoneAfter = 6000 * kMs;
 constexpr int64_t kPairingGoneAfter = 10'000 * kMs;
 constexpr int64_t kKeyPause = 1500;            // between two key presses while typing
-constexpr size_t kPiece = 1000;
-constexpr size_t kMaxClipboard = 200'000;
 
 int64_t clockUs()
 {
@@ -195,30 +194,6 @@ void Engine::setScreen(int width, int height)
     });
 }
 
-void Engine::sendClipboard(const QString &text)
-{
-    post([this, all = text.toUtf8().toStdString()] {
-        if (!m_session)
-            return;
-        std::string utf8 = all;
-        if (utf8.size() > kMaxClipboard) {
-            size_t end = kMaxClipboard;
-            while (end > 0 && (static_cast<uint8_t>(utf8[end]) & 0xc0) == 0x80)
-                --end;
-            utf8.resize(end);
-        }
-        size_t at = 0;
-        do {
-            const std::string_view piece = std::string_view(utf8).substr(at, kPiece);
-            at += piece.size();
-            Writer w;
-            w.u8(at >= utf8.size()).raw(asBytes(piece));
-            queueOwnEvent(PcClipboard, std::move(w.data));
-        } while (at < utf8.size());
-        sendData(clockUs());
-    });
-}
-
 void Engine::deskTaskDone(int token)
 {
     post([this, token] {
@@ -237,11 +212,39 @@ void Engine::pressKeys(const std::vector<uint16_t> &codes)
     });
 }
 
+void Engine::knock(const std::string &address)
+{
+    post([this, address] {
+        sockaddr_in to{};
+        to.sin_family = AF_INET;
+        // in tests, both sides may run on one machine
+        to.sin_port = htons(m_setup.port == kPort ? kPort : m_setup.port + 1);
+        if (inet_pton(AF_INET, address.c_str(), &to.sin_addr) != 1)
+            return;
+        const uint64_t time = static_cast<uint64_t>(std::time(nullptr));
+        for (const Device &device : m_setup.devices) {
+            if (device.address != address)
+                continue;
+            Writer w = Writer::packet(Knock);
+            w.raw(m_setup.pcId).u64(time).raw(randomArray<8>());
+            const Key mac = hmac(device.key, {asBytes("knock"), w.data});
+            sendTo(w.raw(mac).data, to);
+        }
+    });
+}
+
+void Engine::setAddress(const Id &id, const std::string &address)
+{
+    post([this, id, address] {
+        if (Device *device = deviceById(id))
+            device->address = address;
+    });
+}
+
 void Engine::note(const std::string &text)
 {
     post([this, text] {
-        if (m_outputOpen)
-            m_output->note(text);
+        m_output->note(text);
     });
 }
 
@@ -422,7 +425,7 @@ void Engine::handlePairReveal(Reader &reader, const sockaddr_in &from, int64_t n
 
     if (m_pairing->phoneConfirmed && m_pairing->pcConfirmed && !m_pairing->refused && !m_pairing->stored) {
         std::erase_if(m_setup.devices, [&phoneId](const Device &d) { return d.id == phoneId; });
-        const Device device{phoneId, m_pairing->phoneName, *m_pairing->pairKey, 0};
+        const Device device{phoneId, m_pairing->phoneName, *m_pairing->pairKey, 0, addressText(from).toStdString()};
         m_setup.devices.push_back(device);
         m_pairing->stored = true;
         emit devicePaired(device);
@@ -588,7 +591,7 @@ void Engine::handleData(View packet, const sockaddr_in &from, int64_t now)
         const double px = static_cast<double>(session->total[0] + wrapped(x, session->raw[0])) / 256;
         const double py = static_cast<double>(session->total[1] + wrapped(y, session->raw[1])) / 256;
         m_eventTime = session->time + static_cast<int32_t>(time - session->rawTime);
-        handleEvent(*session, type, payload, px, py);
+        handleEvent(type, payload, px, py);
         runOps(now);
     }
 
@@ -629,7 +632,7 @@ void Engine::endSession(bool sayGoodbye)
     emit disconnected();
 }
 
-void Engine::handleEvent(Session &session, uint8_t type, View payload, double x, double y)
+void Engine::handleEvent(uint8_t type, View payload, double x, double y)
 {
     Reader r(payload);
     switch (type) {
@@ -665,21 +668,8 @@ void Engine::handleEvent(Session &session, uint8_t type, View payload, double x,
     case EvAction:
         emit actionRequested(r.u8());
         break;
-    case EvClipboard: {
-        const bool last = r.u8() != 0;
-        session.clipboardPieces += asText(r.raw(r.left()));
-        if (session.clipboardPieces.size() > kMaxClipboard + kPiece)
-            session.clipboardPieces.clear();
-        if (last) {
-            emit clipboardReceived(QString::fromStdString(session.clipboardPieces));
-            session.clipboardPieces.clear();
-        }
-        break;
-    }
-    case EvClipboardWanted:
-        emit clipboardWanted();
-        break;
     default:
+        // from a newer app
         break;
     }
 }

@@ -14,6 +14,7 @@ struct Device {
     std::string name;
     Key key{};
     qint64 lastSeen = 0;  // seconds since 1970
+    std::string address;  // where it was last
 };
 
 struct Store {

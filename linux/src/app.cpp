@@ -2,13 +2,21 @@
 
 #include "desktop.h"
 #include "engine.h"
+#include "notifier.h"
+#include "pcstatus.h"
+#include "share.h"
+#include "transfers.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QEvent>
+#include <QEventLoop>
 #include <QFile>
+#include <QFileDialog>
+#include <QJsonArray>
+#include <QLocale>
 #include <QMenu>
 #include <QNetworkInterface>
 #include <QPainter>
@@ -26,14 +34,16 @@
 namespace symbolon {
 
 namespace {
-QString hex(const Id &id)
-{
-    return QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(id.data()), id.size()).toHex());
-}
-
 QString autostartFile()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/autostart/net.devemperor.Symbolon.desktop");
+}
+
+// In an AppImage, the program itself lies in a folder that only exists while it runs.
+QString ownProgram()
+{
+    const QString image = qEnvironmentVariable("APPIMAGE");
+    return image.isEmpty() ? QCoreApplication::applicationFilePath() : image;
 }
 
 // The line icon in the colour of the panel's text, with a dot while a phone is connected.
@@ -74,6 +84,10 @@ QIcon trayIcon(bool connected, bool paused, const QColor &line, const QColor &ac
 App::App(Options options, QObject *parent) : QObject(parent), m_options(std::move(options))
 {
     m_store = Store::load(m_options.storePath);
+    m_settings = std::make_unique<Settings>(QFileInfo(m_options.storePath).absolutePath() + QStringLiteral("/settings.json"));
+    m_notifier = std::make_unique<Notifier>();
+    m_channel = std::make_unique<ChannelServer>();
+    m_channel->setDevices(m_store.devices);
 
     Engine::Setup setup;
     setup.name = pcName().toStdString();
@@ -88,15 +102,114 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_engine = std::make_unique<Engine>(std::move(setup));
     m_desktop = std::make_unique<Desktop>(m_engine.get(), !m_options.logPath.isEmpty());
 
-    connect(m_engine.get(), &Engine::connected, this, [this](const QString &name) {
-        m_connected = true;
-        m_phoneName = name;
+    m_services.channel = m_channel.get();
+    m_services.settings = m_settings.get();
+    m_services.notifier = m_notifier.get();
+    m_services.dryRun = !m_options.logPath.isEmpty();
+    m_services.note = [this](const QString &text) { m_engine->note(text.toStdString()); };
+
+    m_phones = std::make_unique<Phones>(m_services);
+    connect(m_phones.get(), &Phones::added, this, [this](Phone *phone) {
+        connect(phone, &Phone::renamed, this, [this, phone](const QString &name) {
+            for (Device &device : m_store.devices) {
+                if (device.id == phone->id())
+                    device.name = name.toStdString();
+            }
+            saveDevices();
+        });
+        connect(phone, &Phone::changed, this, &App::updateTray);
+        if (!m_current)
+            setCurrent(phone);
+        emit phonesChanged();
+    });
+    connect(m_phones.get(), &Phones::removed, this, [this](Phone *phone) {
+        if (m_current == phone)
+            setCurrent(m_phones->all().value(0));
+        emit phonesChanged();
+    });
+    connect(m_phones.get(), &Phones::connected, this, [this](Phone *phone) {
+        greet(phone);
+        for (Device &device : m_store.devices) {
+            if (device.id != phone->id())
+                continue;
+            device.address = phone->address().toStdString();
+            device.lastSeen = QDateTime::currentSecsSinceEpoch();
+            m_engine->setAddress(device.id, device.address);
+        }
+        saveDevices();
+        if (!m_current || !m_current->connected())
+            setCurrent(phone);
         updateTray();
+    });
+    connect(m_phones.get(), &Phones::disconnected, this, &App::updateTray);
+    m_pcStatus = std::make_unique<PcStatus>(m_services, m_phones.get());
+    connect(m_pcStatus.get(), &PcStatus::woke, this, &App::knock);
+    m_share = std::make_unique<Share>(m_services, m_phones.get(), m_desktop.get());
+    for (const Device &device : m_store.devices)
+        m_phones->add(device.id, QString::fromStdString(device.name));
+    connectEngine();
+    connect(m_settings.get(), &Settings::changed, this, &App::settingChanged);
+    settingChanged(QStringLiteral("downloadFolder"));
+    m_channel->setPhoneStreamHandler([this](const Id &phone, const Message &request, SecureSocket &socket) { servePhoneStream(phone, request, socket); });
+
+    m_pairingTimeout.setSingleShot(true);
+    m_pairingTimeout.setInterval(10 * 60 * 1000);
+    connect(&m_pairingTimeout, &QTimer::timeout, this, &App::closePairing);
+    m_knockTimer.setInterval(20'000);
+    connect(&m_knockTimer, &QTimer::timeout, this, &App::knock);
+    qApp->installEventFilter(this);
+}
+
+App::~App()
+{
+    m_window.reset();
+    m_channel->stop();
+    m_engine->stop();
+}
+
+void App::servePhoneStream(const Id &id, const Message &request, SecureSocket &socket)
+{
+    const QString kind = request.text("kind");
+    if (kind == QLatin1String("files")) {
+        const auto job = std::make_shared<TransferJob>();
+        job->incoming = true;
+        for (const QJsonValue file : request.body[QStringLiteral("files")].toArray()) {
+            job->total += std::max<qint64>(0, file[QStringLiteral("size")].toInteger());
+            job->names += file[QStringLiteral("name")].toString();
+        }
+        if (job->names.isEmpty())
+            return;
+        QMetaObject::invokeMethod(this, [this, id, job] {
+            if (Phone *phone = m_phones->find(id))
+                phone->transfers()->add(job);
+            else
+                job->cancel();
+        });
+        QString folder;
+        {
+            const std::scoped_lock lock(m_folderMutex);
+            folder = m_downloadFolder;
+        }
+        Transfers::receiveFiles(request, socket, job, folder);
+    }
+}
+
+void App::settingChanged(const QString &key)
+{
+    if (key == QLatin1String("downloadFolder")) {
+        const std::scoped_lock lock(m_folderMutex);
+        m_downloadFolder = m_settings->downloadFolder();
+    }
+}
+
+void App::connectEngine()
+{
+    connect(m_engine.get(), &Engine::connected, this, [this] {
+        m_steering = true;
         emit changed();
     });
     connect(m_engine.get(), &Engine::disconnected, this, [this] {
-        m_connected = false;
-        updateTray();
+        m_steering = false;
         emit changed();
     });
     connect(m_engine.get(), &Engine::outputFailed, this, [this](const QString &error) {
@@ -123,42 +236,30 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     connect(m_engine.get(), &Engine::devicePaired, this, [this](const Device &device) {
         std::erase_if(m_store.devices, [&device](const Device &d) { return d.id == device.id; });
         m_store.devices.push_back(device);
-        m_store.save(m_options.storePath);
+        saveDevices();
+        m_channel->setDevices(m_store.devices);
+        setCurrent(m_phones->add(device.id, QString::fromStdString(device.name)));
         m_pairingCode.clear();
         m_pairingName.clear();
         m_pairingAccepted = false;
         closePairing();
     });
-    connect(m_engine.get(), &Engine::deviceSeen, this, [this](const Id &id) {
-        for (Device &device : m_store.devices) {
-            if (device.id == id)
-                device.lastSeen = QDateTime::currentSecsSinceEpoch();
-        }
-        m_store.save(m_options.storePath);
-        emit changed();
-    });
-
-    m_pairingTimeout.setSingleShot(true);
-    m_pairingTimeout.setInterval(10 * 60 * 1000);
-    connect(&m_pairingTimeout, &QTimer::timeout, this, &App::closePairing);
-    qApp->installEventFilter(this);
-}
-
-App::~App()
-{
-    m_window.reset();
-    m_engine->stop();
 }
 
 void App::begin()
 {
     createTray();
     m_desktop->begin();
+    m_pcStatus->begin();
+    const quint16 port = m_options.port ? m_options.port : kPort;
     QString reason;
-    if (!m_engine->start(reason))
-        m_error = tr("Port %1 is taken (%2). Is Symbolon already running for another user?").arg(m_options.port ? m_options.port : kPort).arg(reason);
+    if (!m_engine->start(reason) || !m_channel->start(port, reason))
+        m_error = tr("Port %1 is taken (%2). Is Symbolon already running for another user?").arg(port).arg(reason);
     if (m_store.devices.empty())
         openPairing();
+    for (const int delay : {300, 1500, 5000})
+        QTimer::singleShot(delay, this, &App::knock);
+    m_knockTimer.start();
     if (!m_options.background || !m_error.isEmpty())
         showWindow();
 }
@@ -172,9 +273,42 @@ bool App::eventFilter(QObject *object, QEvent *event)
     return QObject::eventFilter(object, event);
 }
 
+void App::greet(Phone *phone)
+{
+    phone->send(QStringLiteral("hello"), {{QStringLiteral("name"), pcName()}, {QStringLiteral("version"), version()}});
+}
+
+void App::knock()
+{
+    for (const Device &device : m_store.devices) {
+        const Phone *phone = m_phones->find(device.id);
+        if (phone && !phone->connected() && !device.address.empty())
+            m_engine->knock(device.address);
+    }
+}
+
+void App::saveDevices() { m_store.save(m_options.storePath); }
+
 // --- state ----------------------------------------------------------------------------------------------
 
+QObjectList App::phones() const
+{
+    QList<Phone *> list = m_phones->all();
+    std::ranges::sort(list, {}, &Phone::name);
+    return {list.begin(), list.end()};
+}
+
+void App::setCurrent(Phone *phone)
+{
+    if (phone == m_current)
+        return;
+    m_current = phone;
+    updateTray();
+    emit currentChanged();
+}
+
 QString App::pcName() const { return QSysInfo::machineHostName(); }
+QString App::version() const { return QCoreApplication::applicationVersion(); }
 
 QString App::address() const
 {
@@ -192,23 +326,6 @@ QString App::address() const
         }
     }
     return physical.isEmpty() ? other.value(0) : physical.first();
-}
-
-QVariantList App::devices() const
-{
-    QVariantList list;
-    for (const Device &device : m_store.devices) {
-        QString seen;
-        if (device.lastSeen > 0)
-            seen = QLocale().toString(QDateTime::fromSecsSinceEpoch(device.lastSeen).date(), QLocale::ShortFormat);
-        list.append(QVariantMap{
-            {QStringLiteral("id"), hex(device.id)},
-            {QStringLiteral("name"), QString::fromStdString(device.name)},
-            {QStringLiteral("seen"), seen},
-            {QStringLiteral("connected"), m_connected && m_phoneName == QString::fromStdString(device.name)},
-        });
-    }
-    return list;
 }
 
 bool App::dark() const { return QApplication::palette().color(QPalette::Window).lightness() < 128; }
@@ -235,13 +352,21 @@ void App::setAutostart(bool on)
         if (file.open(QIODevice::WriteOnly)) {
             file.write(QStringLiteral("[Desktop Entry]\nType=Application\nName=Symbolon\nIcon=net.devemperor.Symbolon\nExec=\"%1\" --background\n"
                                       "X-KDE-autostart-after=panel\n")
-                           .arg(QCoreApplication::applicationFilePath())
+                           .arg(ownProgram())
                            .toUtf8());
         }
     } else {
         QFile::remove(path);
     }
     emit changed();
+}
+
+void App::setPage(const QString &page)
+{
+    if (page == m_page)
+        return;
+    m_page = page;
+    emit pageChanged();
 }
 
 void App::openPairing()
@@ -274,13 +399,38 @@ void App::answerPairing(bool accept)
 
 void App::forget(const QString &id)
 {
-    const auto found = std::ranges::find_if(m_store.devices, [&id](const Device &d) { return hex(d.id) == id; });
+    const auto found = std::ranges::find_if(m_store.devices, [&id](const Device &d) { return toHex(d.id) == id; });
     if (found == m_store.devices.end())
         return;
-    m_engine->removeDevice(found->id);
+    const Id gone = found->id;
     m_store.devices.erase(found);
-    m_store.save(m_options.storePath);
-    emit changed();
+    saveDevices();
+    m_channel->setDevices(m_store.devices);
+    m_engine->removeDevice(gone);
+    m_phones->remove(gone);
+    if (m_store.devices.empty())
+        openPairing();
+}
+
+void App::copyText(const QString &text) { m_desktop->copyText(text); }
+
+QString App::usualFolder() const { return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation); }
+
+void App::chooseDownloadFolder()
+{
+    auto *dialog = new QFileDialog(nullptr, tr("Save received files in"), m_settings->downloadFolder());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setFileMode(QFileDialog::Directory);
+    connect(dialog, &QFileDialog::fileSelected, this, [this](const QString &folder) { m_settings->set(QStringLiteral("downloadFolder"), folder); });
+    dialog->open();
+}
+
+QString App::lastSeen(const QString &id) const
+{
+    const auto found = std::ranges::find_if(m_store.devices, [&id](const Device &d) { return toHex(d.id) == id; });
+    if (found == m_store.devices.end() || !found->lastSeen)
+        return tr("Never connected yet");
+    return tr("Last connected on %1").arg(QLocale(QLocale::English).toString(QDateTime::fromSecsSinceEpoch(found->lastSeen), QStringLiteral("d MMMM yyyy")));
 }
 
 // --- tray and window ------------------------------------------------------------------------------------
@@ -291,15 +441,22 @@ void App::createTray()
     m_statusAction = m_menu->addAction(QString());
     m_statusAction->setEnabled(false);
     m_menu->addSeparator();
-    connect(m_menu->addAction(tr("Open")), &QAction::triggered, this, &App::showWindow);
-    connect(m_menu->addAction(tr("Pair a phone")), &QAction::triggered, this, [this] {
-        openPairing();
-        showWindow();
-    });
-    m_pauseAction = m_menu->addAction(tr("Pause input"));
+    connect(m_menu->addAction(tr("Open Symbolon")), &QAction::triggered, this, &App::showWindow);
+    const auto forPhone = [this](const QString &text, auto what) {
+        QAction *action = m_menu->addAction(text);
+        connect(action, &QAction::triggered, this, [this, what] {
+            if (m_current)
+                what(m_current);
+        });
+        m_phoneActions.append(action);
+    };
+    forPhone(tr("Send files…"), [](Phone *phone) { phone->transfers()->chooseFiles(); });
+    forPhone(tr("Send the clipboard"), [this](Phone *phone) { m_share->sendClipboard(phone); });
+    forPhone(tr("Ring the phone"), [](Phone *phone) { phone->ring(!phone->ringing()); });
+    m_menu->addSeparator();
+    m_pauseAction = m_menu->addAction(tr("Pause mouse and keyboard"));
     m_pauseAction->setCheckable(true);
     connect(m_pauseAction, &QAction::toggled, this, &App::setPaused);
-    m_menu->addSeparator();
     connect(m_menu->addAction(tr("Quit")), &QAction::triggered, qApp, &QApplication::quit);
 
     m_tray = new QSystemTrayIcon(this);
@@ -319,18 +476,40 @@ void App::updateTray()
     if (!m_tray)
         return;
     const QPalette palette = QApplication::palette();
-    m_tray->setIcon(trayIcon(m_connected, m_paused, palette.color(QPalette::WindowText), palette.color(QPalette::Highlight)));
-    const QString status = m_paused ? tr("Paused") : m_connected ? tr("Connected to %1").arg(m_phoneName) : tr("Waiting for the phone");
-    m_tray->setToolTip(QStringLiteral("Symbolon: ") + status);
-    m_statusAction->setText(status);
+    m_tray->setIcon(trayIcon(m_phones->anyConnected(), m_paused, palette.color(QPalette::WindowText), palette.color(QPalette::Highlight)));
+    QStringList lines;
+    for (const Phone *phone : m_phones->all()) {
+        if (phone->connected())
+            lines += phone->battery() >= 0 ? tr("%1, %2 %").arg(phone->name()).arg(phone->battery()) : phone->name();
+    }
+    const QString status = lines.isEmpty() ? tr("No phone connected") : lines.join(u'\n');
+    m_tray->setToolTip(QStringLiteral("Symbolon\n") + status);
+    m_statusAction->setText(lines.isEmpty() ? status : lines.first());
     m_pauseAction->setChecked(m_paused);
+    for (QAction *action : std::as_const(m_phoneActions))
+        action->setEnabled(m_current && m_current->connected());
 }
 
 void App::loadWindow()
 {
     m_window = std::make_unique<QQmlApplicationEngine>();
     m_window->rootContext()->setContextProperty(QStringLiteral("app"), this);
+    m_window->rootContext()->setContextProperty(QStringLiteral("settings"), m_settings.get());
+    m_window->rootContext()->setContextProperty(QStringLiteral("share"), m_share.get());
     m_window->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+}
+
+QString App::shoot(const QString &page, const QString &file, int width, int height)
+{
+    showPage(page);
+    auto *window = qobject_cast<QQuickWindow *>(m_window->rootObjects().value(0));
+    if (!window)
+        return QStringLiteral("no window");
+    window->resize(width, height);
+    QEventLoop loop;
+    QTimer::singleShot(700, &loop, &QEventLoop::quit);
+    loop.exec();
+    return window->grabWindow().save(file) ? QString() : QStringLiteral("not saved");
 }
 
 void App::showWindow()
@@ -345,40 +524,18 @@ void App::showWindow()
     window->requestActivate();
 }
 
+void App::showPage(const QString &page)
+{
+    setPage(page);
+    showWindow();
+}
+
 void App::windowClosed()
 {
     // the window is rarely needed; without it the program is a good deal smaller
     QTimer::singleShot(0, this, [this] { m_window.reset(); });
     if (m_pairingOpen && !m_store.devices.empty())
         closePairing();
-}
-
-void App::grabStates(const QString &directory)
-{
-    QDir().mkpath(directory);
-    m_store.devices.clear();
-    loadWindow();
-    auto *window = qobject_cast<QQuickWindow *>(m_window->rootObjects().constFirst());
-    window->show();
-    const auto grab = [&](const QString &name) {
-        emit changed();
-        QEventLoop loop;
-        QTimer::singleShot(700, &loop, &QEventLoop::quit);
-        loop.exec();
-        window->grabWindow().save(directory + u'/' + name + QStringLiteral(".png"));
-    };
-    m_pairingOpen = true;
-    grab(QStringLiteral("1-pairing"));
-    m_pairingName = QStringLiteral("Galaxy A55");
-    m_pairingCode = QStringLiteral("482913");
-    grab(QStringLiteral("2-code"));
-    m_pairingOpen = false;
-    m_pairingCode.clear();
-    m_store.devices.push_back({Id{1}, "Galaxy A55", {}, QDateTime::currentSecsSinceEpoch()});
-    grab(QStringLiteral("3-waiting"));
-    m_connected = true;
-    m_phoneName = QStringLiteral("Galaxy A55");
-    grab(QStringLiteral("4-connected"));
 }
 
 }  // namespace symbolon

@@ -6,29 +6,33 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.ScreenRotationAlt
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material.icons.outlined.ScreenRotationAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,36 +62,57 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import net.devemperor.symbolon.AppModel
-import net.devemperor.symbolon.Mode
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.Screen
+import net.devemperor.symbolon.Tab
 import net.devemperor.symbolon.UiState
 import net.devemperor.symbolon.net.LinkState
 
 @Composable
-fun ControlScreen(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit) {
-    val connected = state.link == LinkState.CONNECTED
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .imePadding(),
-        ) {
-            StatusBar(model, state)
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
-                if (state.mode == Mode.REMOTE) RemotePanel(model, connected)
-                else Pad(model, state, connected, onPad)
-                if (!connected) NotConnected(model, state)
+fun MainScreen(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit) {
+    val edges = WindowInsets.safeDrawing
+    if (!isLandscape()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
+            StatusBar(model, state, 52)
+            Content(model, state, onPad, Modifier.weight(1f).fillMaxWidth())
+            if (state.keyboard) KeyboardPanel(model, state) else TabBar(model, state)
+        }
+    } else if (state.keyboard) {
+        // the keyboard of the phone takes most of the height: only the keys and, if there is room, the touch surface
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
+            val room = maxHeight > 230.dp
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+                if (room) Content(model, state, onPad, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+                KeyboardPanel(model, state)
             }
-            if (state.keyboard) KeyboardPanel(model, state)
-            else ModeBar(model, state)
+        }
+    } else {
+        Row(Modifier.fillMaxSize().windowInsetsPadding(edges)) {
+            TabRail(model, state)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                StatusBar(model, state, 42)
+                Content(model, state, onPad, Modifier.weight(1f).fillMaxWidth().padding(bottom = 10.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun StatusBar(model: AppModel, state: UiState) {
-    Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Content(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit, modifier: Modifier) {
+    val connected = state.link == LinkState.CONNECTED
+    Box(modifier.padding(horizontal = 12.dp)) {
+        when (state.tab) {
+            Tab.TOUCHPAD, Tab.AIR -> Pad(model, state, state.tab == Tab.AIR, connected, Modifier.fillMaxSize(), onPad)
+            Tab.REMOTE -> RemotePanel(model, connected)
+            Tab.PC -> PcPage(model, state)
+        }
+        if (!connected) NotConnected(model, state)
+    }
+}
+
+@Composable
+private fun StatusBar(model: AppModel, state: UiState, height: Int) {
+    Row(Modifier.fillMaxWidth().height(height.dp).padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val colour by animateColorAsState(
             when {
                 state.link != LinkState.CONNECTED -> MaterialTheme.colorScheme.outline
@@ -111,16 +135,17 @@ private fun StatusBar(model: AppModel, state: UiState) {
             Spacer(Modifier.size(10.dp))
             Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
         }
-        IconButton(onClick = { model.show(Screen.SETTINGS) }) {
+        IconButton(onClick = { model.show(Screen.SETTINGS) }, Modifier.size(minOf(height, 48).dp)) {
             Icon(Icons.Outlined.Settings, stringResource(R.string.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
+/** The touch surface, on the main screen and to try the settings out. */
 @Composable
-private fun Pad(model: AppModel, state: UiState, connected: Boolean, onPad: (ControlPadView?) -> Unit) {
-    val air = state.mode == Mode.AIR
-    val move = stringResource(if (state.settings.airAlways) R.string.air_always else R.string.air_hold) to stringResource(R.string.air_hold_more)
+fun Pad(model: AppModel, state: UiState, air: Boolean, connected: Boolean, modifier: Modifier, onPad: (ControlPadView?) -> Unit = {}) {
+    val move = if (state.settings.airHold) stringResource(R.string.air_hold) to stringResource(R.string.air_hold_more)
+        else stringResource(R.string.air_follow) to stringResource(R.string.air_follow_more)
     val missing = stringResource(R.string.air_missing) to ""
     val swipe = stringResource(R.string.pad_hint) to stringResource(R.string.pad_hint_more)
     AndroidView(
@@ -146,7 +171,7 @@ private fun Pad(model: AppModel, state: UiState, connected: Boolean, onPad: (Con
             }
         },
         onRelease = { onPad(null) },
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
     )
 }
 
@@ -162,46 +187,59 @@ private fun NotConnected(model: AppModel, state: UiState) {
     val name = state.pc?.name.orEmpty()
     val lost = state.link == LinkState.NOT_PAIRED
     Column(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
-            .clickable(remember { MutableInteractionSource() }, null) {}.padding(24.dp),
+        Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+            .clickable(remember { MutableInteractionSource() }, null) {}.padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(stringResource(if (lost) R.string.overlay_not_paired else R.string.overlay_connecting, name),
-            fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 27.sp)
         if (!lost) {
             Spacer(Modifier.height(8.dp))
             Text(stringResource(if (model.network.available) R.string.overlay_connecting_help else R.string.connect_no_wifi),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
-        Spacer(Modifier.height(20.dp))
-        if (lost) Button(onClick = { model.choosePc() }) { Text(stringResource(R.string.overlay_pair_again)) }
-        else TextButton(onClick = { model.choosePc() }) { Text(stringResource(R.string.overlay_other_pc)) }
+        Spacer(Modifier.height(18.dp))
+        if (lost) Button(onClick = { model.show(Screen.CONNECT) }) { Text(stringResource(R.string.overlay_pair_again)) }
+        else TextButton(onClick = { model.show(Screen.CONNECT) }) { Text(stringResource(R.string.overlay_other_pc)) }
     }
 }
 
-@Composable
-private fun ModeBar(model: AppModel, state: UiState) {
-    Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        ModeButton(Icons.Outlined.TouchApp, R.string.mode_touchpad, state.mode == Mode.TOUCHPAD, Modifier.weight(1f)) { model.setMode(Mode.TOUCHPAD) }
-        ModeButton(Icons.Outlined.ScreenRotationAlt, R.string.mode_air, state.mode == Mode.AIR, Modifier.weight(1f)) { model.setMode(Mode.AIR) }
-        ModeButton(Icons.Outlined.SettingsRemote, R.string.mode_remote, state.mode == Mode.REMOTE, Modifier.weight(1f)) { model.setMode(Mode.REMOTE) }
-        ModeButton(Icons.Outlined.Keyboard, R.string.mode_keyboard, false, Modifier.weight(1f)) { model.setKeyboard(true) }
-    }
-}
+// --- the bar ------------------------------------------------------------------------------------------------
+
+private class TabEntry(val icon: ImageVector, val label: Int, val tab: Tab?)
+
+private val TABS = listOf(
+    TabEntry(Icons.Outlined.TouchApp, R.string.tab_touchpad, Tab.TOUCHPAD),
+    TabEntry(Icons.Outlined.ScreenRotationAlt, R.string.tab_air, Tab.AIR),
+    TabEntry(Icons.Outlined.Keyboard, R.string.tab_keyboard, null),
+    TabEntry(Icons.Outlined.SettingsRemote, R.string.tab_remote, Tab.REMOTE),
+    TabEntry(Icons.Outlined.Computer, R.string.tab_pc, Tab.PC),
+)
+
+private fun AppModel.open(entry: TabEntry) = if (entry.tab != null) setTab(entry.tab) else setKeyboard(true)
 
 @Composable
-private fun ModeButton(icon: ImageVector, label: Int, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colour by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "mode")
+private fun TabBar(model: AppModel, state: UiState) =
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
+        for (entry in TABS) TabButton(entry, state.tab == entry.tab, Modifier.weight(1f)) { model.open(entry) }
+    }
+
+@Composable
+private fun TabRail(model: AppModel, state: UiState) =
+    Column(Modifier.width(84.dp).fillMaxHeight().padding(start = 6.dp, top = 4.dp, bottom = 4.dp)) {
+        for (entry in TABS) TabButton(entry, state.tab == entry.tab, Modifier.weight(1f).fillMaxWidth()) { model.open(entry) }
+    }
+
+@Composable
+private fun TabButton(entry: TabEntry, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colour by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "tab")
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Tab, onClick = onClick).semantics { selected = active }.padding(vertical = 9.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Tab, onClick = onClick).semantics { selected = active }.padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, null, Modifier.size(24.dp), tint = colour)
-        Text(stringResource(label), color = colour, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(entry.icon, null, Modifier.size(24.dp), tint = colour)
+        Text(stringResource(entry.label), color = colour, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

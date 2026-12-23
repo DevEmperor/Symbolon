@@ -1,14 +1,14 @@
 // Everything that needs the desktop's help: mouse settings, keyboard layouts, clipboard, desktop functions.
 #pragma once
 
+#include "clipboard.h"
+
 #include <QObject>
 #include <QString>
 #include <QTimer>
 
 #include <memory>
 #include <string>
-
-class QMimeData;
 
 namespace symbolon {
 
@@ -24,13 +24,18 @@ public:
     // Reads layouts and screen size and keeps the engine up to date from then on.
     void begin();
 
+    Clipboard *clipboard() const { return m_clipboard.get(); }
+    void copyText(const QString &text);
+    // While text is being pasted, the clipboard holds something that is nobody's business.
+    bool clipboardBorrowed() const { return m_borrowed; }
+    void performAction(int action);
+
 private slots:
     void layoutChanged(uint index);
     void layoutListChanged();
 
 private:
     void configureMouse(const QString &node, int attempt = 0);
-    void performAction(int action);
     void performTask(int token, int task, int number, const QString &text);
     void sendScreen();
     void loadKeymap();
@@ -38,8 +43,9 @@ private:
 
     Engine *m_engine;
     const bool m_dryRun;
-    std::unique_ptr<QMimeData> m_savedClipboard;
-    bool m_clipboardBorrowed = false;
+    std::unique_ptr<Clipboard> m_clipboard;
+    Clipboard::Content m_saved;
+    bool m_borrowed = false;
     QTimer m_restoreTimer;
 };
 

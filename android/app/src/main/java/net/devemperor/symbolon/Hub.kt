@@ -1,0 +1,236 @@
+package net.devemperor.symbolon
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings as SystemSettings
+import androidx.core.content.edit
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import net.devemperor.symbolon.features.Clipboards
+import net.devemperor.symbolon.features.PcStatus
+import net.devemperor.symbolon.features.Ringer
+import net.devemperor.symbolon.features.Sharing
+import net.devemperor.symbolon.features.Status
+import net.devemperor.symbolon.net.Crypto
+import net.devemperor.symbolon.net.LocalNetwork
+import net.devemperor.symbolon.net.Message
+import net.devemperor.symbolon.net.Pc
+import net.devemperor.symbolon.net.SecureSocket
+import net.devemperor.symbolon.net.Wire
+import net.devemperor.symbolon.net.fromHex
+import net.devemperor.symbolon.net.toHex
+import net.devemperor.symbolon.net.take
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One thing phone and PC do together. Its functions are called from the threads of the connections. */
+abstract class Feature(protected val hub: Hub) {
+    protected val context: Context get() = hub.app
+
+    open fun start() {}
+    open fun stop() {}
+
+    /** Somebody looks at the app: permissions and the like may have changed. */
+    open fun appeared() {}
+    open fun connected(pc: PcLink) {}
+    open fun disconnected(pc: PcLink) {}
+
+    /** True if the message was for this one. */
+    open fun received(pc: PcLink, message: Message) = false
+    open fun serveStream(pc: PcLink, request: Message, stream: SecureSocket) = false
+}
+
+/** What lives as long as the app does, with or without a screen: the paired PCs and everything that talks to them. */
+class Hub(val app: Application) {
+    val store: SharedPreferences = app.getSharedPreferences("symbolon", Context.MODE_PRIVATE)
+    val phoneId: ByteArray = store.getString("phoneId", null)?.fromHex()
+        ?: Crypto.randomBytes(16).also { store.edit { putString("phoneId", it.toHex()) } }
+    val network = LocalNetwork(app)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val settings = MutableStateFlow(Settings.load(store))
+    /** The paired PCs, the one that is used first. */
+    val pcs = MutableStateFlow(loadPcs())
+    val links = MutableStateFlow(pcs.value.map { PcLink(this, it) })
+
+    val pcStatus = PcStatus(this)
+    val clipboards = Clipboards(this)
+    val sharing = Sharing(this)
+    val ringer = Ringer(this)
+    private val features = listOf(Status(this), pcStatus, clipboards, sharing, ringer)
+
+    private val power = app.getSystemService(PowerManager::class.java)
+    val awake get() = visible || power.isInteractive
+
+    /** The screens of this app that are being shown. */
+    private val screens = HashSet<Any>()
+    val visible get() = synchronized(screens) { screens.isNotEmpty() }
+    private var serviceRunning = false
+    private var running = false
+    private var listener: DatagramSocket? = null
+
+    val phoneName: String
+        get() = SystemSettings.Global.getString(app.contentResolver, SystemSettings.Global.DEVICE_NAME) ?: Build.MODEL
+
+    init {
+        network.watch { if (running) links.value.forEach { it.wake() } }
+    }
+
+    // --- running or not -------------------------------------------------------------------------------------
+
+    fun appeared(screen: Any) {
+        synchronized(screens) { screens += screen }
+        if (settings.value.background && links.value.isNotEmpty()) LinkService.start(app)
+        update()
+        links.value.forEach { it.wake() }
+        features.forEach { it.appeared() }
+    }
+
+    fun disappeared(screen: Any) {
+        synchronized(screens) { screens -= screen }
+        update()
+    }
+
+    fun setService(on: Boolean) {
+        serviceRunning = on
+        update()
+    }
+
+    @Synchronized
+    private fun update() {
+        val wanted = visible || serviceRunning
+        if (wanted == running) return
+        running = wanted
+        if (wanted) {
+            features.forEach { it.start() }
+            links.value.forEach { it.start() }
+            listen()
+        } else {
+            links.value.forEach { it.stop() }
+            features.forEach { it.stop() }
+            listener?.close()
+            listener = null
+        }
+    }
+
+    /** A PC that has just been switched on knocks here, so that nobody has to wait for the next try. */
+    private fun listen() {
+        val socket = runCatching { DatagramSocket(Wire.PORT) }.getOrNull() ?: return
+        listener = socket
+        thread(name = "knock") {
+            val buffer = ByteArray(256)
+            while (!socket.isClosed) {
+                val packet = DatagramPacket(buffer, buffer.size)
+                runCatching { socket.receive(packet) }.onFailure { return@thread }
+                val content = Wire.open(buffer, packet.length, Wire.KNOCK) ?: continue
+                if (packet.length != 4 + 16 + 8 + 8 + 32) continue
+                val link = content.take(16).toHex().let { id -> links.value.find { it.id == id } } ?: continue
+                val signed = buffer.copyOf(packet.length - 32)
+                val mac = buffer.copyOfRange(packet.length - 32, packet.length)
+                if (Crypto.same(mac, Crypto.hmac(link.pc.key.fromHex(), "knock".toByteArray(), signed))) link.wake(packet.address.hostAddress)
+            }
+        }
+    }
+
+    // --- PCs ------------------------------------------------------------------------------------------------
+
+    /** Uses this PC from now on, whether it is new or known. */
+    @Synchronized
+    fun use(pc: Pc): PcLink {
+        val known = links.value.find { it.id == pc.id }
+        val link = if (known != null && known.pc.key == pc.key) {
+            known.move(pc.address)
+            known.rename(pc.name)
+            known
+        } else {
+            known?.stop()
+            PcLink(this, pc)
+        }
+        links.update { list -> listOf(link) + list.filter { it.id != pc.id } }
+        savePcs()
+        if (running) link.start()
+        if (visible && settings.value.background) LinkService.start(app)
+        return link
+    }
+
+    fun link(id: String?) = links.value.find { it.id == id }
+
+    @Synchronized
+    fun remove(link: PcLink) {
+        link.stop()
+        links.update { it - link }
+        savePcs()
+        if (links.value.isEmpty()) LinkService.stop(app)
+    }
+
+    /** A PC has another address or name. */
+    fun changed() = savePcs()
+
+    private fun loadPcs(): List<Pc> = runCatching {
+        val list = JSONArray(store.getString("pcs", "[]"))
+        (0 until list.length()).map { list.getJSONObject(it) }.map { Pc(it.getString("id"), it.getString("name"), it.getString("address"), it.getString("key")) }
+    }.getOrDefault(emptyList())
+
+    private fun savePcs() {
+        val list = JSONArray()
+        pcs.value = links.value.map { it.pc }
+        for (pc in pcs.value) with(pc) { list.put(JSONObject().put("id", id).put("name", name).put("address", address).put("key", key)) }
+        store.edit { putString("pcs", list.toString()) }
+    }
+
+    // --- messages -------------------------------------------------------------------------------------------
+
+    fun connected(link: PcLink) {
+        link.send("hello", JSONObject().put("name", phoneName).put("model", Build.MODEL).put("version", BuildConfig.VERSION_NAME))
+        tellPermissions(link)
+        features.forEach { it.connected(link) }
+        LinkService.refresh(app)
+    }
+
+    fun disconnected(link: PcLink) {
+        features.forEach { it.disconnected(link) }
+        LinkService.refresh(app)
+    }
+
+    fun received(link: PcLink, message: Message) {
+        features.any { it.received(link, message) }
+    }
+
+    fun serveStream(link: PcLink, request: Message, stream: SecureSocket) {
+        features.any { it.serveStream(link, request, stream) }
+    }
+
+    fun broadcast(type: String, body: JSONObject = JSONObject(), blob: ByteArray = ByteArray(0)) {
+        for (link in links.value) if (link.connected) link.send(type, JSONObject(body.toString()), blob)
+    }
+
+    /** What the user has allowed, so that the PC only offers what works. */
+    fun tellPermissions(link: PcLink? = null) {
+        val can = Permission.entries.associate { it.key to it.granted(app) }
+        for (to in link?.let(::listOf) ?: links.value) to.send("can", JSONObject(can))
+    }
+
+    fun permissionsChanged() {
+        tellPermissions()
+        features.forEach { it.appeared() }
+    }
+
+    fun change(settings: Settings) {
+        val before = this.settings.value
+        this.settings.value = settings
+        settings.save(store)
+        if (before.background != settings.background) if (settings.background) LinkService.start(app) else LinkService.stop(app)
+    }
+
+    companion object {
+        fun of(context: Context) = (context.applicationContext as SymbolonApp).hub
+    }
+}

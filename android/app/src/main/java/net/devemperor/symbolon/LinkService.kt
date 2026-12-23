@@ -1,0 +1,112 @@
+package net.devemperor.symbolon
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import net.devemperor.symbolon.features.ClipboardActivity
+
+/** Keeps the connection while the app is not on the screen. Android wants a notification for that. */
+class LinkService : Service() {
+    private val hub get() = Hub.of(this)
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        try {
+            ServiceCompat.startForeground(this, ID, notification(this), type)
+        } catch (_: IllegalStateException) {
+            // Android does not allow it at this moment; the next time the app is opened it does
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        hub.setService(true)
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        hub.setService(false)
+        super.onDestroy()
+    }
+
+    class Boot : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val hub = Hub.of(context)
+            if (hub.settings.value.background && hub.links.value.isNotEmpty()) start(context)
+        }
+    }
+
+    companion object {
+        private const val ID = 1
+        private var started = false
+
+        fun start(context: Context) {
+            runCatching { ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java)) }.onSuccess { started = true }
+        }
+
+        fun stop(context: Context) {
+            started = false
+            context.stopService(Intent(context, LinkService::class.java))
+        }
+
+        fun refresh(context: Context) {
+            if (started) context.getSystemService(NotificationManager::class.java).notify(ID, notification(context))
+        }
+
+        private fun notification(context: Context): Notification {
+            val connected = Hub.of(context).links.value.filter { it.connected }.map { it.pc.name }
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            return Notes.builder(context, Notes.CONNECTION)
+                .setContentTitle(if (connected.isEmpty()) context.getString(R.string.service_waiting) else context.getString(R.string.service_connected, connected.joinToString()))
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setShowWhen(false)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+                .apply {
+                    if (connected.isEmpty()) return@apply
+                    val clipboard = Intent(context, ClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addAction(0, context.getString(R.string.send_clipboard), PendingIntent.getActivity(context, 1, clipboard, PendingIntent.FLAG_IMMUTABLE))
+                }
+                .build()
+        }
+    }
+}
+
+/** The notifications of this app, by channel. */
+object Notes {
+    const val CONNECTION = "connection"
+    const val FILES = "files"
+    const val RECEIVED = "received"
+    const val RING = "ring"
+
+    fun createChannels(context: Context) {
+        fun channel(id: String, name: Int, importance: Int, change: NotificationChannel.() -> Unit = {}) =
+            NotificationChannel(id, context.getString(name), importance).apply(change)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
+            channel(CONNECTION, R.string.channel_connection, NotificationManager.IMPORTANCE_LOW) { setShowBadge(false) },
+            channel(FILES, R.string.channel_files, NotificationManager.IMPORTANCE_LOW),
+            channel(RECEIVED, R.string.channel_received, NotificationManager.IMPORTANCE_HIGH),
+            channel(RING, R.string.channel_ring, NotificationManager.IMPORTANCE_HIGH) { setSound(null, null) },
+        ))
+    }
+
+    fun builder(context: Context, channel: String): NotificationCompat.Builder = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setColor(0xffb3282f.toInt())
+
+    fun show(context: Context, tag: String, note: Notification) =
+        context.getSystemService(NotificationManager::class.java).notify(tag, 2, note)
+
+    fun cancel(context: Context, tag: String) = context.getSystemService(NotificationManager::class.java).cancel(tag, 2)
+}

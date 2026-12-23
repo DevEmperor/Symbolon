@@ -1,0 +1,139 @@
+// The paired phones as the rest of the program sees them. Everything here lives in the main thread.
+#pragma once
+
+#include "channel.h"
+#include "settings.h"
+
+#include <QHash>
+#include <QObject>
+#include <QVariantList>
+
+#include <functional>
+
+namespace symbolon {
+
+class Notifier;
+class Phone;
+class Transfers;
+
+struct Services {
+    ChannelServer *channel = nullptr;
+    Settings *settings = nullptr;
+    Notifier *notifier = nullptr;
+    bool dryRun = false;                              // tests: nothing outside of the program may change
+    std::function<void(const QString &)> note;        // tests: what would have happened
+};
+
+QString toHex(const Id &id);
+
+// One thing a phone can do, such as sending files. Belongs to its phone.
+class Feature : public QObject {
+    Q_OBJECT
+public:
+    explicit Feature(Phone *phone);
+    virtual void connected() {}
+    virtual void disconnected() {}
+    virtual bool received(const Message &) { return false; }  // true if the message was for this one
+
+protected:
+    void send(const QString &type, QJsonObject body = {}, const QByteArray &blob = {});
+    Phone *const m_phone;
+    const Services &m_services;
+};
+
+class Phone : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString id READ hexId CONSTANT)
+    Q_PROPERTY(QString name READ name NOTIFY changed)
+    Q_PROPERTY(QString model READ model NOTIFY changed)
+    Q_PROPERTY(bool connected READ connected NOTIFY changed)
+    Q_PROPERTY(int battery READ battery NOTIFY changed)
+    Q_PROPERTY(bool charging READ charging NOTIFY changed)
+    Q_PROPERTY(QString network READ network NOTIFY changed)
+    Q_PROPERTY(int signalBars READ signalBars NOTIFY changed)
+    Q_PROPERTY(bool ringing READ ringing NOTIFY changed)
+    Q_PROPERTY(QVariantMap can READ can NOTIFY changed)
+    Q_PROPERTY(QObject *transfers READ transfersObject CONSTANT)
+
+public:
+    Phone(const Services &services, const Id &id, QString name, QObject *parent);
+
+    Transfers *transfers() const { return m_transfers; }
+    QObject *transfersObject() const;
+
+    const Id &id() const { return m_id; }
+    QString hexId() const { return toHex(m_id); }
+    QString name() const { return m_name; }
+    QString model() const { return m_model; }
+    QString address() const { return m_address; }
+    bool connected() const { return m_connected; }
+    int battery() const { return m_battery; }
+    bool charging() const { return m_charging; }
+    QString network() const { return m_network; }
+    int signalBars() const { return m_signalBars; }
+    bool ringing() const { return m_ringing; }
+    // What the phone allows at the moment: "sms", "calls", "notifications", "files" …
+    QVariantMap can() const { return m_can; }
+
+    void send(const QString &type, QJsonObject body = {}, const QByteArray &blob = {});
+    const Services &services() const { return m_services; }
+    void add(Feature *feature) { m_features.append(feature); }
+
+    void opened(const QString &address);
+    void closed();
+    void receive(const Message &message);
+
+    Q_INVOKABLE void ring(bool on);
+    Q_INVOKABLE void ping(const QString &text = {});
+    // Opens the page on the phone where the missing permission can be given.
+    Q_INVOKABLE void askFor(const QString &permission);
+
+signals:
+    void changed();
+    void renamed(const QString &name);
+
+private:
+    void batteryArrived(const Message &message);
+
+    const Services &m_services;
+    const Id m_id;
+    QString m_name;
+    QString m_model;
+    QString m_address;
+    bool m_connected = false;
+    int m_battery = -1;
+    bool m_charging = false;
+    bool m_warnedAboutBattery = false;
+    QString m_network;
+    int m_signalBars = -1;
+    bool m_ringing = false;
+    QVariantMap m_can;
+    QList<Feature *> m_features;
+    Transfers *m_transfers;
+};
+
+class Phones : public QObject {
+    Q_OBJECT
+public:
+    Phones(const Services &services, QObject *parent = nullptr);
+
+    Phone *add(const Id &id, const QString &name);
+    void remove(const Id &id);
+    Phone *find(const Id &id) const { return m_phones.value(toHex(id)); }
+    QList<Phone *> all() const { return m_phones.values(); }
+    bool anyConnected() const;
+    void broadcast(const QString &type, const QJsonObject &body = {}, const QByteArray &blob = {});
+
+signals:
+    void added(symbolon::Phone *phone);     // before the first message arrives; features attach themselves here
+    void removed(symbolon::Phone *phone);
+    void connected(symbolon::Phone *phone);
+    void disconnected(symbolon::Phone *phone);
+    void received(symbolon::Phone *phone, const symbolon::Message &message);
+
+private:
+    const Services &m_services;
+    QHash<QString, Phone *> m_phones;
+};
+
+}  // namespace symbolon

@@ -31,7 +31,6 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         fun state(state: LinkState)
         fun roundTrip(milliseconds: Double)
         fun paused(paused: Boolean)
-        fun clipboard(text: String)
 
         /** The PC was found under a new address. */
         fun moved(pc: Pc)
@@ -68,7 +67,6 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
     private var nextEvent = 1
     private var confirmed = 0                    // last event of the PC that arrived
     private val held = HashSet<Int>()
-    private val clipboard = java.io.ByteArrayOutputStream()
     private var scale = 1.0                      // screen width of the PC / 1920
 
     fun connect(pc: Pc) {
@@ -144,15 +142,6 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
     fun erase(count: Int) = event(Wire.EVENT_ERASE, byteArrayOf((count shr 8).toByte(), count.toByte()))
 
-    fun sendClipboard(text: String) {
-        val pieces = text.take(100_000).toPieces().ifEmpty { listOf("") }
-        pieces.forEachIndexed { i, piece ->
-            event(Wire.EVENT_CLIPBOARD, byteArrayOf((i == pieces.lastIndex).toByte()) + piece.toByteArray())
-        }
-    }
-
-    fun requestClipboard() = event(Wire.EVENT_CLIPBOARD_WANTED, ByteArray(0))
-
     private fun Boolean.toByte(): Byte = if (this) 1 else 0
 
     /** At most 300 characters each, which always fits into one packet; pairs of surrogates stay together. */
@@ -204,7 +193,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         try {
             socket.soTimeout = 120
             // the known address stays in the round: what the search hears does not have to be reachable
-            val addresses = arrayListOf(InetSocketAddress(pc.address, Wire.PORT))
+            val addresses = arrayListOf(LocalNetwork.toEndpoint(pc.address))
             var next = 0
             val keys = ExchangeKeys()
             val nonce = Crypto.randomBytes(16)
@@ -261,7 +250,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                         val session = Crypto.hkdf(keys.agree(pcPublic) + key, nonce + pcNonce, "symbolon session", 64)
                         val from = received.socketAddress as InetSocketAddress
                         socket.soTimeout = 0
-                        val now = from.address.hostAddress ?: pc.address
+                        val now = LocalNetwork.toText(from)
                         if (now != pc.address) {
                             this.pc = pc.copy(address = now)
                             listener.moved(pc.copy(address = now))
@@ -292,7 +281,6 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         totals.fill(0.0)
         events.clear()
         held.clear()
-        clipboard.reset()
         nextEvent = 1
         confirmed = 0
         sampleTime = now()
@@ -411,7 +399,6 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
             lock.withLock { work.signalAll() }
             return
         }
-        var newClipboard: String? = null
         lock.withLock {
             val before = events.size
             while (events.isNotEmpty() && events.first().id - confirmedByPc <= 0) events.removeFirst()
@@ -424,21 +411,10 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                 answerWaiting = true
                 if (id != confirmed + 1) return@repeat
                 confirmed = id
-                when (type) {
-                    Wire.PC_INFO -> scale = (payload.getShort().toInt() and 0xffff).coerceIn(640, 8000) / 1920.0
-                    Wire.PC_CLIPBOARD -> {
-                        val last = payload.get() != 0.toByte()
-                        clipboard.write(payload.take(payload.remaining()))
-                        if (last) {
-                            newClipboard = clipboard.toByteArray().decodeToString()
-                            clipboard.reset()
-                        }
-                    }
-                }
+                if (type == Wire.PC_INFO) scale = (payload.getShort().toInt() and 0xffff).coerceIn(640, 8000) / 1920.0
             }
             if (answerWaiting || eventsWaiting) work.signal()
         }
-        newClipboard?.let(listener::clipboard)
     }
 
     companion object {

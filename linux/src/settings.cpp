@@ -1,0 +1,98 @@
+#include "settings.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+namespace symbolon {
+
+namespace {
+const QVariantHash kDefaults = {
+    {QStringLiteral("downloadFolder"), QString()},             // empty: the download folder of the user
+    {QStringLiteral("openLinks"), true},
+    {QStringLiteral("clipboardToPhone"), true},
+    {QStringLiteral("clipboardFromPhone"), true},
+    {QStringLiteral("showNotifications"), true},
+    {QStringLiteral("quietApps"), QStringList()},              // packages on the phone that stay silent here
+    {QStringLiteral("notificationsToPhone"), false},
+    {QStringLiteral("notificationsOnlyLocked"), true},
+    {QStringLiteral("quietPcApps"), QStringList()},
+    {QStringLiteral("seenPcApps"), QStringList()},
+    {QStringLiteral("showCalls"), true},
+    {QStringLiteral("pauseOnCall"), true},
+    {QStringLiteral("phoneMedia"), true},
+    {QStringLiteral("lowBattery"), true},
+    {QStringLiteral("allowBrowsing"), true},
+    {QStringLiteral("allowPower"), true},
+    {QStringLiteral("keepAwake"), false},
+};
+}  // namespace
+
+Settings::Settings(const QString &path, QObject *parent) : QQmlPropertyMap(this, parent), m_path(path)
+{
+    insert(kDefaults);
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly)) {
+        const QJsonObject saved = QJsonDocument::fromJson(file.readAll()).object();
+        for (auto it = kDefaults.begin(); it != kDefaults.end(); ++it) {
+            QVariant value = saved.value(it.key()).toVariant();
+            if (value.isValid() && value.convert(it.value().metaType()))
+                insert(it.key(), value);
+        }
+    }
+    freeze();
+    connect(this, &QQmlPropertyMap::valueChanged, this, [this](const QString &key) {
+        save();
+        emit changed(key);
+    });
+}
+
+void Settings::set(const QString &key, const QVariant &value)
+{
+    if (this->value(key) == value)
+        return;
+    insert(key, value);
+    save();
+    emit changed(key);
+}
+
+void Settings::setListed(const QString &key, const QString &entry, bool listed)
+{
+    QStringList list = value(key).toStringList();
+    list.removeAll(entry);
+    if (listed)
+        list.append(entry);
+    set(key, list);
+}
+
+QString Settings::downloadFolder() const
+{
+    const QString chosen = text("downloadFolder");
+    if (!chosen.isEmpty())
+        return chosen;
+    const QString usual = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    return usual.isEmpty() ? QDir::homePath() : usual;
+}
+
+QString Settings::folder() const { return QFileInfo(m_path).absolutePath(); }
+
+void Settings::save() const
+{
+    QJsonObject object;
+    for (auto it = kDefaults.begin(); it != kDefaults.end(); ++it) {
+        if (value(it.key()) != it.value())
+            object[it.key()] = QJsonValue::fromVariant(value(it.key()));
+    }
+    QDir().mkpath(folder());
+    QSaveFile file(m_path);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(object).toJson());
+        file.commit();
+    }
+}
+
+}  // namespace symbolon

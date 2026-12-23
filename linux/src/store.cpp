@@ -52,6 +52,7 @@ Store Store::load(const QString &path)
             continue;
         device.name = object[QStringLiteral("name")].toString().toStdString();
         device.lastSeen = object[QStringLiteral("lastSeen")].toInteger();
+        device.address = object[QStringLiteral("address")].toString().toStdString();
         store.devices.push_back(std::move(device));
     }
     return store;
@@ -66,6 +67,7 @@ bool Store::save(const QString &path) const
             {QStringLiteral("name"), QString::fromStdString(device.name)},
             {QStringLiteral("key"), toHex(device.key)},
             {QStringLiteral("lastSeen"), device.lastSeen},
+            {QStringLiteral("address"), QString::fromStdString(device.address)},
         });
     }
     QDir().mkpath(QFileInfo(path).path());

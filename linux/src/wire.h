@@ -31,6 +31,9 @@ enum PacketType : uint8_t {
     Hello = 0x20,
     Welcome = 0x21,
     Unknown = 0x22,
+    ChannelHello = 0x28,
+    ChannelWelcome = 0x29,
+    Knock = 0x2a,
     Data = 0x30,
 };
 
@@ -40,13 +43,10 @@ enum PhoneEvent : uint8_t {
     EvText = 3,
     EvErase = 4,
     EvAction = 5,
-    EvClipboard = 6,
-    EvClipboardWanted = 7,
 };
 
 enum PcEvent : uint8_t {
     PcInfo = 1,
-    PcClipboard = 2,
 };
 
 enum DataFlag : uint8_t {

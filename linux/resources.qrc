@@ -1,17 +1,60 @@
 <RCC>
     <qresource prefix="/">
-        <file>qml/Main.qml</file>
-        <file>qml/Theme.qml</file>
-        <file>qml/Icon.qml</file>
+        <file>qml/Bar.qml</file>
+        <file>qml/Battery.qml</file>
+        <file>qml/Dialog.qml</file>
+        <file>qml/Field.qml</file>
+        <file>qml/Heading.qml</file>
         <file>qml/IconButton.qml</file>
+        <file>qml/Icon.qml</file>
+        <file>qml/Line.qml</file>
+        <file>qml/Main.qml</file>
+        <file>qml/NavItem.qml</file>
+        <file>qml/Note.qml</file>
+        <file>qml/OverviewPage.qml</file>
+        <file>qml/Page.qml</file>
+        <file>qml/PairingView.qml</file>
+        <file>qml/PopupItem.qml</file>
+        <file>qml/PopupMenu.qml</file>
+        <file>qml/SettingsPage.qml</file>
+        <file>qml/Sidebar.qml</file>
         <file>qml/TextButton.qml</file>
+        <file>qml/Theme.qml</file>
         <file>qml/Toggle.qml</file>
         <file>qml/qmldir</file>
-        <file>icons/tray.svg</file>
-        <file>icons/phone.svg</file>
+        <file>icons/back.svg</file>
+        <file>icons/bell.svg</file>
+        <file>icons/call.svg</file>
+        <file>icons/check.svg</file>
+        <file>icons/clipboard.svg</file>
         <file>icons/close.svg</file>
-        <file>icons/trash.svg</file>
+        <file>icons/command.svg</file>
+        <file>icons/copy.svg</file>
+        <file>icons/down.svg</file>
+        <file>icons/edit.svg</file>
+        <file>icons/file.svg</file>
+        <file>icons/folder.svg</file>
+        <file>icons/forward.svg</file>
+        <file>icons/image.svg</file>
+        <file>icons/link.svg</file>
+        <file>icons/message.svg</file>
+        <file>icons/minimize.svg</file>
+        <file>icons/more.svg</file>
+        <file>icons/next.svg</file>
+        <file>icons/pause.svg</file>
+        <file>icons/phone.svg</file>
+        <file>icons/play.svg</file>
         <file>icons/plus.svg</file>
         <file>icons/pointer.svg</file>
+        <file>icons/previous.svg</file>
+        <file>icons/receive.svg</file>
+        <file>icons/refresh.svg</file>
+        <file>icons/reply.svg</file>
+        <file>icons/search.svg</file>
+        <file>icons/send.svg</file>
+        <file>icons/settings.svg</file>
+        <file>icons/trash.svg</file>
+        <file>icons/tray.svg</file>
+        <file>icons/volume.svg</file>
     </qresource>
 </RCC>

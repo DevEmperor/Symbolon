@@ -5,18 +5,30 @@ VERSION = $$cat($$PWD/../VERSION)
 DEFINES += SYMBOLON_VERSION=\\\"$$VERSION\\\"
 
 QT += core gui widgets network dbus qml quick quickcontrols2 svg
-CONFIG += c++20 release link_pkgconfig lrelease embed_translations
+CONFIG += c++20 release link_pkgconfig
 CONFIG -= debug_and_release
-PKGCONFIG += xkbcommon wayland-client libcrypto
-INCLUDEPATH += /usr/include/KF6/KGuiAddons
-LIBS += -lKF6GuiAddons
-QMAKE_CXXFLAGS += -Wall -Wextra
+PKGCONFIG += xkbcommon wayland-client libcrypto libpulse-simple
+QMAKE_CXXFLAGS += -Wall -Wextra -Wno-missing-field-initializers
 
 OBJECTS_DIR = obj
 MOC_DIR = moc
 RCC_DIR = rcc
 
-HEADERS += src/wire.h src/crypto.h src/playback.h src/output.h src/keymap.h src/store.h src/engine.h src/desktop.h src/app.h
-SOURCES += src/crypto.cpp src/output.cpp src/keymap.cpp src/store.cpp src/engine.cpp src/desktop.cpp src/app.cpp src/main.cpp
+HEADERS += $$files(src/*.h)
+SOURCES += $$files(src/*.cpp)
 RESOURCES += resources.qrc
-TRANSLATIONS += i18n/symbolon_de.ts
+OTHER_FILES += $$files(qml/*.qml)
+
+# the clipboard protocol of Wayland
+PROTOCOLS = protocols/ext-data-control-v1.xml
+scannerHeader.input = PROTOCOLS
+scannerHeader.output = ${QMAKE_FILE_BASE}-client-protocol.h
+scannerHeader.commands = wayland-scanner client-header ${QMAKE_FILE_IN} ${QMAKE_FILE_OUT}
+scannerHeader.variable_out = HEADERS
+scannerHeader.CONFIG = target_predeps no_link
+scannerCode.input = PROTOCOLS
+scannerCode.output = ${QMAKE_FILE_BASE}-protocol.c
+scannerCode.commands = wayland-scanner private-code ${QMAKE_FILE_IN} ${QMAKE_FILE_OUT}
+scannerCode.variable_out = SOURCES
+QMAKE_EXTRA_COMPILERS += scannerHeader scannerCode
+INCLUDEPATH += $$OUT_PWD

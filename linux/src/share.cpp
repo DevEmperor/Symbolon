@@ -1,0 +1,156 @@
+#include "share.h"
+
+#include "desktop.h"
+#include "notifier.h"
+#include "transfers.h"
+
+#include <QCryptographicHash>
+#include <QImage>
+#include <QRegularExpression>
+
+namespace symbolon {
+
+namespace {
+const auto kPng = QStringLiteral("image/png");
+constexpr qsizetype kMostText = 1'000'000;
+constexpr qsizetype kMostImage = 7'000'000;
+
+QByteArray hashOf(const QByteArray &data) { return QCryptographicHash::hash(data, QCryptographicHash::Sha256); }
+
+bool isLink(const QString &text)
+{
+    static const QRegularExpression pattern(QStringLiteral("^(https?://|mailto:|geo:)\\S+$"), QRegularExpression::CaseInsensitiveOption);
+    return pattern.match(text.trimmed()).hasMatch();
+}
+}  // namespace
+
+Share::Share(const Services &services, Phones *phones, Desktop *desktop, QObject *parent)
+    : QObject(parent), m_services(services), m_phones(phones), m_desktop(desktop)
+{
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(200);
+    connect(&m_settle, &QTimer::timeout, this, &Share::clipboardChanged);
+    connect(desktop->clipboard(), &Clipboard::changed, this, [this] {
+        m_changedAt = QDateTime::currentDateTime();
+        m_settle.start();
+    });
+    connect(phones, &Phones::received, this, &Share::received);
+    connect(phones, &Phones::connected, this, [this](Phone *phone) {
+        // copied shortly before the phone came into reach
+        if (!m_services.settings->on("clipboardToPhone") || !m_changedAt.isValid() || m_changedAt.secsTo(QDateTime::currentDateTime()) > 600 || m_desktop->clipboard()->holdsSecret())
+            return;
+        readClipboard([phone = QPointer(phone)](const QJsonObject &body, const QByteArray &blob) {
+            if (phone && !body.isEmpty())
+                phone->send(QStringLiteral("clipboard"), body, blob);
+        });
+    });
+}
+
+void Share::readClipboard(std::function<void(QJsonObject, QByteArray)> done)
+{
+    Clipboard *clipboard = m_desktop->clipboard();
+    const QStringList formats = clipboard->formats();
+    if (const QString format = Clipboard::textFormat(formats); !format.isEmpty()) {
+        clipboard->read({format}, [format, done = std::move(done)](const Clipboard::Content &content) {
+            const QString text = QString::fromUtf8(content.value(format));
+            done(text.isEmpty() ? QJsonObject() : QJsonObject{{QStringLiteral("text"), text}}, {});
+        }, kMostText);
+    } else if (formats.contains(kPng)) {
+        clipboard->read({kPng}, [done = std::move(done)](const Clipboard::Content &content) {
+            const QByteArray image = content.value(kPng);
+            done(image.isEmpty() ? QJsonObject() : QJsonObject{{QStringLiteral("image"), kPng}}, image);
+        }, kMostImage);
+    } else {
+        done({}, {});
+    }
+}
+
+void Share::clipboardChanged()
+{
+    if (!m_services.settings->on("clipboardToPhone") || !m_phones->anyConnected() || m_desktop->clipboardBorrowed() || m_desktop->clipboard()->holdsSecret())
+        return;
+    readClipboard([this](const QJsonObject &body, const QByteArray &blob) {
+        if (body.isEmpty())
+            return;
+        const QByteArray hash = hashOf(body[QStringLiteral("text")].toString().toUtf8() + blob);
+        if (hash == std::exchange(m_last, hash))
+            return;
+        m_phones->broadcast(QStringLiteral("clipboard"), body, blob);
+    });
+}
+
+void Share::sendClipboard(Phone *phone)
+{
+    readClipboard([phone = QPointer(phone)](QJsonObject body, const QByteArray &blob) {
+        if (!phone || body.isEmpty())
+            return;
+        body[QStringLiteral("asked")] = true;  // the phone says that it has arrived
+        phone->send(QStringLiteral("clipboard"), body, blob);
+    });
+}
+
+void Share::sendText(Phone *phone, const QString &text)
+{
+    if (!phone || text.trimmed().isEmpty())
+        return;
+    if (isLink(text))
+        phone->send(QStringLiteral("link"), {{QStringLiteral("url"), text.trimmed()}});
+    else if (text.startsWith(QLatin1String("tel:")) || text.startsWith(QLatin1String("sms:")))
+        phone->send(QStringLiteral("link"), {{QStringLiteral("url"), text.trimmed()}});
+    else
+        phone->send(QStringLiteral("text"), {{QStringLiteral("text"), text}});
+}
+
+void Share::copy(const Clipboard::Content &content)
+{
+    if (m_services.dryRun) {
+        for (auto it = content.begin(); it != content.end(); ++it)
+            m_services.note(QStringLiteral("copy %1 %2").arg(it.key(), it.key().startsWith(QLatin1String("text")) ? QString::fromUtf8(it.value()) : QString::number(it.value().size())));
+        return;
+    }
+    if (const QString text = QString::fromUtf8(content.value(QStringLiteral("text/plain"))); !text.isEmpty())
+        m_desktop->copyText(text);
+    else
+        m_desktop->clipboard()->set(content);
+}
+
+void Share::received(Phone *phone, const Message &message)
+{
+    const QString type = message.type();
+    if (type == QLatin1String("clipboard")) {
+        if (m_services.settings->on("clipboardFromPhone") || message.body[QStringLiteral("asked")].toBool())
+            clipboardArrived(message);
+    } else if (type == QLatin1String("clipboard-wanted")) {
+        sendClipboard(phone);
+    } else if (type == QLatin1String("text")) {
+        clipboardArrived(message);
+        m_services.notifier->show({.id = QStringLiteral("text-") + phone->hexId(), .title = tr("Text from %1").arg(phone->name()),
+                                   .body = message.text("text").left(400) + tr("\nIt is on the clipboard.")});
+    } else if (type == QLatin1String("link")) {
+        const QUrl url(message.text("url"), QUrl::StrictMode);
+        static const QStringList allowed = {QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("mailto"), QStringLiteral("geo")};
+        if (!url.isValid() || !allowed.contains(url.scheme()))
+            return;
+        if (m_services.dryRun) {
+            m_services.note(QStringLiteral("open ") + url.toString());
+        } else if (m_services.settings->on("openLinks")) {
+            openWithDesktop(url);
+        } else {
+            m_services.notifier->show({.id = QStringLiteral("link-") + phone->hexId(), .title = tr("Link from %1").arg(phone->name()), .body = url.toString(),
+                                       .actions = {{QStringLiteral("default"), tr("Open")}, {QStringLiteral("open"), tr("Open")}},
+                                       .activated = [url](const QString &, const QString &) { openWithDesktop(url); }});
+        }
+    }
+}
+
+void Share::clipboardArrived(const Message &message)
+{
+    const QByteArray text = message.text("text").toUtf8();
+    m_last = hashOf(text + message.blob);
+    if (!text.isEmpty())
+        copy({{QStringLiteral("text/plain"), text}});
+    else if (!message.blob.isEmpty() && !QImage::fromData(message.blob).isNull())
+        copy({{message.text("image"), message.blob}});
+}
+
+}  // namespace symbolon

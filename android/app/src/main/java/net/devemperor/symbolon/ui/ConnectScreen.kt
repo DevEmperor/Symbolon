@@ -62,12 +62,9 @@ fun ConnectScreen(model: AppModel, state: UiState) {
     val found by search.collectAsStateWithLifecycle(emptyList())
     var manual by rememberSaveable { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
-        Spacer(Modifier.height(36.dp))
-        Text(stringResource(R.string.connect_title), fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.connect_help), color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 22.sp)
-        Spacer(Modifier.height(26.dp))
+    Page(stringResource(R.string.connect_title), if (state.pcs.isEmpty()) null else model::back) {
+        Hint(stringResource(R.string.connect_help))
+        Spacer(Modifier.height(20.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (pc in found) {
@@ -142,7 +139,7 @@ private fun PairingSteps(model: AppModel, pairing: Pairing) {
                     Button(onClick = pairing::confirm, Modifier.height(52.dp)) { Text(stringResource(R.string.pair_yes), fontSize = 16.sp) }
                 }
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = model::endPairing) { Text(stringResource(R.string.pair_cancel)) }
+                TextButton(onClick = model::endPairing) { Text(stringResource(R.string.cancel)) }
             }
             Pairing.State.Asking, is Pairing.State.Done -> {
                 CircularProgressIndicator()
@@ -156,7 +153,7 @@ private fun PairingSteps(model: AppModel, pairing: Pairing) {
                     else -> R.string.pair_no_answer
                 }))
                 Spacer(Modifier.height(22.dp))
-                Button(onClick = model::endPairing) { Text(stringResource(R.string.pair_back)) }
+                Button(onClick = model::endPairing) { Text(stringResource(R.string.back)) }
             }
         }
     }

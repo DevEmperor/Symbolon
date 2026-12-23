@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.core.content.getSystemService
+import kotlinx.coroutines.delay
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.Hold
 import net.devemperor.symbolon.Keys
@@ -80,12 +82,17 @@ fun KeyboardPanel(model: AppModel, state: UiState) {
     var wasVisible by remember { mutableStateOf(false) }
     LaunchedEffect(visible) {
         if (visible) wasVisible = true
-        else if (wasVisible) model.setKeyboard(false)
+        else if (wasVisible) {
+            // while the phone is being turned, its keyboard is gone for a moment
+            delay(400)
+            model.setKeyboard(false)
+        }
     }
     var functions by remember { mutableStateOf(false) }
+    val close = LocalSoftwareKeyboardController.current
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        KeyRow {
+        val special = @Composable {
             for ((code, name) in listOf(Keys.CTRL to R.string.key_ctrl, Keys.ALT to R.string.key_alt, Keys.SHIFT to R.string.key_shift, Keys.META to R.string.key_meta)) {
                 HoldKey(stringResource(name), state.holds[code] ?: Hold.OFF) { model.tapHold(code) }
             }
@@ -96,7 +103,7 @@ fun KeyboardPanel(model: AppModel, state: UiState) {
             Chip(stringResource(R.string.key_paste)) { model.shortcut(Keys.CTRL, "v") }
             Chip(stringResource(R.string.key_undo)) { model.shortcut(Keys.CTRL, "z") }
         }
-        KeyRow {
+        val moving = @Composable {
             if (functions) {
                 Chip(stringResource(R.string.key_function), active = true) { functions = false }
                 for (number in 1..12) PressKey(model, Keys.function(number), "F$number")
@@ -112,6 +119,15 @@ fun KeyboardPanel(model: AppModel, state: UiState) {
                 Chip(stringResource(R.string.key_function)) { functions = true }
             }
         }
+        if (isLandscape()) {
+            KeyRow {
+                moving()
+                special()
+            }
+        } else {
+            KeyRow { special() }
+            KeyRow { moving() }
+        }
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                 val hint = stringResource(R.string.type_hint)
@@ -121,8 +137,11 @@ fun KeyboardPanel(model: AppModel, state: UiState) {
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                 )
             }
-            IconButton(onClick = { model.setKeyboard(false) }) {
-                Icon(Icons.Outlined.KeyboardHide, stringResource(R.string.pair_back), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onClick = {
+                close?.hide()
+                model.setKeyboard(false)
+            }) {
+                Icon(Icons.Outlined.KeyboardHide, stringResource(R.string.keyboard_hide), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -298,6 +317,12 @@ private class TypeField(context: Context, private val model: AppModel) : EditTex
             requestFocus()
             context.getSystemService<InputMethodManager>()?.showSoftInput(this, 0)
         }
+    }
+
+    /** However the panel was closed: without this field, the keyboard of the phone has nothing to type into. */
+    override fun onDetachedFromWindow() {
+        context.getSystemService<InputMethodManager>()?.hideSoftInputFromWindow(windowToken, 0)
+        super.onDetachedFromWindow()
     }
 
     private companion object {

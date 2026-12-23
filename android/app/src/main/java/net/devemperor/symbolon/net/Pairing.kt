@@ -2,7 +2,7 @@ package net.devemperor.symbolon.net
 
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CoroutineScope
@@ -53,13 +53,13 @@ class Pairing(
     fun cancel() = job.cancel()
 
     private suspend fun CoroutineScope.run(socket: DatagramSocket) {
-        val targets = addresses.map(InetAddress::getByName)
+        val targets = addresses.map(LocalNetwork::toEndpoint)
         var target = targets.first()
         socket.soTimeout = 150
         val buffer = ByteArray(2048)
 
         fun ask(packet: ByteArray, answer: Int): ByteBuffer? {
-            runCatching { socket.send(DatagramPacket(packet, packet.size, target, Wire.PORT)) }
+            runCatching { socket.send(DatagramPacket(packet, packet.size, target)) }
             val until = Link.now() + 250_000
             while (Link.now() < until) {
                 val received = DatagramPacket(buffer, buffer.size)
@@ -70,7 +70,7 @@ class Pairing(
                 }
                 val content = Wire.open(buffer, received.length, answer) ?: continue
                 if (content.remaining() >= 16 && content.take(16).contentEquals(phoneId)) {
-                    target = received.address  // this one works
+                    target = received.socketAddress as InetSocketAddress  // this one works
                     return content
                 }
             }
@@ -126,7 +126,7 @@ class Pairing(
                     lastAnswer = Link.now()
                     when (value[0].toInt()) {
                         1 -> {
-                            mutableState.value = State.Done(Pc(pcId.toHex(), pcName, target.hostAddress ?: addresses.first(), key.toHex()))
+                            mutableState.value = State.Done(Pc(pcId.toHex(), pcName, LocalNetwork.toText(target), key.toHex()))
                             return
                         }
                         2 -> {

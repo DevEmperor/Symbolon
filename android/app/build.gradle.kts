@@ -13,11 +13,13 @@ val appVersionCode = appVersionName.split(".").map(String::toInt).let { (major, 
     major * 10_000 + minor * 100 + patch
 }
 
-// Release-key credentials live in the untracked keystore.properties next to settings.gradle.kts (storeFile,
-// storePassword, keyAlias, keyPassword). Without it, release builds are signed with the debug key.
-val keystoreProperties = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
-    Properties().apply { file.inputStream().use(::load) }
+// The release key: a file with storeFile, storePassword, keyAlias and keyPassword. Its path is the entry
+// symbolon.keystore in the untracked local.properties. Without it, release builds are signed with the debug key.
+val keystoreFile = Properties().run {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+    getProperty("symbolon.keystore")?.let(rootProject::file)?.takeIf { it.exists() }
 }
+val keystoreProperties = keystoreFile?.let { file -> Properties().apply { file.inputStream().use(::load) } }
 
 kotlin {
     compilerOptions {
@@ -38,13 +40,13 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "de")
+        localeFilters += listOf("en")
     }
 
     signingConfigs {
         keystoreProperties?.let { props ->
             create("release") {
-                storeFile = rootProject.file(props.getProperty("storeFile"))
+                storeFile = keystoreFile!!.resolveSibling(props.getProperty("storeFile"))
                 storePassword = props.getProperty("storePassword")
                 keyAlias = props.getProperty("keyAlias")
                 keyPassword = props.getProperty("keyPassword")

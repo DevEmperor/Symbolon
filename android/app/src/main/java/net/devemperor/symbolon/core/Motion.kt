@@ -144,7 +144,13 @@ class AirPointer(private val emit: (dx: Double, dy: Double, time: Long) -> Unit)
     private var time = Long.MIN_VALUE
     private val rest = RestDetector()
 
-    // pressing a button shakes the phone: the pointer then stands still for a moment
+    /** Called when a held button turns into a drag. */
+    var onDrag: () -> Unit = {}
+
+    // pressing a button shakes the phone: the pointer then stands still
+    private enum class Lock { NONE, UNTIL_DRAG, FULL }
+    private var lock = Lock.NONE
+    private var lockedAt = 0L
     private var frozenUntil = Long.MIN_VALUE
     private var frozenTurn = 0.0
     private var frozenTilt = 0.0
@@ -162,6 +168,8 @@ class AirPointer(private val emit: (dx: Double, dy: Double, time: Long) -> Unit)
 
     fun startAiming(time: Long) {
         aiming = true
+        lock = Lock.NONE
+        frozenUntil = Long.MIN_VALUE
         aimingSince = time
         softStart = time
         recent.clear()
@@ -175,17 +183,29 @@ class AirPointer(private val emit: (dx: Double, dy: Double, time: Long) -> Unit)
         aiming = false
     }
 
-    /** A button goes down: back to where the pointer was before the finger pressed, and hold still. */
-    fun pressed(time: Long) = freeze(time, 80_000, 18.0, 260_000)
-
-    fun released(time: Long) = freeze(time, 40_000, 8.0, 130_000)
-
-    private fun freeze(time: Long, back: Long, limit: Double, hold: Long) {
+    /**
+     * A button goes down: back to where the pointer was before the finger pressed, and stand still. Clicking always
+     * turns the phone a little. Only somebody who keeps the button down and then clearly moves wants to drag.
+     */
+    fun pressed(time: Long) {
         if (!aiming) return
-        takeBack(time, back, limit)
-        frozenUntil = time + hold
+        takeBack(time, 80_000, 18.0)
+        lock = Lock.UNTIL_DRAG
+        lockedAt = time
         frozenTurn = 0.0
         frozenTilt = 0.0
+    }
+
+    /** Stand still whatever the phone does, until [released]. */
+    fun lock() {
+        lock = Lock.FULL
+    }
+
+    fun released(time: Long) {
+        if (!aiming) return
+        if (lock == Lock.NONE) takeBack(time, 40_000, 8.0)
+        lock = Lock.NONE
+        frozenUntil = time + 130_000
     }
 
     private fun takeBack(time: Long, span: Long, limit: Double) {
@@ -232,14 +252,18 @@ class AirPointer(private val emit: (dx: Double, dy: Double, time: Long) -> Unit)
         filter.sample(turn, tilt, time)
         if (!aiming) return
 
-        if (time < frozenUntil) {
+        if (lock == Lock.FULL) return
+        if (lock == Lock.UNTIL_DRAG) {
+            if (time < lockedAt + 300_000) return
             frozenTurn += stepTurn
             frozenTilt += stepTilt
-            // a clear movement is a drag, not trembling
             if (hypot(frozenTurn, frozenTilt) < 1.6) return
-            frozenUntil = Long.MIN_VALUE
+            lock = Lock.NONE
             softStart = time
-        } else if (frozenUntil != Long.MIN_VALUE) {
+            onDrag()
+        }
+        if (time < frozenUntil) return
+        if (frozenUntil != Long.MIN_VALUE) {
             frozenUntil = Long.MIN_VALUE
             softStart = time
         }

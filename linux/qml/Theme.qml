@@ -9,6 +9,10 @@ QtObject {
     }
 
     readonly property color bg: pick("#0e0c0f", "#faf8f8")
+    readonly property color side: pick("#141116", "#f1eeef")
+    readonly property color raised: pick("#1f1b22", "#ffffff")
+    readonly property color good: pick("#5fc88f", "#23804f")
+    readonly property color warning: pick("#e8b04a", "#8a5b00")
     readonly property color surface: pick(Qt.rgba(1, 1, 1, 0.055), Qt.rgba(0, 0, 0, 0.04))
     readonly property color surfaceHover: pick(Qt.rgba(1, 1, 1, 0.095), Qt.rgba(0, 0, 0, 0.065))
     readonly property color surfacePressed: pick(Qt.rgba(1, 1, 1, 0.13), Qt.rgba(0, 0, 0, 0.10))

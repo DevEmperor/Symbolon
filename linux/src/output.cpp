@@ -175,8 +175,9 @@ LogOutput::~LogOutput()
 
 bool LogOutput::open(std::string &error)
 {
-    if (!m_file)
-        m_file = std::fopen(m_path.c_str(), "w");
+    if (m_file)
+        return true;
+    m_file = std::fopen(m_path.c_str(), "w");
     if (!m_file) {
         error = m_path + ": " + std::strerror(errno);
         return false;
@@ -206,6 +207,11 @@ void LogOutput::wheel(int vertical, int horizontal)
 }
 void LogOutput::button(int index, bool down) { std::fprintf(m_file, "%.6f button %d %d\n", seconds(), index, down); }
 void LogOutput::key(uint16_t code, bool down) { std::fprintf(m_file, "%.6f key %d %d\n", seconds(), code, down); }
-void LogOutput::note(const std::string &text) { std::fprintf(m_file, "%.6f %s\n", seconds(), text.c_str()); }
+void LogOutput::note(const std::string &text)
+{
+    std::string error;
+    if (open(error))
+        std::fprintf(m_file, "%.6f %s\n", seconds(), text.c_str());
+}
 
 }  // namespace symbolon

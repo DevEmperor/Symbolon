@@ -32,6 +32,9 @@ object Wire {
     const val HELLO = 0x20
     const val WELCOME = 0x21
     const val UNKNOWN = 0x22
+    const val CHANNEL_HELLO = 0x28
+    const val CHANNEL_WELCOME = 0x29
+    const val KNOCK = 0x2a
     const val DATA = 0x30
 
     const val EVENT_BUTTON = 1
@@ -39,11 +42,8 @@ object Wire {
     const val EVENT_TEXT = 3
     const val EVENT_ERASE = 4
     const val EVENT_ACTION = 5
-    const val EVENT_CLIPBOARD = 6
-    const val EVENT_CLIPBOARD_WANTED = 7
 
     const val PC_INFO = 1
-    const val PC_CLIPBOARD = 2
 
     const val FLAG_HELD = 1
     const val FLAG_PAUSED = 1

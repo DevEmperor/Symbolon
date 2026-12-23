@@ -5,12 +5,15 @@ import android.net.ConnectivityManager
 import android.net.LinkAddress
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -58,14 +61,62 @@ class LocalNetwork(context: Context) {
         val socket = DatagramSocket()
         runCatching { socket.trafficClass = 0xb8 }  // Wi-Fi sends these packets first
         socket.broadcast = true
-        val home = target == null || runCatching { InetAddress.getByName(target).isSiteLocalAddress }.getOrDefault(false)
+        val home = target == null || runCatching { toEndpoint(target).address.isSiteLocalAddress }.getOrDefault(false)
         if (home) runCatching { wifiNetwork()?.bindSocket(socket) }
         return socket
     }
 
-    private fun ask(socket: DatagramSocket, nonce: ByteArray, address: InetAddress) = runCatching {
+    /** The same for a TCP connection. */
+    fun openStream(target: InetAddress): Socket {
+        val socket = Socket()
+        if (target.isSiteLocalAddress) runCatching { wifiNetwork()?.bindSocket(socket) }
+        return socket
+    }
+
+    /** Looks for a PC that is no longer where it was. Takes up to three seconds. */
+    fun locate(id: String): String? = runCatching {
+        openSocket(null).use { socket ->
+            socket.soTimeout = 100
+            val nonce = Crypto.randomBytes(8)
+            val sweep = Sweep(nonce)
+            val began = Link.now()
+            var asked = 0
+            val buffer = ByteArray(2048)
+            while (Link.now() - began < 3_000_000) {
+                if ((Link.now() - began) / 800_000 >= asked) {
+                    search(socket, nonce)
+                    if (++asked == 2) sweep.start()
+                }
+                val received = DatagramPacket(buffer, buffer.size)
+                try {
+                    socket.receive(received)
+                    parseAnnounce(buffer, received.length, nonce, received.address)?.takeIf { it.id == id }?.let { return it.address }
+                } catch (_: SocketTimeoutException) {
+                    // nobody answered in this moment
+                }
+                while (true) {
+                    val found = sweep.next() ?: break
+                    if (found.id == id) return found.address
+                }
+            }
+            null
+        }
+    }.getOrNull()
+
+    /** Calls [onChange] whenever a Wi-Fi appears or goes. */
+    fun watch(onChange: () -> Unit) {
+        val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = onChange()
+            override fun onLost(network: Network) = onChange()
+            override fun onLinkPropertiesChanged(network: Network, properties: android.net.LinkProperties) = onChange()
+        })
+    }
+
+    private fun ask(socket: DatagramSocket, nonce: ByteArray, address: InetAddress, port: Int = Wire.PORT) = runCatching {
         val question = Wire.packet(Wire.DISCOVER) { put(nonce).put(ByteArray(120 - 12)) }
-        socket.send(DatagramPacket(question, question.size, address, Wire.PORT))
+        socket.send(DatagramPacket(question, question.size, address, port))
     }
 
     private fun toInt(address: InetAddress) = ByteBuffer.wrap(address.address).getInt()
@@ -74,7 +125,7 @@ class LocalNetwork(context: Context) {
     /** Asks for PCs with a broadcast, and the addresses in [known] directly. */
     fun search(socket: DatagramSocket, nonce: ByteArray, known: List<String> = emptyList()) {
         ask(socket, nonce, InetAddress.getByName("255.255.255.255"))
-        for (address in known) ask(socket, nonce, InetAddress.getByName(address))
+        for (address in known) runCatching { toEndpoint(address) }.onSuccess { ask(socket, nonce, it.address, it.port) }
         val own = ownAddress() ?: return
         if (own.prefixLength in 1..30) ask(socket, nonce, toAddress(toInt(own.address) or (-1 ushr own.prefixLength)))
     }
@@ -181,6 +232,13 @@ class LocalNetwork(context: Context) {
     }.flowOn(Dispatchers.IO)
 
     companion object {
+        /** "192.168.0.20", or with another port "192.168.0.20:47999". */
+        fun toEndpoint(address: String): InetSocketAddress =
+            InetSocketAddress(InetAddress.getByName(address.substringBefore(':')), address.substringAfter(':', "").toIntOrNull() ?: Wire.PORT)
+
+        fun toText(address: InetSocketAddress): String =
+            address.address.hostAddress.orEmpty() + if (address.port == Wire.PORT) "" else ":${address.port}"
+
         fun parseAnnounce(data: ByteArray, length: Int, nonce: ByteArray, from: InetAddress): FoundPc? {
             val content = Wire.open(data, length, Wire.ANNOUNCE) ?: return null
             return runCatching {

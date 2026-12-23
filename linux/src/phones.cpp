@@ -1,0 +1,170 @@
+#include "phones.h"
+
+#include "notifier.h"
+#include "transfers.h"
+
+#include <QJsonArray>
+
+namespace symbolon {
+
+QString toHex(const Id &id)
+{
+    return QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(id.data()), id.size()).toHex());
+}
+
+Feature::Feature(Phone *phone) : QObject(phone), m_phone(phone), m_services(phone->services())
+{
+    phone->add(this);
+}
+
+void Feature::send(const QString &type, QJsonObject body, const QByteArray &blob) { m_phone->send(type, std::move(body), blob); }
+
+// --- one phone --------------------------------------------------------------------------------------------
+
+Phone::Phone(const Services &services, const Id &id, QString name, QObject *parent)
+    : QObject(parent), m_services(services), m_id(id), m_name(std::move(name))
+{
+    m_transfers = new Transfers(this);
+}
+
+QObject *Phone::transfersObject() const { return m_transfers; }
+
+void Phone::send(const QString &type, QJsonObject body, const QByteArray &blob)
+{
+    if (!m_connected)
+        return;
+    body[QStringLiteral("type")] = type;
+    m_services.channel->send(m_id, body, blob);
+}
+
+void Phone::opened(const QString &address)
+{
+    m_connected = true;
+    m_address = address;
+    for (Feature *feature : std::as_const(m_features))
+        feature->connected();
+    emit changed();
+}
+
+void Phone::closed()
+{
+    m_connected = false;
+    m_ringing = false;
+    for (Feature *feature : std::as_const(m_features))
+        feature->disconnected();
+    emit changed();
+}
+
+void Phone::receive(const Message &message)
+{
+    const QString type = message.type();
+    if (type == QLatin1String("hello")) {
+        m_model = message.text("model");
+        if (const QString name = message.text("name"); !name.isEmpty() && name != m_name) {
+            m_name = name;
+            emit renamed(name);
+        }
+    } else if (type == QLatin1String("can")) {
+        m_can = message.body.toVariantMap();
+    } else if (type == QLatin1String("battery")) {
+        batteryArrived(message);
+    } else if (type == QLatin1String("signal")) {
+        m_network = message.text("network");
+        m_signalBars = message.body[QStringLiteral("bars")].toInt(-1);
+    } else if (type == QLatin1String("ringing")) {
+        m_ringing = message.body[QStringLiteral("on")].toBool();
+    } else if (type == QLatin1String("ping")) {
+        const QString text = message.text("text");
+        m_services.notifier->show({.id = QStringLiteral("ping-") + hexId(), .title = m_name, .body = text.isEmpty() ? tr("Hello from your phone") : text});
+        return;
+    } else {
+        for (Feature *feature : std::as_const(m_features)) {
+            if (feature->received(message))
+                return;
+        }
+        return;
+    }
+    emit changed();
+}
+
+void Phone::batteryArrived(const Message &message)
+{
+    m_battery = message.body[QStringLiteral("level")].toInt(-1);
+    m_charging = message.body[QStringLiteral("charging")].toBool();
+    const QString id = QStringLiteral("battery-") + hexId();
+    const bool low = m_battery >= 0 && m_battery <= 15 && !m_charging;
+    if (low && !m_warnedAboutBattery && m_services.settings->on("lowBattery")) {
+        m_services.notifier->show({.id = id, .title = tr("%1 needs charging").arg(m_name), .body = tr("%1 % left").arg(m_battery), .icon = QStringLiteral("battery-low")});
+        m_warnedAboutBattery = true;
+    } else if (m_warnedAboutBattery && (m_charging || m_battery > 20)) {
+        m_services.notifier->close(id);
+        m_warnedAboutBattery = false;
+    }
+}
+
+void Phone::ring(bool on) { send(QStringLiteral("ring"), {{QStringLiteral("on"), on}}); }
+
+void Phone::ping(const QString &text) { send(QStringLiteral("ping"), {{QStringLiteral("text"), text}}); }
+
+void Phone::askFor(const QString &permission) { send(QStringLiteral("ask-permission"), {{QStringLiteral("permission"), permission}}); }
+
+// --- all of them ------------------------------------------------------------------------------------------
+
+Phones::Phones(const Services &services, QObject *parent) : QObject(parent), m_services(services)
+{
+    connect(services.channel, &ChannelServer::opened, this, [this](const Id &id, const QString &address) {
+        if (Phone *phone = find(id)) {
+            phone->opened(address);
+            emit connected(phone);
+        }
+    });
+    connect(services.channel, &ChannelServer::closed, this, [this](const Id &id) {
+        if (Phone *phone = find(id)) {
+            phone->closed();
+            emit disconnected(phone);
+        }
+    });
+    connect(services.channel, &ChannelServer::received, this, [this](const Id &id, const Message &message) {
+        if (Phone *phone = find(id)) {
+            phone->receive(message);
+            emit received(phone, message);
+        }
+    });
+}
+
+Phone *Phones::add(const Id &id, const QString &name)
+{
+    if (Phone *known = find(id))
+        return known;
+    auto *phone = new Phone(m_services, id, name, this);
+    m_phones[toHex(id)] = phone;
+    emit added(phone);
+    return phone;
+}
+
+void Phones::remove(const Id &id)
+{
+    Phone *phone = m_phones.take(toHex(id));
+    if (!phone)
+        return;
+    m_services.channel->disconnectPhone(id);
+    if (phone->connected()) {
+        phone->closed();
+        emit disconnected(phone);
+    }
+    emit removed(phone);
+    phone->deleteLater();
+}
+
+bool Phones::anyConnected() const
+{
+    return std::ranges::any_of(m_phones, [](const Phone *phone) { return phone->connected(); });
+}
+
+void Phones::broadcast(const QString &type, const QJsonObject &body, const QByteArray &blob)
+{
+    for (Phone *phone : std::as_const(m_phones))
+        phone->send(type, body, blob);
+}
+
+}  // namespace symbolon

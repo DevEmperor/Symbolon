@@ -1,51 +1,44 @@
 package net.devemperor.symbolon
 
 import android.app.Application
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.SharedPreferences
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings as SystemSettings
-import android.widget.Toast
-import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import net.devemperor.symbolon.core.TextMirror
-import net.devemperor.symbolon.net.Crypto
 import net.devemperor.symbolon.net.Link
 import net.devemperor.symbolon.net.LinkState
-import net.devemperor.symbolon.net.LocalNetwork
 import net.devemperor.symbolon.net.Pairing
 import net.devemperor.symbolon.net.Pc
-import net.devemperor.symbolon.net.fromHex
-import net.devemperor.symbolon.net.toHex
-import org.json.JSONArray
-import org.json.JSONObject
 
-class SymbolonApp : Application()
+class SymbolonApp : Application() {
+    lateinit var hub: Hub
+        private set
 
-data class Settings(
-    val pointerSpeed: Float = 1f,
-    val tapToClick: Boolean = true,
-    val airSpeed: Float = 1f,
-    val airCalm: Float = 0.5f,
-    val airAlways: Boolean = false,
-    val scrollSpeed: Float = 1f,
-    val scrollNatural: Boolean = true,
-    val volumeKeys: Boolean = true,
-    val haptics: Boolean = true,
-)
+    override fun onCreate() {
+        super.onCreate()
+        Notes.createChannels(this)
+        hub = Hub(this)
+    }
+}
 
-enum class Screen { CONNECT, CONTROL, SETTINGS }
+/** [parent] is where "back" leads. */
+enum class Screen(val parent: Screen? = null) {
+    MAIN,
+    CONNECT(MAIN),
+    FEATURES(MAIN),
+    SETTINGS(MAIN),
+    SET_TOUCHPAD(SETTINGS),
+    SET_AIR(SETTINGS),
+    SET_CONNECTION(SETTINGS),
+    SET_FEATURES(SETTINGS),
+    GESTURES(SETTINGS),
+}
 
-enum class Mode { TOUCHPAD, AIR, REMOTE }
+/** The entries of the bar on the main screen. */
+enum class Tab { TOUCHPAD, AIR, REMOTE, PC }
 
 /** A key like Ctrl: held for the next key, or until it is tapped again. */
 enum class Hold { OFF, ONCE, LOCKED }
@@ -53,11 +46,10 @@ enum class Hold { OFF, ONCE, LOCKED }
 data class UiState(
     val screen: Screen = Screen.CONNECT,
     val pcs: List<Pc> = emptyList(),
-    val pc: Pc? = null,
     val link: LinkState = LinkState.OFF,
     val roundTrip: Int? = null,
     val paused: Boolean = false,
-    val mode: Mode = Mode.TOUCHPAD,
+    val tab: Tab = Tab.TOUCHPAD,
     val keyboard: Boolean = false,
     val holds: Map<Int, Hold> = emptyMap(),
     val settings: Settings = Settings(),
@@ -65,31 +57,41 @@ data class UiState(
     val typingRound: Int = 0,
     /** The hints on the touch surface go away once somebody has used it. */
     val touched: Boolean = false,
-)
+) {
+    val pc get() = pcs.firstOrNull()
 
+    /** Pointer or keys are in use, so every swipe belongs to the PC. */
+    val steering get() = screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR)
+}
+
+/** What the screens show and do. Pointer and keys go through [link], everything else through the [hub]. */
 class AppModel(application: Application) : AndroidViewModel(application), Link.Listener {
-    private val store: SharedPreferences = application.getSharedPreferences("symbolon", Context.MODE_PRIVATE)
-    private val phoneId: ByteArray = store.getString("phoneId", null)?.fromHex()
-        ?: Crypto.randomBytes(16).also { store.edit { putString("phoneId", it.toHex()) } }
-    private val main = Handler(Looper.getMainLooper())
+    val hub = Hub.of(application)
+    val network get() = hub.network
+    val link = Link(network, hub.phoneId, this)
 
-    val network = LocalNetwork(application)
-    val link = Link(network, phoneId, this)
-
-    private val mutableState = MutableStateFlow(load())
+    private val mutableState = MutableStateFlow(
+        UiState(screen = if (hub.pcs.value.isEmpty()) Screen.CONNECT else Screen.MAIN, pcs = hub.pcs.value, settings = hub.settings.value),
+    )
     val state: StateFlow<UiState> = mutableState
     val pairing = MutableStateFlow<Pairing?>(null)
 
     private val mirror = TextMirror()
     private var visible = false
 
+    init {
+        viewModelScope.launch { hub.pcs.collect { pcs -> mutableState.update { it.copy(pcs = pcs) } } }
+        viewModelScope.launch { hub.settings.collect { settings -> mutableState.update { it.copy(settings = settings) } } }
+    }
+
     // --- connection -----------------------------------------------------------------------------------------
 
     /** The app is on the screen: connect, so that the first swipe already works. */
     fun appeared() {
         visible = true
+        hub.appeared(this)
         network.stayAwake(true)
-        state.value.pc?.let(link::connect)
+        hub.pcs.value.firstOrNull()?.let(link::connect)
     }
 
     fun disappeared() {
@@ -97,35 +99,37 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         releaseHolds()
         link.disconnect()
         network.stayAwake(false)
+        hub.disappeared(this)
     }
 
     fun use(pc: Pc) {
-        mutableState.update { state ->
-            val others = state.pcs.filter { it.id != pc.id }
-            state.copy(screen = Screen.CONTROL, pc = pc, pcs = listOf(pc) + others, roundTrip = null, paused = false)
-        }
-        savePcs()
+        val isNew = hub.pcs.value.none { it.id == pc.id }
+        hub.use(pc)
         pairing.value = null
+        mutableState.update { it.copy(screen = if (isNew) Screen.FEATURES else Screen.MAIN, pcs = hub.pcs.value, roundTrip = null, paused = false, holds = emptyMap()) }
         if (visible) link.connect(pc)
+    }
+
+    /** Forgets a PC. */
+    fun remove(pc: Pc) {
+        val current = state.value.pc?.id == pc.id
+        hub.link(pc.id)?.let(hub::remove)
+        if (!current) return
+        link.disconnect()
+        val next = hub.pcs.value.firstOrNull()
+        if (next != null && visible) link.connect(next)
+        if (next == null) mutableState.update { it.copy(screen = Screen.CONNECT, pcs = emptyList(), keyboard = false) }
     }
 
     fun startPairing(addresses: List<String>) {
         pairing.value?.cancel()
-        pairing.value = Pairing(viewModelScope, network, phoneId, phoneName(), addresses)
+        pairing.value = Pairing(viewModelScope, network, hub.phoneId, hub.phoneName, addresses)
     }
 
     fun endPairing() {
         pairing.value?.cancel()
         pairing.value = null
     }
-
-    fun choosePc() {
-        link.disconnect()
-        mutableState.update { it.copy(screen = Screen.CONNECT, pc = null, keyboard = false, holds = emptyMap()) }
-    }
-
-    private fun phoneName() = SystemSettings.Global.getString(getApplication<Application>().contentResolver, SystemSettings.Global.DEVICE_NAME)
-        ?: Build.MODEL
 
     override fun state(state: LinkState) = mutableState.update {
         it.copy(link = state, roundTrip = if (state == LinkState.CONNECTED) it.roundTrip else null,
@@ -148,22 +152,32 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
     }
 
     override fun moved(pc: Pc) {
-        mutableState.update { state -> state.copy(pc = pc, pcs = state.pcs.map { if (it.id == pc.id) pc else it }) }
-        savePcs()
+        hub.link(pc.id)?.move(pc.address)
     }
 
     // --- screens --------------------------------------------------------------------------------------------
 
-    fun show(screen: Screen) = mutableState.update { it.copy(screen = screen, keyboard = false) }
+    fun show(screen: Screen) {
+        if (state.value.keyboard) setKeyboard(false)
+        mutableState.update { it.copy(screen = screen) }
+    }
 
-    fun setMode(mode: Mode) = mutableState.update { it.copy(mode = mode, keyboard = if (mode == Mode.REMOTE) false else it.keyboard) }
+    fun back() {
+        if (state.value.keyboard) return setKeyboard(false)
+        state.value.screen.parent?.let(::show)
+    }
+
+    fun setTab(tab: Tab) {
+        if (state.value.keyboard && tab != Tab.TOUCHPAD && tab != Tab.AIR) setKeyboard(false)
+        mutableState.update { it.copy(tab = tab) }
+    }
 
     fun setKeyboard(open: Boolean) {
         if (open == state.value.keyboard) return
         if (!open) releaseHolds()
         mirror.forget()
         mutableState.update {
-            it.copy(keyboard = open, typingRound = it.typingRound + 1, mode = if (open && it.mode == Mode.REMOTE) Mode.TOUCHPAD else it.mode)
+            it.copy(keyboard = open, typingRound = it.typingRound + 1, tab = if (open && it.tab != Tab.AIR) Tab.TOUCHPAD else it.tab)
         }
     }
 
@@ -171,20 +185,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         if (!state.value.touched) mutableState.update { it.copy(touched = true) }
     }
 
-    fun change(settings: Settings) {
-        mutableState.update { it.copy(settings = settings) }
-        store.edit {
-            putFloat("pointerSpeed", settings.pointerSpeed)
-            putBoolean("tapToClick", settings.tapToClick)
-            putFloat("airSpeed", settings.airSpeed)
-            putFloat("airCalm", settings.airCalm)
-            putBoolean("airAlways", settings.airAlways)
-            putFloat("scrollSpeed", settings.scrollSpeed)
-            putBoolean("scrollNatural", settings.scrollNatural)
-            putBoolean("volumeKeys", settings.volumeKeys)
-            putBoolean("haptics", settings.haptics)
-        }
-    }
+    fun change(change: (Settings) -> Settings) = hub.change(change(hub.settings.value))
 
     // --- typing ---------------------------------------------------------------------------------------------
 
@@ -254,65 +255,10 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         mutableState.update { it.copy(holds = emptyMap()) }
     }
 
-    // --- clipboard ------------------------------------------------------------------------------------------
-
-    private val clipboard get() = getApplication<Application>().getSystemService(ClipboardManager::class.java)
-
-    fun sendClipboard() {
-        val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(getApplication())?.toString()
-        if (text.isNullOrEmpty()) return toast(R.string.clipboard_empty)
-        link.sendClipboard(text)
-        toast(R.string.clipboard_sent)
-    }
-
-    override fun clipboard(text: String) {
-        main.post {
-            if (text.isEmpty()) return@post toast(R.string.clipboard_empty)
-            clipboard.setPrimaryClip(ClipData(ClipDescription("Symbolon", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)), ClipData.Item(text)))
-            toast(R.string.clipboard_received)
-        }
-    }
-
-    private fun toast(text: Int) = Toast.makeText(getApplication(), text, Toast.LENGTH_SHORT).show()
-
-    // --- storage --------------------------------------------------------------------------------------------
-
-    private fun load(): UiState {
-        val pcs = runCatching {
-            val list = JSONArray(store.getString("pcs", "[]"))
-            (0 until list.length()).map { list.getJSONObject(it) }
-                .map { Pc(it.getString("id"), it.getString("name"), it.getString("address"), it.getString("key")) }
-        }.getOrDefault(emptyList())
-        val normal = Settings()
-        return UiState(
-            screen = if (pcs.isEmpty()) Screen.CONNECT else Screen.CONTROL,
-            pcs = pcs,
-            pc = pcs.firstOrNull(),
-            settings = Settings(
-                pointerSpeed = store.getFloat("pointerSpeed", normal.pointerSpeed),
-                tapToClick = store.getBoolean("tapToClick", normal.tapToClick),
-                airSpeed = store.getFloat("airSpeed", normal.airSpeed),
-                airCalm = store.getFloat("airCalm", normal.airCalm),
-                airAlways = store.getBoolean("airAlways", normal.airAlways),
-                scrollSpeed = store.getFloat("scrollSpeed", normal.scrollSpeed),
-                scrollNatural = store.getBoolean("scrollNatural", normal.scrollNatural),
-                volumeKeys = store.getBoolean("volumeKeys", normal.volumeKeys),
-                haptics = store.getBoolean("haptics", normal.haptics),
-            ),
-        )
-    }
-
-    private fun savePcs() {
-        val list = JSONArray()
-        for (pc in state.value.pcs) {
-            list.put(JSONObject().put("id", pc.id).put("name", pc.name).put("address", pc.address).put("key", pc.key))
-        }
-        store.edit { putString("pcs", list.toString()) }
-    }
-
     override fun onCleared() {
         link.disconnect()
         network.stayAwake(false)
+        hub.disappeared(this)
     }
 }
 

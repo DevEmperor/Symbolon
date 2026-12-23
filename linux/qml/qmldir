@@ -1,5 +1,16 @@
 singleton Theme 1.0 Theme.qml
+Bar 1.0 Bar.qml
+Battery 1.0 Battery.qml
+Dialog 1.0 Dialog.qml
+Field 1.0 Field.qml
+Heading 1.0 Heading.qml
 Icon 1.0 Icon.qml
 IconButton 1.0 IconButton.qml
+Line 1.0 Line.qml
+NavItem 1.0 NavItem.qml
+Note 1.0 Note.qml
+Page 1.0 Page.qml
+PopupItem 1.0 PopupItem.qml
+PopupMenu 1.0 PopupMenu.qml
 TextButton 1.0 TextButton.qml
 Toggle 1.0 Toggle.qml

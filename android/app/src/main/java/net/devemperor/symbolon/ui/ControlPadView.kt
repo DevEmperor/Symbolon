@@ -2,6 +2,7 @@ package net.devemperor.symbolon.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -20,6 +21,7 @@ import android.os.SystemClock
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.View
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -27,6 +29,7 @@ import kotlin.math.min
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.Settings
 import net.devemperor.symbolon.core.AirPointer
+import net.devemperor.symbolon.core.AirTouch
 import net.devemperor.symbolon.core.Button
 import net.devemperor.symbolon.core.PointerSink
 import net.devemperor.symbolon.core.Touchpad
@@ -45,25 +48,35 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     var settings = Settings()
         set(value) {
+            // this is set for every change on the screen, several times a second: only a real change may touch the air mouse
+            if (field == value) return
+            val holdBefore = field.airHold
             field = value
-            touchpad.tapToClick = value.tapToClick
-            touchpad.pointerSpeed = value.pointerSpeed.toDouble()
-            touchpad.scrollSpeed = value.scrollSpeed.toDouble()
-            touchpad.naturalScroll = value.scrollNatural
-            air.calm = value.airCalm.toDouble()
-            airSpeed = value.airSpeed.toDouble()
-            updateMode()
+            applySettings()
+            if (value.airHold != holdBefore) updateMode()
         }
+
+    private fun applySettings() {
+        touchpad.tapToClick = settings.tapToClick
+        touchpad.pointerSpeed = settings.pointerSpeed.toDouble()
+        touchpad.scrollSpeed = settings.scrollSpeed.toDouble()
+        touchpad.naturalScroll = settings.scrollNatural
+        synchronized(airLock) { air.calm = settings.airCalm.toDouble() }
+        airSpeed = settings.airSpeed.toDouble()
+    }
 
     var airMode = false
         set(value) {
             if (field == value) return
+            letGo(Link.now())
             field = value
             updateMode()
             updateSensors()
-            contentDescription = resources.getString(R.string.pad)
             invalidate()
         }
+
+    /** The pointer follows the phone all the time, and a finger is the left button. */
+    private val follows get() = airMode && !settings.airHold
 
     /** Hints in the middle of the surface, until it has been used. */
     var hints: Pair<String, String>? = null
@@ -80,7 +93,9 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     @Volatile private var airSpeed = 1.0
     private val airLock = Any()
-    private val air = AirPointer { dx, dy, time -> output.move(dx * airSpeed, dy * airSpeed, time) }
+    private val air = AirPointer { dx, dy, time -> output.move(dx * airSpeed, dy * airSpeed, time) }.apply {
+        onDrag = { buzz(HapticFeedbackConstants.CLOCK_TICK) }
+    }
 
     /** Clicks of the touch surface and of the buttons take the same way. */
     private val clicks = object : PointerSink by output {
@@ -115,7 +130,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val gap = 8 * dp
         // with the on-screen keyboard open there is little room: the buttons shrink before the surface does
-        val buttons = (h * 0.24f).coerceIn(52 * dp, 104 * dp)
+        val buttons = (h * 0.24f).coerceIn(min(52 * dp, h * 0.4f), 104 * dp)
         surface.set(0f, 0f, w.toFloat(), h - buttons - gap)
         val wheelWidth = (w * 0.17f).coerceIn(56 * dp, 96 * dp)
         val side = (w - wheelWidth - 2 * gap) / 2
@@ -182,8 +197,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
                 val y = event.getY(index)
                 val zone = when {
                     x < 0 || y < 0 || x > width || y > height -> null
-                    // when the pointer always follows the phone, the whole surface is one big left button
-                    y <= surface.bottom + 4 * dp -> if (airMode && settings.airAlways) Zone.LEFT else Zone.SURFACE
+                    y <= surface.bottom + 4 * dp -> Zone.SURFACE
                     x < wheel.left - 4 * dp -> Zone.LEFT
                     x > wheel.right + 4 * dp -> Zone.RIGHT
                     else -> Zone.WHEEL
@@ -198,6 +212,8 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
                     Zone.RIGHT -> press(Button.RIGHT, true, time)
                     Zone.WHEEL -> {
                         touchpad.stopGliding()
+                        // the thumb on the wheel turns the phone as well
+                        if (follows) synchronized(airLock) { air.lock() }
                         wheelY = y
                         wheelStartY = y
                         wheelStart = time
@@ -220,9 +236,12 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
                     Zone.SURFACE -> touchpad.up(id, time)
                     Zone.LEFT -> press(Button.LEFT, false, time)
                     Zone.RIGHT -> press(Button.RIGHT, false, time)
-                    Zone.WHEEL -> if (!wheelMoved && time - wheelStart < 300_000) {
-                        press(Button.MIDDLE, true, time)
-                        press(Button.MIDDLE, false, time)
+                    Zone.WHEEL -> {
+                        if (!wheelMoved && time - wheelStart < 300_000) {
+                            press(Button.MIDDLE, true, time)
+                            press(Button.MIDDLE, false, time)
+                        }
+                        if (follows) synchronized(airLock) { air.released(time) }
                     }
                     null -> {}
                 }
@@ -289,6 +308,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
     private fun letGo(time: Long) {
         touchpad.cancel(time)
         for (button in pressed.indices) press(button, false, time)
+        if (follows && zones.containsValue(Zone.WHEEL)) synchronized(airLock) { air.released(time) }
         zones.clear()
         glow.clear()
         scheduleTimer()
@@ -308,8 +328,11 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         private val clockDifference = SystemClock.elapsedRealtimeNanos() - System.nanoTime()
 
         override fun onSensorChanged(event: SensorEvent) {
-            val x = event.values[0].toDouble()
-            val y = event.values[1].toDouble()
+            // the axes of the sensors stay with the phone, but right and left are those of the screen
+            val along = event.values[0].toDouble()
+            val across = event.values[1].toDouble()
+            val x = when (rotation) { Surface.ROTATION_90 -> -across; Surface.ROTATION_180 -> -along; Surface.ROTATION_270 -> across; else -> along }
+            val y = when (rotation) { Surface.ROTATION_90 -> along; Surface.ROTATION_180 -> -across; Surface.ROTATION_270 -> -along; else -> across }
             val z = event.values[2].toDouble()
             synchronized(airLock) {
                 if (event.sensor.type == Sensor.TYPE_GYROSCOPE) air.gyroscope(x, y, z, (event.timestamp - clockDifference) / 1000)
@@ -320,8 +343,10 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
     }
 
+    @Volatile private var rotation = Surface.ROTATION_0
+
     private fun updateMode() {
-        touchpad.onHold = if (airMode && !settings.airAlways) {
+        touchpad.onHold = if (airMode && settings.airHold) {
             { holding, time ->
                 synchronized(airLock) { if (holding) air.startAiming(time) else air.stopAiming(time) }
                 if (holding) buzz(HapticFeedbackConstants.CLOCK_TICK)
@@ -330,15 +355,32 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         } else {
             null
         }
-        synchronized(airLock) {
-            if (airMode && settings.airAlways) air.startAiming(Link.now()) else air.stopAiming(Link.now())
+        touchpad.onTouch = if (follows) {
+            { touch, time ->
+                synchronized(airLock) {
+                    when (touch) {
+                        AirTouch.PRESSED -> air.pressed(time)
+                        AirTouch.SEVERAL -> air.lock()
+                        AirTouch.RELEASED -> air.released(time)
+                    }
+                }
+            }
+        } else {
+            null
         }
+        synchronized(airLock) { if (follows) air.startAiming(Link.now()) else air.stopAiming(Link.now()) }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        rotation = display?.rotation ?: Surface.ROTATION_0
     }
 
     private fun updateSensors() {
         val wanted = airMode && isAttachedToWindow && windowVisibility == VISIBLE && gyroscope != null
         if (wanted == (sensorThread != null)) return
         if (wanted) {
+            rotation = display?.rotation ?: Surface.ROTATION_0
             val thread = HandlerThread("sensors", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
             val handler = Handler(thread.looper)
             // 200 times a second, the most that is allowed without a further permission
@@ -386,8 +428,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         fill.color = Palette.SURFACE
         canvas.drawRoundRect(surface, radius, radius, fill)
 
-        val aiming = airMode && !settings.airAlways && glow.isNotEmpty()
-        if (airMode) drawAim(canvas, aiming)
+        if (airMode) drawAim(canvas, follows || glow.isNotEmpty())
         canvas.save()
         canvas.clipRect(surface)
         for (point in glow.values) {
@@ -444,7 +485,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         val y = surface.centerY()
         val r = aimRadius()
         line.strokeWidth = 2.5f * dp
-        line.color = if (aiming || settings.airAlways) Palette.ACCENT else Palette.TEXT_FAINT
+        line.color = if (aiming) Palette.ACCENT else Palette.TEXT_FAINT
         canvas.drawCircle(x, y, r, line)
         for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f)) {
             canvas.drawLine(x + dx * r * 0.72f, y + dy * r * 0.72f, x + dx * r * 1.28f, y + dy * r * 1.28f, line)
@@ -455,6 +496,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     init {
         contentDescription = resources.getString(R.string.pad)
+        applySettings()
         isHapticFeedbackEnabled = true
         if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
     }

@@ -53,12 +53,15 @@ public:
     void setKeymapNames(const std::string &model, const std::string &layouts, const std::string &variants, const std::string &options);
     void setActiveLayout(int index);
     void setScreen(int width, int height);
-    void sendClipboard(const QString &text);
     // The main thread has done what deskTask() asked for.
     void deskTaskDone(int token);
     // Key presses instead of a desktop function that this desktop does not offer.
     void pressKeys(const std::vector<uint16_t> &codes);
     void note(const std::string &text);  // for tests, see Output::note
+
+    // Tells the phone at this address that the PC is there, so that it connects at once and not only at its next try.
+    void knock(const std::string &address);
+    void setAddress(const Id &id, const std::string &address);
 
     enum DeskTask {
         SwitchLayout,    // number = layout
@@ -85,8 +88,6 @@ signals:
     void devicePaired(const symbolon::Device &device);
     void deviceSeen(const symbolon::Id &id);
     void actionRequested(int action);
-    void clipboardReceived(const QString &text);
-    void clipboardWanted();
     void deskTask(int token, int task, int number, const QString &text);
 
 private:
@@ -121,7 +122,6 @@ private:
         int64_t time = 0;
         int32_t raw[5] = {};
         int64_t total[5] = {};
-        std::string clipboardPieces;
     };
 
     struct Pairing {
@@ -163,7 +163,7 @@ private:
     void handlePairReveal(Reader &reader, const sockaddr_in &from, int64_t now);
     void handleHello(View packet, Reader &reader, const sockaddr_in &from, int64_t now);
     void handleData(View packet, const sockaddr_in &from, int64_t now);
-    void handleEvent(Session &session, uint8_t type, View payload, double x, double y);
+    void handleEvent(uint8_t type, View payload, double x, double y);
     void endPairing();
     void endSession(bool sayGoodbye);
 
