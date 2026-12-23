@@ -26,8 +26,8 @@ namespace symbolon {
 
 namespace {
 // What a piece is about, see "Terminal" in docs/PROTOCOL.md
-enum PhonePiece : uint8_t { Typed = 0, Size = 1, Confirmed = 2, End = 3, Alive = 4 };
-enum PcPiece : uint8_t { Said = 0, Over = 1 };
+enum PhonePiece : uint8_t { Typed = 0, Resized = 1, Confirmed = 2, End = 3, Alive = 4 };
+enum PcPiece : uint8_t { Said = 0, Over = 1, Sized = 2 };
 
 std::string shellPath()
 {
@@ -82,6 +82,7 @@ Shell::Shell(int number, int columns, int rows, std::function<void()> over) : nu
     }
     const winsize size = sizeOf(columns, rows);
     ::ioctl(m_master, TIOCSWINSZ, &size);
+    m_sizes.push_back({0, size.ws_col, size.ws_row});
 
     // everything that needs memory happens before the fork, other threads may be holding its lock
     const std::string path = shellPath();
@@ -168,8 +169,17 @@ void Shell::end()
 void Shell::resize(int columns, int rows)
 {
     const winsize size = sizeOf(columns, rows);
-    if (!m_over)
-        ::ioctl(m_master, TIOCSWINSZ, &size);  // tells the program as well
+    if (m_over)
+        return;
+    {
+        const std::scoped_lock lock(m_mutex);
+        const Size now{m_from + m_said.size(), size.ws_col, size.ws_row};
+        if (m_sizes.back().at == now.at)
+            m_sizes.back() = now;
+        else if (!m_sizes.back().same(now))
+            m_sizes.push_back(now);
+    }
+    ::ioctl(m_master, TIOCSWINSZ, &size);  // tells the program as well
 }
 
 void Shell::serve(SecureSocket &socket, uint64_t have, int columns, int rows)
@@ -187,8 +197,10 @@ void Shell::serve(SecureSocket &socket, uint64_t have, int columns, int rows)
         m_shown = true;
         const bool goesOn = have >= m_from && have <= m_from + m_said.size();
         m_sent = m_confirmed = goesOn ? have : m_from;
+        m_old = m_from + m_said.size();
+        m_sized = {};
         greeting.body = {{QStringLiteral("ok"), true}, {QStringLiteral("number"), number}, {QStringLiteral("at"), static_cast<qint64>(m_sent)}, {QStringLiteral("fresh"), !goesOn},
-                         {QStringLiteral("end"), static_cast<qint64>(m_from + m_said.size())}};
+                         {QStringLiteral("end"), static_cast<qint64>(m_old)}};
     }
     resize(columns, rows);
     if (socket.writeMessage(greeting)) {
@@ -224,7 +236,7 @@ bool Shell::take(View piece)
         m_typed += asText(text);
         break;
     }
-    case Size: {
+    case Resized: {
         const int columns = reader.u16();
         const int rows = reader.u16();
         if (reader.ok)
@@ -260,8 +272,17 @@ bool Shell::pass()
         if (!m_socket || !m_greeted)
             return false;
         const uint64_t end = m_from + m_said.size();
-        if (m_sent < end && m_sent - m_confirmed < kWindow) {
-            const auto part = std::string_view(m_said).substr(m_sent - m_from, 32 * 1024);
+        // the size of the next byte, and how far it goes. For what is new, the phone knows it.
+        const auto next = std::ranges::upper_bound(m_sizes, m_sent, {}, &Size::at);
+        const Size size = next == m_sizes.begin() ? *next : *std::prev(next);
+        if (m_sent < m_old && !size.same(m_sized)) {
+            piece = Writer().u8(Sized).u16(size.columns).u16(size.rows).data;
+            m_sized = size;
+        } else if (m_sent < end && m_sent - m_confirmed < kWindow) {
+            size_t most = 32 * 1024;
+            if (m_sent < m_old)
+                most = std::min<uint64_t>(most, (next == m_sizes.end() ? m_old : std::min(m_old, next->at)) - m_sent);
+            const auto part = std::string_view(m_said).substr(m_sent - m_from, most);
             piece.push_back(Said);
             piece.insert(piece.end(), part.begin(), part.end());
             m_sent += part.size();
@@ -299,6 +320,8 @@ void Shell::read()
         const size_t gone = m_said.size() - kKept;
         m_said.erase(0, gone);
         m_from += gone;
+        while (m_sizes.size() > 1 && m_sizes[1].at <= m_from)
+            m_sizes.pop_front();
     }
 }
 

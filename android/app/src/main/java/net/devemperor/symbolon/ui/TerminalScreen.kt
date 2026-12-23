@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -335,7 +336,9 @@ private fun Key(
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(22.dp))
         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(short, fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center, softWrap = false)
+            // eight keys share the width of the screen, larger letters would be cut off
+            val size = with(LocalDensity.current) { minOf(13.sp.toPx(), 14.dp.toPx()).toSp() }
+            Text(short, fontSize = size, maxLines = 1, textAlign = TextAlign.Center, softWrap = false)
             if (hold == Hold.LOCKED) Box(Modifier.padding(top = 2.dp).size(width = 14.dp, height = 2.dp).background(colours.onPrimaryContainer))
         }
     }

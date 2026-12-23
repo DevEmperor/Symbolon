@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -44,6 +45,14 @@ public:
     QString program() const;
 
 private:
+    // How large it was from a byte on. What was written for one width looks torn in another.
+    struct Size {
+        uint64_t at = 0;
+        uint16_t columns = 0;
+        uint16_t rows = 0;
+        bool same(const Size &other) const { return columns == other.columns && rows == other.rows; }
+    };
+
     void run();
     void wake();
     void resize(int columns, int rows);
@@ -78,6 +87,9 @@ private:
     bool m_passing = false;      // the socket is being written to
     std::string m_said;          // the last part of it
     uint64_t m_from = 0;         // the number of its first byte
+    std::deque<Size> m_sizes;    // that it has had since then
+    uint64_t m_old = 0;          // up to here it was said before this connection
+    Size m_sized;                // the last one this connection was told
     uint64_t m_sent = 0;
     uint64_t m_confirmed = 0;
     std::string m_typed;

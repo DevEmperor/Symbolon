@@ -62,6 +62,8 @@ data class TerminalState(val pc: String, val session: Session, val phase: Phase,
         }
         /** How many bytes of it have arrived. */
         @Volatile var have = 0L
+        /** It gets to know what was said before, in the sizes the screen had at that time. */
+        @Volatile var past = false
     }
 }
 
@@ -137,7 +139,7 @@ class Terminals(hub: Hub) : Feature(hub) {
         this.rows = rows
         measured.countDown()
         val now = showing ?: return
-        synchronized(now.session.vt) { now.session.vt.resize(columns, rows) }
+        synchronized(now.session.vt) { if (!now.session.past) now.session.vt.resize(columns, rows) }
         now.outgoing += size()
     }
 
@@ -270,10 +272,11 @@ class Terminals(hub: Hub) : Feature(hub) {
         sessions["${pc.id} ${session.number}"] = session
         last[pc.id] = session.number
         // what the shell has said before this app knew it has been answered long ago
-        val old = if (begin.optBoolean("fresh") || session.have == 0L) begin.optLong("end") else 0
+        val end = begin.optLong("end")
         synchronized(session.vt) {
             if (begin.optBoolean("fresh")) session.vt.reset()
-            session.vt.mute = old > 0
+            session.past = session.have < end
+            session.vt.mute = session.past && (begin.optBoolean("fresh") || session.have == 0L)
         }
         now.outgoing.clear()
         now.outgoing += size()
@@ -281,7 +284,13 @@ class Terminals(hub: Hub) : Feature(hub) {
         val writer = thread(name = "terminal-write") {
             try {
                 while (true) {
-                    val piece = now.outgoing.poll(25, TimeUnit.SECONDS) ?: byteArrayOf(ALIVE)
+                    var piece = now.outgoing.poll(25, TimeUnit.SECONDS) ?: byteArrayOf(ALIVE)
+                    // the keyboard slides in and changes the size many times. Programs draw everything again each time, the last one is enough
+                    while (piece.isNotEmpty() && piece[0] == SIZE) {
+                        val next = now.outgoing.poll(80, TimeUnit.MILLISECONDS) ?: break
+                        if (next.isEmpty() || next[0] != SIZE) stream.write(piece)
+                        piece = next
+                    }
                     if (piece.isEmpty()) break
                     stream.write(piece)
                 }
@@ -296,23 +305,36 @@ class Terminals(hub: Hub) : Feature(hub) {
                 val piece = stream.read()
                 if (piece.isEmpty()) continue
                 if (piece[0] == OVER) return ByteBuffer.wrap(piece, 1, 4).getInt()
+                if (piece[0] == SIZED) {
+                    val size = ByteBuffer.wrap(piece, 1, 4)
+                    synchronized(session.vt) { if (session.past) session.vt.resize(size.getShort().toInt().coerceIn(2, 1000), size.getShort().toInt().coerceIn(2, 500)) }
+                    continue
+                }
                 synchronized(session.vt) {
                     // the answers to what is new must not get lost with those to what is old
-                    val known = (old - session.have).coerceIn(0, piece.size - 1L).toInt()
+                    val known = (end - session.have).coerceIn(0, piece.size - 1L).toInt()
                     session.vt.feed(piece, 1, 1 + known)
-                    if (session.have + known >= old) session.vt.mute = false
+                    if (session.past && session.have + known >= end) present(session)
                     session.vt.feed(piece, 1 + known, piece.size)
                 }
                 session.have += piece.size - 1
                 now.outgoing += ByteBuffer.allocate(9).put(CONFIRMED).putLong(session.have).array()
-                if (showing === now) onChange()
+                if (showing === now && !session.past) onChange()
             }
         } finally {
             stream.close()
+            synchronized(session.vt) { if (session.past) present(session) }
             // the next connection has a writer of its own
             writer.interrupt()
             writer.join(1000)
         }
+    }
+
+    /** Everything that was said before has arrived. */
+    private fun present(session: TerminalState.Session) {
+        session.past = false
+        session.vt.mute = false
+        session.vt.resize(columns, rows)
     }
 
     // --- the key --------------------------------------------------------------------------------------------
@@ -361,6 +383,7 @@ class Terminals(hub: Hub) : Feature(hub) {
         const val CONFIRMED: Byte = 2
         const val ALIVE: Byte = 4
         const val OVER: Byte = 1
+        const val SIZED: Byte = 2
         val END_OF_QUEUE = ByteArray(0)
     }
 }

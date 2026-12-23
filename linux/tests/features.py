@@ -904,6 +904,7 @@ class Screen:
         self.first = self.stream.receive()[0]
         self.asked = "challenge" in self.first
         self.said = b""
+        self.sizes = []  # with the byte from which on it has it
         self.exit = None
         self.over = False
         if self.asked:
@@ -929,6 +930,8 @@ class Screen:
                     self.at += len(piece) - 1
                     if self.confirming:
                         self.stream.write(b"\x02" + struct.pack(">Q", self.at))
+                elif piece[0] == 2:
+                    self.sizes.append((self.at, *struct.unpack(">HH", piece[1:])))
                 else:
                     self.exit = struct.unpack(">I", piece[1:])[0]
         except (ConnectionError, OSError):
@@ -1007,6 +1010,9 @@ def terminal(pc, phone, desktop):
     expect(again.shows("later") and b"stopped" not in again.said, "only what the phone does not know yet is sent")
     whole = Screen(phone, sign, number=1, have=0, grant=one.grant)
     expect(whole.shows("stopped") and until(lambda: again.over), "a second view takes the place of the first")
+    expect([size[1:] for size in whole.sizes][:2] == [(80, 24), (50, 30)] and whole.sizes[0][0] == 0 and b"24 80" in whole.said[:whole.sizes[1][0]] and b"30 50" in whole.said[whole.sizes[1][0]:],
+           f"with the sizes it had, each at its place: {whole.sizes}")
+    expect(one.sizes == [], "which a new terminal does not need")
     beyond = Screen(phone, sign, number=1, have=10**9, grant=one.grant)
     expect(beyond.ok and beyond.opened["fresh"] and beyond.shows("stopped"), "a place that does not exist begins at the start")
     forged = Screen(phone, other, number=1, grant=os.urandom(32).hex())
