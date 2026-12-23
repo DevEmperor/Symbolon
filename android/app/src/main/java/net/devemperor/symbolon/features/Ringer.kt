@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.devemperor.symbolon.Feature
@@ -69,6 +70,20 @@ class Ringer(hub: Hub) : Feature(hub) {
         }
     }
 
+    /** Whoever was looking may have found it, or have given up without a word. */
+    private val limit = Runnable { end() }
+
+    /** If the app ended while it rang, the alarm clock would stay at full volume. */
+    override fun start() {
+        val before = hub.store.getInt(VOLUME, -1)
+        if (before >= 0 && player == null) giveBack(before)
+    }
+
+    private fun giveBack(volume: Int) {
+        runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, volume, 0) }
+        hub.store.edit { remove(VOLUME) }
+    }
+
     private fun light(on: Boolean) = runCatching {
         val id = camera.cameraIdList.first { camera.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
         camera.setTorchMode(id, on)
@@ -85,6 +100,8 @@ class Ringer(hub: Hub) : Feature(hub) {
         if (player != null) return
         lookedForBy.value = pcName
         volumeBefore = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+        hub.store.edit { putInt(VOLUME, volumeBefore) }
+        main.postDelayed(limit, 5 * 60_000)
         runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
         val sound = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -114,17 +131,22 @@ class Ringer(hub: Hub) : Feature(hub) {
         hub.broadcast("ringing", JSONObject().put("on", true))
     }
 
-    fun end() = main.post {
+    fun end(): Unit = main.post {
         val player = player ?: return@post
         this.player = null
         lookedForBy.value = null
         runCatching { player.release() }
         main.removeCallbacks(blink)
+        main.removeCallbacks(limit)
         light(false)
-        runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, volumeBefore, 0) }
+        giveBack(volumeBefore)
         Notes.cancel(context, "ring")
         hub.broadcast("ringing", JSONObject().put("on", false))
     }.let { }
+
+    private companion object {
+        const val VOLUME = "alarmVolumeBefore"
+    }
 
     class Stop : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = Hub.of(context).ringer.end()

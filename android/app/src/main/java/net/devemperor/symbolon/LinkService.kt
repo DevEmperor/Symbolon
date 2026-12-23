@@ -31,11 +31,13 @@ class LinkService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        running = true
         hub.setService(true)
         return START_STICKY
     }
 
     override fun onDestroy() {
+        running = false
         hub.setService(false)
         super.onDestroy()
     }
@@ -49,19 +51,20 @@ class LinkService : Service() {
 
     companion object {
         private const val ID = 1
-        private var started = false
+        /** Android may also start it again by itself. */
+        @Volatile private var running = false
 
         fun start(context: Context) {
-            runCatching { ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java)) }.onSuccess { started = true }
+            runCatching { ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java)) }
         }
 
         fun stop(context: Context) {
-            started = false
+            running = false
             context.stopService(Intent(context, LinkService::class.java))
         }
 
         fun refresh(context: Context) {
-            if (started) context.getSystemService(NotificationManager::class.java).notify(ID, notification(context))
+            if (running) context.getSystemService(NotificationManager::class.java).notify(ID, notification(context))
         }
 
         private fun notification(context: Context): Notification {
@@ -91,6 +94,11 @@ object Notes {
     const val RING = "ringing"
     const val PC = "pc"
     const val MEDIA = "media"
+
+    // Android tells what leads to the same screen apart only by these numbers, not by the page it asks for
+    const val OPEN_MEDIA = 5
+    const val OPEN_SLIDES = 6
+    const val OPEN_PERMISSIONS = 7
 
     fun createChannels(context: Context) {
         fun channel(id: String, name: Int, importance: Int, change: NotificationChannel.() -> Unit = {}) =

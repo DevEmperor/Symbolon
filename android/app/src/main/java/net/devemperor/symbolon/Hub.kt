@@ -10,6 +10,7 @@ import androidx.core.content.edit
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import kotlin.concurrent.thread
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -149,6 +150,7 @@ class Hub(val app: Application) {
     private fun listen() {
         val socket = runCatching { DatagramSocket(Wire.PORT) }.getOrNull() ?: return
         listener = socket
+        val knocks = HashMap<String, Long>()
         thread(name = "knock") {
             val buffer = ByteArray(256)
             while (!socket.isClosed) {
@@ -157,9 +159,15 @@ class Hub(val app: Application) {
                 val content = Wire.open(buffer, packet.length, Wire.KNOCK) ?: continue
                 if (packet.length != 4 + 16 + 8 + 8 + 32) continue
                 val link = content.take(16).toHex().let { id -> links.value.find { it.id == id } } ?: continue
+                val time = content.getLong()
                 val signed = buffer.copyOf(packet.length - 32)
                 val mac = buffer.copyOfRange(packet.length - 32, packet.length)
-                if (Crypto.same(mac, Crypto.hmac(link.pc.key.fromHex(), "knock".toByteArray(), signed))) link.wake(packet.address.hostAddress)
+                if (!Crypto.same(mac, Crypto.hmac(link.pc.key.fromHex(), "knock".toByteArray(), signed))) continue
+                // somebody may have recorded an earlier one. The PC knocks a few times within the same second
+                val last = knocks[link.id] ?: 0
+                if (time < last || abs(System.currentTimeMillis() / 1000 - time) > 600) continue
+                knocks[link.id] = time
+                link.wake(packet.address.hostAddress)
             }
         }
     }
@@ -171,11 +179,10 @@ class Hub(val app: Application) {
     fun use(pc: Pc): PcLink {
         val known = links.value.find { it.id == pc.id }
         val link = if (known != null && known.pc.key == pc.key) {
-            known.move(pc.address)
-            known.rename(pc.name)
-            known
+            // the search says where it is, which is only believed once the connection has worked there
+            known.also { it.wake(pc.address) }
         } else {
-            known?.stop()
+            known?.end()
             PcLink(this, pc)
         }
         links.update { list -> listOf(link) + list.filter { it.id != pc.id } }
@@ -189,9 +196,10 @@ class Hub(val app: Application) {
 
     @Synchronized
     fun remove(link: PcLink) {
-        link.stop()
+        link.end()
         links.update { it - link }
         store.edit { remove("commands ${link.id}") }
+        sharing.forget(link.id)
         if (slides.pc.value == link.id) slides.end()
         savePcs()
         if (links.value.isEmpty()) LinkService.stop(app)
@@ -272,6 +280,7 @@ class Hub(val app: Application) {
         tellPermissions()
         if (before.battery != settings.battery) status.switched()
         if (before.notifications != settings.notifications) notifications.switched()
+        if (before.calls != settings.calls) calls.switched()
         if (before.phoneMedia != settings.phoneMedia || before.mediaNotification != settings.mediaNotification) media.switched()
     }
 

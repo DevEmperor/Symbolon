@@ -88,7 +88,13 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
         socket.soTimeout = milliseconds
     }
 
-    override fun close() = runCatching { socket.close() }.let { }
+    /** Called when this side is done with it. */
+    @Volatile var onClose: () -> Unit = {}
+
+    override fun close() {
+        runCatching { socket.close() }
+        onClose()
+    }
 
     companion object {
         const val PIECE = 256 * 1024

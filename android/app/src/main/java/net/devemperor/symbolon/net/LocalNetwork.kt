@@ -66,11 +66,19 @@ class LocalNetwork(context: Context) {
         return socket
     }
 
-    /** The same for a TCP connection. */
+    /** The same for a TCP connection. An address of the home network is not looked for in the mobile network. */
     fun openStream(target: InetAddress): Socket {
         val socket = Socket()
-        if (target.isSiteLocalAddress) runCatching { wifiNetwork()?.bindSocket(socket) }
+        if (!target.isSiteLocalAddress) return socket
+        val wifi = wifiNetwork()
+        if (wifi != null) runCatching { wifi.bindSocket(socket) } else if (onlyMobile()) throw IOException("No Wi-Fi")
         return socket
+    }
+
+    /** Neither a Wi-Fi nor a VPN that could lead home, nor something else such as the emulator or a cable. */
+    @Suppress("DEPRECATION")
+    private fun onlyMobile() = connectivity.allNetworks.mapNotNull(connectivity::getNetworkCapabilities).let { all ->
+        all.isNotEmpty() && all.all { it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) }
     }
 
     /** Looks for a PC that is no longer where it was. Takes up to three seconds. */

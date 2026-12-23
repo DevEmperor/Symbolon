@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Environment
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -30,8 +31,10 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.math.min
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.MainActivity
@@ -88,6 +91,9 @@ class Sharing(hub: Hub) : Feature(hub) {
         runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
     }
 
+    /** The PC was removed: the share sheet must not offer it any more. */
+    fun forget(id: String) = runCatching { ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(id)) }.let { }
+
     override fun received(pc: PcLink, message: Message): Boolean {
         if (message.type != "link") return false
         val uri = Uri.parse(message.text("url"))
@@ -98,7 +104,7 @@ class Sharing(hub: Hub) : Feature(hub) {
             else -> return true
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // in the background, Android only lets apps open something that may draw over others
-        if (hub.visible || hub.settings.value.openLinks && android.provider.Settings.canDrawOverlays(context)) {
+        if (hub.settings.value.openLinks && (hub.visible || android.provider.Settings.canDrawOverlays(context))) {
             if (runCatching { context.startActivity(intent) }.isSuccess) return true
         }
         val open = PendingIntent.getActivity(context, numbers.incrementAndGet(), intent, PendingIntent.FLAG_IMMUTABLE)
@@ -133,6 +139,8 @@ class Sharing(hub: Hub) : Feature(hub) {
 
     /** Opens the files at once: the permission to read them ends with the screen that shared them. Blocks. */
     fun openSources(uris: List<Uri>): List<Source> = uris.mapNotNull { uri ->
+        // a path, or a file of this app, would be read with the rights of this app and not with those of the one that shares
+        if (uri.scheme != "content" || uri.authority.orEmpty().substringAfterLast('@').startsWith(context.packageName)) return@mapNotNull null
         runCatching {
             var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
             var time = 0L
@@ -235,7 +243,7 @@ class Sharing(hub: Hub) : Feature(hub) {
                     }
                     create(folderFor(below), mimeOf(name), name)
                 }
-                resolver.openInputStream(from)!!.use { input -> resolver.openOutputStream(to)!!.use { input.copyTo(it, 256 * 1024) } }
+                resolver.openInputStream(from)!!.use { input -> resolver.openOutputStream(to, "wt")!!.use { input.copyTo(it, 256 * 1024) } }
                 runCatching { resolver.delete(from, null, null) }
                 to
             }.getOrNull()
@@ -313,20 +321,34 @@ class Sharing(hub: Hub) : Feature(hub) {
 
     private val names = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val shown = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    /** When the last piece went over the network. */
+    private val moved = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     /** Does the work and notes how it ended. [work] returns what can be opened afterwards. */
     private fun run(transfer: Transfer, work: () -> List<Uri>) {
         @Suppress("WakelockTimeout")
         wakeLock.acquire()
+        moved[transfer.id] = SystemClock.elapsedRealtime()
+        // writing to a PC that has gone away without a word would wait for a quarter of an hour, and keep the phone awake
+        val watch = hub.scope.launch {
+            while (SystemClock.elapsedRealtime() - (moved[transfer.id] ?: return@launch) < 60_000) delay(5_000)
+            synchronized(streams) { streams[transfer.id] }?.close()
+        }
         try {
             val saved = work()
-            change(transfer.id) { it.copy(state = Transfer.State.DONE, done = it.total, saved = saved, mime = if (saved.size == 1) mimeOf(transfer.title) else null) }
+            change(transfer.id) {
+                // cancelled in the very last moment
+                if (it.state == Transfer.State.CANCELLED) it.copy(saved = saved)
+                else it.copy(state = Transfer.State.DONE, done = it.total, saved = saved, mime = if (saved.size == 1) mimeOf(transfer.title) else null)
+            }
         } catch (e: Exception) {
             change(transfer.id) {
                 if (it.state == Transfer.State.CANCELLED) it
                 else it.copy(state = Transfer.State.FAILED, error = reason(e, it.incoming))
             }
         } finally {
+            watch.cancel()
+            moved.remove(transfer.id)
             wakeLock.release()
             synchronized(streams) { streams.remove(transfer.id) }
             transfers.value.find { it.id == transfer.id }?.let(::notify)
@@ -347,13 +369,19 @@ class Sharing(hub: Hub) : Feature(hub) {
     /** The PC has said why it does not take the files. */
     private class Refused(reason: String) : IOException(reason)
 
-    private fun hold(id: Int, stream: Closeable) = synchronized(streams) { streams[id] = stream }.let { }
+    /** From now on, the transfer can be cancelled. Perhaps it already was while the connection was being made. */
+    private fun hold(id: Int, stream: Closeable) {
+        synchronized(streams) { streams[id] = stream }
+        moved[id] = SystemClock.elapsedRealtime()
+        if (transfers.value.find { it.id == id }?.state == Transfer.State.CANCELLED) throw IOException("Cancelled")
+    }
 
     private inline fun change(id: Int, crossinline change: (Transfer) -> Transfer) =
         transfers.update { list -> list.map { if (it.id == id) change(it) else it } }
 
     private fun advance(id: Int, bytes: Int) {
         change(id) { it.copy(done = it.done + bytes) }
+        moved[id] = SystemClock.elapsedRealtime()
         val now = System.currentTimeMillis()
         if (now - (shown[id] ?: return) < 500) return
         shown[id] = now

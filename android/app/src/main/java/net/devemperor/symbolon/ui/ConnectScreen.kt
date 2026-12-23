@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.UiState
+import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.FoundPc
 import net.devemperor.symbolon.net.Pairing
 
@@ -68,7 +69,9 @@ fun ConnectScreen(model: AppModel, state: UiState) {
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (pc in found) {
-                val known = state.pcs.find { it.id == pc.id }
+                // one that has forgotten this phone has to be paired like a new one
+                val refused = model.hub.link(pc.id)?.state?.collectAsStateWithLifecycle()?.value == LinkState.NOT_PAIRED
+                val known = state.pcs.find { it.id == pc.id }.takeUnless { refused }
                 PcRow(pc, known != null) {
                     if (known != null) model.use(known.copy(address = pc.address, name = pc.name)) else model.startPairing(pc.addresses)
                 }

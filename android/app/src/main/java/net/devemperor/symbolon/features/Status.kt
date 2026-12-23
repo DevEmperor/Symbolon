@@ -123,7 +123,7 @@ class PcStatus(hub: Hub) : Feature(hub) {
         if (hub.visible || Permission.OVERLAY.granted(context)) {
             if (runCatching { context.startActivity(page) }.isSuccess) return
         }
-        val open = PendingIntent.getActivity(context, 6, page, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(context, Notes.OPEN_PERMISSIONS, page, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         Notes.show(context, "permission", Notes.builder(context, Notes.RECEIVED)
             .setContentTitle(context.getString(R.string.permission_wanted, pc.pc.name))
             .setContentText(context.getString(R.string.permission_wanted_more))

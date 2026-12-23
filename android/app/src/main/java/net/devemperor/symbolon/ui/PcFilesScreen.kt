@@ -90,7 +90,7 @@ fun PcFilesScreen(model: AppModel, state: UiState) {
                 val list = rememberLazyListState()
                 LaunchedEffect(folder.path) { list.scrollToItem(0) }
                 LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxSize(), list, PaddingValues(start = 22.dp, end = 22.dp, bottom = 24.dp)) {
-                    items(folder.entries, key = { it.path }) { entry ->
+                    items(folder.entries) { entry ->
                         val date = DateUtils.formatDateTime(context, entry.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR)
                         Entry(
                             entry.name, if (entry.folder) null else Formatter.formatShortFileSize(context, entry.size) + ", " + date,

@@ -9,6 +9,7 @@ import android.database.ContentObserver
 import android.database.Cursor
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
@@ -89,7 +90,8 @@ class Messages(hub: Hub) : Feature(hub) {
             "contacts" -> ({ pc.send("contacts", JSONObject().put("query", body.optString("query")).put("contacts", contacts(body.optString("query")))) })
             else -> return false
         }
-        if (message.type != "contacts" && !ready) return true
+        // the names have a permission of their own, but belong to the same switch
+        if (if (message.type == "contacts") !hub.settings.value.messages else !ready) return true
         worker.execute { runCatching(work).onFailure { Log.w("Symbolon", "${message.type} failed", it) } }
         return true
     }
@@ -193,7 +195,9 @@ class Messages(hub: Hub) : Feature(hub) {
     fun sendText(to: List<String>, text: String, done: (String?) -> Unit = {}) {
         if (to.isEmpty() || text.isBlank()) return
         if (!Permission.SMS.granted(context)) return done("Symbolon may not send messages on the phone")
-        val manager = context.getSystemService(SmsManager::class.java) ?: return done("This phone cannot send messages")
+        @Suppress("DEPRECATION")
+        val manager = (if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault())
+            ?: return done("This phone cannot send messages")
         val action = "${context.packageName}.SENT.${System.nanoTime()}"
         val parts = manager.divideMessage(text)
         var open = parts.size * to.size

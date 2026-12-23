@@ -59,8 +59,11 @@ class SendActivity : ComponentActivity() {
     private suspend fun choose() {
         val links = hub.links.value
         // the direct entry of the share sheet names the PC
-        val wanted = links.find { it.id == intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) }
+        val named = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
+        val wanted = links.find { it.id == named }
         if (links.isEmpty()) return fail(R.string.no_pc)
+        // the entry of a PC that was removed must not lead to another one
+        if (named != null && wanted == null) return fail(R.string.status_not_paired)
         val single = wanted ?: links.singleOrNull()
         if (single != null) return send(single)
         delay(400)

@@ -5,6 +5,7 @@ import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -40,7 +41,10 @@ class Pairing(
     private val job = scope.launch(Dispatchers.IO) {
         try {
             network.openSocket(addresses.first()).use { run(it) }
-        } catch (e: java.io.IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // no Wi-Fi, or an answer that makes no sense
             mutableState.value = State.NoAnswer
         }
     }

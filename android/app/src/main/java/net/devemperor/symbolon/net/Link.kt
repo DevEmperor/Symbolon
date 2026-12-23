@@ -71,7 +71,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
     fun connect(pc: Pc) {
         disconnect()
-        val mine = ++generation
+        val mine = lock.withLock { ++generation }
         this.pc = pc
         listener.state(LinkState.CONNECTING)
         runner = thread(name = "link") {
@@ -84,8 +84,8 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                     Thread.sleep(500)
                     null
                 } ?: continue
-                begin(session)
-                listener.state(LinkState.CONNECTED)
+                begin(session, mine)
+                if (generation == mine) listener.state(LinkState.CONNECTED)
                 val receiver = thread(name = "link-receive") { receive(session) }
                 send(session, mine)
                 session.over = true
@@ -98,8 +98,10 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
     /** Tells the PC goodbye. It lets go of everything that is held. */
     fun disconnect() {
-        generation++
-        lock.withLock { work.signalAll() }
+        lock.withLock {
+            generation++
+            work.signalAll()
+        }
         runner = null
         pc = null
         listener.state(LinkState.OFF)
@@ -284,7 +286,9 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         return null
     }
 
-    private fun begin(session: Session) = lock.withLock {
+    private fun begin(session: Session, mine: Int) = lock.withLock {
+        // meanwhile somebody else may be connecting; then this one only says goodbye
+        if (generation != mine) return@withLock
         this.session = session
         totals.fill(0.0)
         events.clear()

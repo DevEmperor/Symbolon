@@ -95,7 +95,7 @@ class Slides(hub: Hub) : Feature(hub) {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setShowWhen(false)
-            .setContentIntent(PendingIntent.getActivity(context, 6, Intent(context, MainActivity::class.java).putExtra("tab", "REMOTE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setContentIntent(PendingIntent.getActivity(context, Notes.OPEN_SLIDES, Intent(context, MainActivity::class.java).putExtra("tab", "REMOTE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .addAction(action(R.drawable.ic_previous, R.string.slides_back, "back"))
             .addAction(action(R.drawable.ic_next, R.string.slides_next, "next"))
             .addAction(action(R.drawable.ic_close, R.string.slides_end, "end"))

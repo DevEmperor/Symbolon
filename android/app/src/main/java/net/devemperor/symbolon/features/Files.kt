@@ -34,18 +34,25 @@ data class FileEntry(val name: String, val path: String, val folder: Boolean, va
 class Files(hub: Hub) : Feature(hub) {
     override fun serveStream(pc: PcLink, request: Message, stream: SecureSocket): Boolean {
         if (request.text("kind") != "browse") return false
-        if (!hub.settings.value.browsing || !Permission.FILES.granted(context)) {
+        if (!allowed) {
             stream.writeMessage(Message(JSONObject().put("ok", false).put("error", "The phone does not allow this")))
             return true
         }
         stream.writeMessage(Message(JSONObject().put("ok", true)))
         try {
-            while (true) answer(stream.readMessage().body, stream)
+            while (true) {
+                val question = stream.readMessage().body
+                // the switch may have been moved while the PC still had the folder open
+                if (!allowed) break
+                answer(question, stream)
+            }
         } catch (_: IOException) {
             // the PC is done
         }
         return true
     }
+
+    private val allowed get() = hub.settings.value.browsing && Permission.FILES.granted(context)
 
     private fun answer(question: JSONObject, stream: SecureSocket) {
         fun fine(body: JSONObject = JSONObject(), blob: ByteArray = ByteArray(0)) = stream.writeMessage(Message(body.put("ok", true), blob))
@@ -210,12 +217,15 @@ data class PcFolder(
 class PcFiles(private val hub: Hub) {
     val folder = MutableStateFlow(PcFolder())
 
+    /** The connection works, but the PC does not do what it was asked. It says why. */
+    private class Refused(reason: String) : IOException(reason)
+
     /** A connection that asks the PC questions. */
     private class Session(val stream: SecureSocket) : Closeable {
         fun ask(op: String, body: JSONObject = JSONObject()): Message {
             stream.writeMessage(Message(body.put("op", op)))
             val answer = stream.readMessage()
-            if (!answer.body.optBoolean("ok")) throw IOException(answer.text("error"))
+            if (!answer.body.optBoolean("ok")) throw Refused(answer.text("error"))
             return answer
         }
 
@@ -227,7 +237,7 @@ class PcFiles(private val hub: Hub) {
         val answer = stream.readMessage()
         if (!answer.body.optBoolean("ok")) {
             stream.close()
-            throw IOException(answer.text("error"))
+            throw Refused(answer.text("error"))
         }
         return Session(stream)
     }
@@ -240,10 +250,12 @@ class PcFiles(private val hub: Hub) {
         session?.let { (id, old) ->
             if (id == pc.id) try {
                 return work(old)
-            } catch (e: IOException) {
+            } catch (e: Refused) {
+                throw e
+            } catch (_: IOException) {
+                // it was left open for too long, a fresh one works
                 old.close()
                 session = null
-                if (e.message?.contains(' ') == true) throw e
             }
         }
         val fresh = open(pc)
@@ -268,8 +280,9 @@ class PcFiles(private val hub: Hub) {
                 FileEntry(it.getString("name"), it.getString("path"), it.optBoolean("folder"), it.optLong("size"), it.optLong("time"))
             }
             PcFolder(answer.getString("path"), answer.getString("root"), entries.sortedWith(compareBy({ !it.folder }, { it.name.lowercase() })))
-        } catch (e: IOException) {
-            PcFolder(path, folder.value.root, error =e.message?.takeIf { it.contains(' ') } ?: hub.app.getString(net.devemperor.symbolon.R.string.connection_lost))
+        } catch (e: Exception) {
+            val reason = (e as? Refused)?.message.orEmpty()
+            PcFolder(path, folder.value.root, error = reason.ifEmpty { hub.app.getString(net.devemperor.symbolon.R.string.connection_lost) })
         }
     }
 

@@ -108,12 +108,14 @@ private fun NowPlaying(media: Media, link: PcLink, player: Player, all: List<Pla
             val detail = player.artist.ifEmpty { player.album }.ifEmpty { if (player.title.isEmpty()) "" else player.name }
             if (detail.isNotEmpty()) Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (all.size > 1 || player.url != null) {
+        // a player may also name a file of the PC, which nothing here can open
+        val address = player.url?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+        if (all.size > 1 || address != null) {
             var open by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(open, { open = false }) {
-                    player.url?.let { url ->
+                    address?.let { url ->
                         DropdownMenuItem({ Text(stringResource(R.string.remote_continue)) }, {
                             open = false
                             if (player.playing) media.control(link, player, "play-pause")

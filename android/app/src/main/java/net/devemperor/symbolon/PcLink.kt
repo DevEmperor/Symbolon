@@ -2,6 +2,7 @@ package net.devemperor.symbolon
 
 import android.util.Log
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.TimeUnit
@@ -26,34 +27,58 @@ class PcLink(private val hub: Hub, pc: Pc) {
 
     private class Outgoing(val message: Message?)
 
-    @Volatile private var running = false
-    @Volatile private var socket: SecureSocket? = null
-    private var runner: Thread? = null
-    private val queue = LinkedBlockingQueue<Outgoing>()
-
     private val lock = ReentrantLock()
     private val hurry = lock.newCondition()
     private var hurried = false
+
+    /** Counts every start and stop. A thread of an earlier round sees by this that it is no longer wanted. */
+    @Volatile private var round = 0
+    private var running = false
+    private var socket: SecureSocket? = null
+
+    /** Held by the round that talks to the PC, so that the next one waits until everybody knows that it is over. */
+    private val talking = ReentrantLock()
+    private val queue = LinkedBlockingQueue<Outgoing>()
     private var failures = 0
 
+    /** Where the PC may be now. Only a PC that proves to be the right one there gets this address written down. */
+    @Volatile private var hint: String? = null
+
+    /** The extra connections, for files and the like. */
+    private val streams = ConcurrentHashMap.newKeySet<SecureSocket>()
+
     fun start() {
-        if (running) return wake()
-        running = true
+        val mine = lock.withLock {
+            if (running) return wake()
+            running = true
+            ++round
+        }
         state.value = LinkState.CONNECTING
-        runner = thread(name = "pc-${pc.name}") { run() }
+        thread(name = "pc-${pc.name}") { run(mine) }
     }
 
     fun stop() {
-        running = false
-        socket?.close()
-        lock.withLock { hurry.signalAll() }
-        runner = null
+        lock.withLock {
+            running = false
+            round++
+            socket?.close()
+            hurry.signalAll()
+        }
         state.value = LinkState.OFF
     }
 
+    /** The PC is not to have anything of this phone any more. */
+    fun end() {
+        stop()
+        ended = true
+        streams.forEach(SecureSocket::close)
+    }
+
+    @Volatile private var ended = false
+
     /** Something has changed (the PC has called, the Wi-Fi is back, somebody looks at the screen): try again now. */
     fun wake(address: String? = null) {
-        if (address != null && address != pc.address.substringBefore(':') && !connected) move(address)
+        if (address != null && address.substringBefore(':') != pc.address.substringBefore(':') && !connected) hint = address
         if (!connected) lock.withLock {
             hurried = true
             hurry.signalAll()
@@ -79,8 +104,11 @@ class PcLink(private val hub: Hub, pc: Pc) {
     /** An extra connection for files, which begins with [request]. Blocks. */
     fun openStream(request: JSONObject, ticket: Int = 0): SecureSocket {
         val stream = SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(pc.address), pc, hub.phoneId, ticket)
+        streams += stream
+        stream.onClose = { streams -= stream }
         stream.setTimeout(60_000)
         try {
+            if (ended) throw IOException("Removed")
             stream.writeMessage(Message(request))
         } catch (e: IOException) {
             stream.close()
@@ -89,17 +117,22 @@ class PcLink(private val hub: Hub, pc: Pc) {
         return stream
     }
 
-    private fun run() {
+    /** Says how things stand, unless this round is over. */
+    private fun tell(mine: Int, now: LinkState) = lock.withLock { if (round == mine) state.value = now }
+
+    private fun run(mine: Int) {
         val began = System.nanoTime()
-        while (running) {
+        while (round == mine) {
+            val address = hint ?: pc.address
+            hint = null
             val fresh = try {
-                SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(pc.address), pc, hub.phoneId)
+                SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(address), pc, hub.phoneId)
             } catch (_: NotPaired) {
                 // right after pairing, the PC may still be writing the key down
-                if (running && System.nanoTime() - began > 5_000_000_000) state.value = LinkState.NOT_PAIRED
+                if (System.nanoTime() - began > 5_000_000_000) tell(mine, LinkState.NOT_PAIRED)
                 null
             } catch (_: Exception) {
-                if (running && state.value != LinkState.NOT_PAIRED) state.value = LinkState.CONNECTING
+                if (state.value != LinkState.NOT_PAIRED) tell(mine, LinkState.CONNECTING)
                 null
             }
             if (fresh == null) {
@@ -107,36 +140,36 @@ class PcLink(private val hub: Hub, pc: Pc) {
                 if (failures % 3 == 2 && hub.awake) {
                     val found = hub.network.locate(id)
                     if (found != null && found != pc.address) {
-                        move(found)
+                        hint = found
                         continue
                     }
                 }
-                pause()
+                pause(mine)
                 continue
             }
-            if (!running) {
-                fresh.close()
-                return
-            }
+            move(address)
             failures = 0
-            serve(fresh)
-            if (failures > 0) pause()
+            talking.withLock { serve(fresh, mine) }
+            if (failures > 0) pause(mine)
         }
     }
 
-    private fun pause() = lock.withLock {
+    private fun pause(mine: Int) = lock.withLock {
         val seconds = when {
             hub.visible -> 1.5
             hub.awake -> minOf(3.0 * failures, 30.0)
             else -> minOf(10.0 * failures, 300.0)
         }
-        if (running && !hurried) hurry.await((seconds * 1000).toLong(), TimeUnit.MILLISECONDS)
+        if (round == mine && !hurried) hurry.await((seconds * 1000).toLong(), TimeUnit.MILLISECONDS)
         if (hurried) failures = 0
         hurried = false
     }
 
-    private fun serve(socket: SecureSocket) {
-        this.socket = socket
+    private fun serve(socket: SecureSocket, mine: Int) {
+        lock.withLock {
+            if (round != mine) return socket.close()
+            this.socket = socket
+        }
         queue.clear()
         val writer = thread(name = "pc-write") {
             try {
@@ -149,9 +182,9 @@ class PcLink(private val hub: Hub, pc: Pc) {
         try {
             // the PC says something at least every 30 seconds
             socket.setTimeout(75_000)
-            state.value = LinkState.CONNECTED
+            tell(mine, LinkState.CONNECTED)
             hub.connected(this)
-            while (running) {
+            while (round == mine) {
                 val message = socket.readMessage()
                 when (message.type) {
                     "alive" -> send("alive")
@@ -173,8 +206,8 @@ class PcLink(private val hub: Hub, pc: Pc) {
             socket.close()
             queue.add(Outgoing(null))
             writer.join(1000)
-            this.socket = null
-            if (running) state.value = LinkState.CONNECTING
+            lock.withLock { if (this.socket === socket) this.socket = null }
+            tell(mine, LinkState.CONNECTING)
             hub.disconnected(this)
         }
     }

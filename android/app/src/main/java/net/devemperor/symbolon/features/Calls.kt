@@ -11,6 +11,7 @@ import android.provider.ContactsContract
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import android.util.Log
+import androidx.core.content.edit
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.PcLink
@@ -39,6 +40,25 @@ class Calls(hub: Hub) : Feature(hub) {
             @Suppress("DEPRECATION") val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
             Hub.of(context).calls.changed(intent.getStringExtra(TelephonyManager.EXTRA_STATE), number)
         }
+    }
+
+    /** If the app ended while a call was silenced, the ring tone would stay off for good. */
+    override fun start() {
+        if (hub.store.getBoolean(SILENCED, false) && !silenced && state == State.IDLE) {
+            silenced = true
+            silence(false)
+        }
+    }
+
+    /** The switch has been moved, perhaps in the middle of a call. */
+    @Synchronized
+    fun switched() {
+        if (hub.settings.value.calls) return
+        if (state != State.IDLE) hub.broadcast("call", JSONObject().put("state", "over").put("number", number))
+        state = State.IDLE
+        last = null
+        number = ""
+        silence(false)
     }
 
     @Synchronized
@@ -86,15 +106,20 @@ class Calls(hub: Hub) : Feature(hub) {
 
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
+    @Synchronized
     override fun received(pc: PcLink, message: Message): Boolean {
         if (message.type != "call-action") return false
+        if (!hub.settings.value.calls || state == State.IDLE) return true
         val telecom = context.getSystemService(TelecomManager::class.java)
+        val action = message.text("action")
+        // the call may have been answered or lost while the PC still showed it
+        if (action != "decline" && state != State.RINGING) return true
         try {
-            when (message.text("action")) {
+            when (action) {
                 "accept" -> telecom.acceptRingingCall()
                 "decline" -> telecom.endCall()
                 "silence" -> silence(true)
-                "decline-with-text" -> {
+                "decline-with-text" -> if (hub.settings.value.messages) {
                     val to = number
                     telecom.endCall()
                     if (to.isNotEmpty()) hub.messages.sendText(listOf(to), message.text("text"))
@@ -110,7 +135,14 @@ class Calls(hub: Hub) : Feature(hub) {
         if (on == silenced) return
         val audio = context.getSystemService(AudioManager::class.java)
         runCatching { audio.adjustStreamVolume(AudioManager.STREAM_RING, if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0) }
-            .onSuccess { silenced = on }
+            .onSuccess {
+                silenced = on
+                hub.store.edit { putBoolean(SILENCED, on) }
+            }
             .onFailure { Log.w("Symbolon", "The ring tone cannot be changed", it) }
+    }
+
+    private companion object {
+        const val SILENCED = "callSilenced"
     }
 }

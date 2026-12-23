@@ -81,9 +81,11 @@ void Share::clipboardChanged()
 
 void Share::sendClipboard(Phone *phone)
 {
-    readClipboard([phone = QPointer(phone)](QJsonObject body, const QByteArray &blob) {
+    readClipboard([phone = QPointer(phone), secret = m_desktop->clipboard()->holdsSecret()](QJsonObject body, const QByteArray &blob) {
         if (!phone || body.isEmpty())
             return;
+        if (secret)
+            body[QStringLiteral("secret")] = true;  // it is not to show it
         body[QStringLiteral("asked")] = true;  // the phone says that it has arrived
         phone->send(QStringLiteral("clipboard"), body, blob);
     });

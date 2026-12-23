@@ -86,7 +86,7 @@ class Media(hub: Hub) : Feature(hub) {
                 main.post(::showSession)
             }
             "cover" -> {
-                val cover = BitmapFactory.decodeByteArray(message.blob, 0, message.blob.size) ?: return true
+                val cover = Notifications.picture(message.blob, 1200) ?: return true
                 val used = players.value.values.flatten().map { it.art }.toSet() + message.text("art")
                 covers.update { known -> known.filterKeys(used::contains) + (message.text("art") to cover) }
                 main.post(::showSession)
@@ -217,7 +217,7 @@ class Media(hub: Hub) : Feature(hub) {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(player.playing)
             .setShowWhen(false)
-            .setContentIntent(PendingIntent.getActivity(context, 5, Intent(context, MainActivity::class.java).putExtra("tab", "REMOTE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setContentIntent(PendingIntent.getActivity(context, Notes.OPEN_MEDIA, Intent(context, MainActivity::class.java).putExtra("tab", "REMOTE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         val buttons = ArrayList<Notification.Action>()
         if (player.canPrevious) buttons += action(R.drawable.ic_previous, R.string.remote_track_previous, "previous")
         buttons += if (player.playing) action(R.drawable.ic_pause, R.string.remote_pause, "play-pause") else action(R.drawable.ic_play, R.string.remote_play, "play-pause")
@@ -307,6 +307,7 @@ class Media(hub: Hub) : Feature(hub) {
     }
 
     private fun phoneAction(action: String, value: Long) {
+        if (!hub.settings.value.phoneMedia) return
         val controls = controller?.transportControls ?: return
         when (action) {
             "play" -> controls.play()
@@ -316,7 +317,7 @@ class Media(hub: Hub) : Feature(hub) {
             "previous" -> controls.skipToPrevious()
             "stop" -> controls.stop()
             "position" -> controls.seekTo(value)
-            "volume" -> controller?.playbackInfo?.let { controller?.setVolumeTo((value * it.maxVolume / 100).toInt(), 0) }
+            "volume" -> controller?.playbackInfo?.let { controller?.setVolumeTo((value.coerceIn(0, 100) * it.maxVolume / 100).toInt(), 0) }
         }
     }
 }

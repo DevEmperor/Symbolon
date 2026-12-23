@@ -100,8 +100,10 @@ class Notifications(hub: Hub) : Feature(hub) {
         if (!hub.settings.value.notifications || !wanted(note)) return
         work {
             val (body, picture) = describe(note) ?: return@work
-            val before = sent.put(note.key, fingerprint(body))
-            if (before == fingerprint(body)) return@work
+            // what was written, even if the PC is only told that something was
+            val now = "${words(note.notification)}\n" + listOf("title", "text", "actions").joinToString("\n") { "${body.opt(it)}" }
+            val before = sent.put(note.key, now)
+            if (before == now) return@work
             if (before != null && note.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || hub.calls.alreadyTold(note.packageName)) body.put("silent", true)
             hub.broadcast("notification", body, picture)
         }
@@ -110,8 +112,6 @@ class Notifications(hub: Hub) : Feature(hub) {
     fun gone(note: StatusBarNotification) = work {
         if (sent.remove(note.key) != null || wanted(note)) hub.broadcast("notification-gone", JSONObject().put("key", note.key))
     }
-
-    private fun fingerprint(body: JSONObject) = listOf("title", "text", "actions").joinToString("\n") { "${body.opt(it)}" }
 
     private fun describe(note: StatusBarNotification): Pair<JSONObject, ByteArray>? {
         val notification = note.notification
@@ -185,18 +185,23 @@ class Notifications(hub: Hub) : Feature(hub) {
         val body = message.body
         val key = body.optString("key")
         when (message.type) {
-            "notification-dismiss" -> runCatching { listener?.cancelNotification(key) }
-            "notification-action" -> find(key)?.notification?.actions?.getOrNull(body.optInt("index"))?.let { action ->
+            "notification-dismiss" -> find(key)?.let { runCatching { listener?.cancelNotification(key) } }
+            "notification-action" -> find(key, Share.ALL)?.notification?.actions?.getOrNull(body.optInt("index"))?.let { action ->
                 runCatching { action.actionIntent.send() }.onFailure { Log.w("Symbolon", "Action failed", it) }
             }
-            "notification-reply" -> find(key)?.let { reply(it, body.optString("text")) }
+            "notification-reply" -> find(key, Share.ALL)?.let { reply(it, body.optString("text")) }
             "pc-notification" -> show(pc, message)
             else -> return false
         }
         return true
     }
 
-    private fun find(key: String) = runCatching { listener?.getActiveNotifications(arrayOf(key))?.firstOrNull() }.getOrNull()
+    /** The PC can only do something with what it is shown. The buttons belong to what is shown completely. */
+    private fun find(key: String, atLeast: Share = Share.NAME): StatusBarNotification? {
+        if (!hub.settings.value.notifications) return null
+        val note = runCatching { listener?.getActiveNotifications(arrayOf(key))?.firstOrNull() }.getOrNull() ?: return null
+        return note.takeIf { wanted(it) && share(it.packageName) <= atLeast }
+    }
 
     private fun reply(note: StatusBarNotification, text: String) {
         val action = note.notification.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true } ?: return
@@ -211,7 +216,7 @@ class Notifications(hub: Hub) : Feature(hub) {
     private fun show(pc: PcLink, message: Message) {
         val title = message.text("title")
         val text = message.text("text")
-        val icon: Bitmap? = message.blob.takeIf { it.isNotEmpty() }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val icon = picture(message.blob, 512)
         Notes.show(context, "pc-${pc.id}-${message.text("id")}", Notes.builder(context, Notes.PC)
             .setContentTitle(title)
             .setContentText(text)
@@ -246,6 +251,16 @@ class Notifications(hub: Hub) : Feature(hub) {
 
         fun appName(context: Context, app: String): String =
             runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(app, 0)).toString() } }.getOrDefault(app)
+
+        /** A picture from the PC, however large it claims to be, with sides of about [longest] at most. */
+        fun picture(data: ByteArray, longest: Int): Bitmap? {
+            if (data.isEmpty()) return null
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(data, 0, data.size, size)
+            if (size.outWidth <= 0 || size.outHeight <= 0) return null
+            val options = BitmapFactory.Options().apply { inSampleSize = maxOf(1, (maxOf(size.outWidth, size.outHeight) + longest - 1) / longest) }
+            return runCatching { BitmapFactory.decodeByteArray(data, 0, data.size, options) }.getOrNull()
+        }
 
         fun png(bitmap: Bitmap): ByteArray = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }

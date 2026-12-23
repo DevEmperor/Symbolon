@@ -1,7 +1,6 @@
 package net.devemperor.symbolon.features
 
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
@@ -10,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
@@ -33,13 +34,16 @@ import org.json.JSONObject
 class Clipboards(hub: Hub) : Feature(hub) {
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private var last = 0
+    @Volatile private var last = 0
 
     override fun received(pc: PcLink, message: Message): Boolean {
-        val asked = message.body.optBoolean("asked")
         when (message.type) {
-            "clipboard" -> if (asked || hub.settings.value.clipboardFromPc) main.post { take(message, asked) }
-            "text" -> main.post { take(message, true) }
+            "clipboard" -> {
+                // somebody has pressed a button for it, here or on the PC. The switch is about what comes by itself
+                val asked = message.body.optBoolean("asked")
+                if (asked || hub.settings.value.clipboardFromPc) take(message, asked)
+            }
+            "text" -> take(message, true)
             else -> return false
         }
         return true
@@ -57,8 +61,12 @@ class Clipboards(hub: Hub) : Feature(hub) {
             file.writeBytes(message.blob)
             ClipData.newUri(context.contentResolver, "Symbolon", FileProvider.getUriForFile(context, "${context.packageName}.files", file))
         }
-        runCatching { clipboard.setPrimaryClip(clip) }
-        if (tell) toast(R.string.clipboard_received)
+        // from a password manager: Android then does not show it when it is copied
+        if (message.body.optBoolean("secret")) clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE, true) }
+        main.post {
+            runCatching { clipboard.setPrimaryClip(clip) }
+            if (tell) toast(R.string.clipboard_received)
+        }
     }
 
     /** Only works while something of this app is in front. */
@@ -67,7 +75,7 @@ class Clipboards(hub: Hub) : Feature(hub) {
         if (links.isEmpty()) return if (quiet) Unit else toast(R.string.not_connected)
         val description = clipboard.primaryClipDescription
         val item = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-        if (onlyNew && description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return
+        if (onlyNew && description?.extras?.getBoolean(SENSITIVE) == true) return
         val image = item?.uri?.takeIf { uri -> context.contentResolver.getType(uri)?.startsWith("image/") == true }
         val text = if (image != null) "" else item?.coerceToText(context)?.toString().orEmpty()
         if (image == null && text.isEmpty()) return if (quiet) Unit else toast(R.string.clipboard_empty)
@@ -80,11 +88,13 @@ class Clipboards(hub: Hub) : Feature(hub) {
     }
 
     private fun sendImage(links: List<PcLink>, uri: Uri, quiet: Boolean) {
-        val raw = runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrDefault(ByteArray(0))
-        if (raw.contentHashCode() == last && quiet) return
-        last = raw.contentHashCode()
+        // opened at once, because the permission for it may end with the screen
+        val input = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
         // a photo takes a moment
-        hub.scope.launch {
+        hub.scope.launch(Dispatchers.IO) {
+            val raw = runCatching { input!!.use { it.readBytes() } }.getOrDefault(ByteArray(0))
+            if (raw.contentHashCode() == last && quiet) return@launch
+            last = raw.contentHashCode()
             val png = runCatching { toPng(raw) }.getOrNull()
             if (png != null) for (link in links) link.send("clipboard", JSONObject().put("image", "image/png").put("asked", !quiet), png)
             if (!quiet) main.post { toast(if (png != null) R.string.clipboard_sent else R.string.clipboard_unreadable) }
@@ -110,6 +120,11 @@ class Clipboards(hub: Hub) : Feature(hub) {
     fun ask(from: PcLink) = from.send("clipboard-wanted")
 
     private fun toast(text: Int) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        /** ClipDescription.EXTRA_IS_SENSITIVE, which has its name only since Android 13. */
+        const val SENSITIVE = "android.content.extra.IS_SENSITIVE"
+    }
 }
 
 /** Comes to the front for a moment, unseen, because only then the clipboard can be read. */

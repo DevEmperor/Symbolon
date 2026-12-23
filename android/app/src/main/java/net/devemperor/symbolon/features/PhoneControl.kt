@@ -109,7 +109,7 @@ class PhoneControlService : AccessibilityService() {
             "up" -> release()
             "scroll" -> scroll(body.optDouble("dx").toFloat(), body.optDouble("dy").toFloat())
             "text" -> type(body.optString("text"))
-            "erase" -> erase(body.optInt("count", 1))
+            "erase" -> erase(body.optInt("count", 1).coerceIn(1, 10_000))
             "enter" -> enter()
             "key" -> when (body.optString("key")) {
                 "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
