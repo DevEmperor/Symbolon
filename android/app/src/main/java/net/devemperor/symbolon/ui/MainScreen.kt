@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,14 +102,16 @@ fun MainScreen(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit
 @Composable
 private fun Content(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit, modifier: Modifier) {
     val connected = state.link == LinkState.CONNECTED
+    // the lists stay where they were scrolled to
+    val tabs = rememberSaveableStateHolder()
     Box(modifier.padding(horizontal = 12.dp)) {
         when (state.tab) {
             Tab.TOUCHPAD, Tab.AIR -> Pad(model, state, state.tab == Tab.AIR, connected, Modifier.fillMaxSize(), onPad)
-            Tab.REMOTE -> {
+            Tab.REMOTE -> tabs.SaveableStateProvider("remote") {
                 val links by model.hub.links.collectAsStateWithLifecycle()
                 RemotePanel(model, links.find { it.id == state.pc?.id }, connected)
             }
-            Tab.PC -> PcPage(model, state)
+            Tab.PC -> tabs.SaveableStateProvider("pc") { PcPage(model, state) }
         }
         if (!connected) NotConnected(model, state)
     }

@@ -147,6 +147,7 @@
     <string name="command_run">Run</string>
     <string name="command_stop">Stop</string>
     <string name="command_done">Finished</string>
+    <string name="command_stopped">Stopped</string>
     <string name="command_failed">Ended with error %1$d</string>
     <string name="try_again">Try again</string>
     <string name="pc_unlock">Unlock the PC</string>

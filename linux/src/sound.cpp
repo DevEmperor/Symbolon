@@ -74,14 +74,14 @@ void Sound::start()
                 done(pa_context_subscribe(context, static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_SOURCE | PA_SUBSCRIPTION_MASK_SERVER), nullptr, nullptr));
                 static_cast<Sound *>(self)->refresh();
             } else if (state == PA_CONTEXT_FAILED) {
-                // the sound server has been restarted
+                // The sound server has been restarted, or there is none. Never at once: this can be called from start().
                 QMetaObject::invokeMethod(static_cast<Sound *>(self), [sound = static_cast<Sound *>(self)] {
                     sound->stop();
-                    QTimer::singleShot(3000, sound, [sound] {
+                    QTimer::singleShot(5000, sound, [sound] {
                         if (sound->m_phones->anyConnected())
                             sound->start();
                     });
-                });
+                }, Qt::QueuedConnection);
             }
         },
         this);

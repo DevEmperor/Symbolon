@@ -17,11 +17,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.min
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.UiState
@@ -29,19 +32,23 @@ import net.devemperor.symbolon.net.Link
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Wire
 
-/** The whole screen is a drawing tablet. A pen draws with pressure, without one a finger does. */
+/** A drawing tablet in the shape of the PC's screen. A pen draws with pressure, without one a finger does. */
 @Composable
 fun TabletScreen(model: AppModel, state: UiState) = Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+    val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
     AndroidView(
         { context -> TabletView(context, model.link) },
-        Modifier.fillMaxSize().padding(10.dp),
+        // beside the button if the phone lies on its side, below it if not
+        if (isLandscape()) Modifier.fillMaxSize().padding(start = 10.dp, top = 8.dp, end = 58.dp, bottom = 8.dp)
+        else Modifier.fillMaxSize().padding(start = 10.dp, top = 58.dp, end = 10.dp, bottom = 58.dp),
         update = {
             it.enabledInput = state.link == LinkState.CONNECTED
+            it.shape = infos[state.pc?.id]?.shape ?: (16f / 9)
             it.contentDescription = it.resources.getString(R.string.tablet)
         },
     )
     if (state.link != LinkState.CONNECTED) Hint(stringResource(R.string.not_connected), Modifier.align(Alignment.Center))
-    IconButton(model::back, Modifier.align(Alignment.TopEnd).padding(14.dp)) {
+    IconButton(model::back, Modifier.align(Alignment.TopEnd).padding(6.dp)) {
         Icon(Icons.Outlined.Close, stringResource(R.string.tablet_close), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -68,7 +75,22 @@ private class TabletView(context: Context, private val link: Link) : View(contex
         textAlign = Paint.Align.CENTER
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = area.set(dp, dp, w - dp, h - dp)
+    /** Width by height. A circle has to stay a circle on the PC. */
+    var shape = 16f / 9
+        set(value) {
+            if (field == value) return
+            field = value
+            fit(width, height)
+        }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = fit(w, h)
+
+    private fun fit(w: Int, h: Int) {
+        val wide = min(w - 2 * dp, (h - 2 * dp) * shape)
+        val high = wide / shape
+        area.set((w - wide) / 2, (h - high) / 2, (w + wide) / 2, (h + high) / 2)
+        invalidate()
+    }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawRoundRect(area, 18 * dp, 18 * dp, fill)
@@ -104,7 +126,7 @@ private class TabletView(context: Context, private val link: Link) : View(contex
                     drawing = -1
                     hasPen = true
                 }
-                if (drawing < 0 && (pen || !hasPen)) {
+                if (drawing < 0 && (pen || !hasPen) && area.contains(event.getX(index), event.getY(index))) {
                     requestUnbufferedDispatch(event)
                     drawing = event.getPointerId(index)
                     if (!used) invalidate()

@@ -8,6 +8,8 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusReply>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QTimer>
 
 #include <cmath>
@@ -58,6 +60,7 @@ PcStatus::PcStatus(const Services &services, Phones *phones, Power *power, QObje
 {
     connect(phones, &Phones::connected, this, &PcStatus::send);
     connect(power, &Power::changed, this, &PcStatus::sendAll);
+    connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this, &PcStatus::sendAll);
     connect(services.settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("allowBrowsing"))
             sendAll();
@@ -151,6 +154,11 @@ void PcStatus::send(Phone *phone)
     if (m_hasBattery) {
         body[QStringLiteral("battery")] = m_level;
         body[QStringLiteral("charging")] = m_charging;
+    }
+    // the drawing tablet takes on its shape
+    if (const QScreen *screen = QGuiApplication::primaryScreen()) {
+        body[QStringLiteral("width")] = screen->size().width();
+        body[QStringLiteral("height")] = screen->size().height();
     }
     phone->send(QStringLiteral("pc-status"), body);
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -76,16 +77,16 @@ fun isLandscape() = LocalConfiguration.current.orientation == Configuration.ORIE
 
 /**
  * A page with a title. [below] stays at the bottom of the screen, or at the side when the phone lies on its side.
- * [buttons] stay at the bottom in any case.
+ * [buttons] stay at the bottom in any case, [action] beside the title.
  */
 @Composable
 fun Page(
     title: String, onBack: (() -> Unit)?, below: (@Composable (Modifier) -> Unit)? = null, buttons: (@Composable RowScope.() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
+    action: (@Composable () -> Unit)? = null, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit,
 ) {
     val list: @Composable (Modifier) -> Unit = { modifier ->
         Box(modifier) {
-            Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 22.dp)) {
                 content()
                 Spacer(Modifier.height(24.dp))
             }
@@ -95,7 +96,8 @@ fun Page(
         Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
             Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 26.sp,
-                modifier = Modifier.padding(horizontal = if (onBack != null) 6.dp else 16.dp).semantics { heading() })
+                modifier = Modifier.weight(1f).padding(horizontal = if (onBack != null) 6.dp else 16.dp).semantics { heading() })
+            action?.invoke()
         }
         if (below != null && isLandscape()) {
             Row(Modifier.fillMaxSize()) {

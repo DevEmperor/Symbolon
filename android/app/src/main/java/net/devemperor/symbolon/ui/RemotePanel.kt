@@ -135,7 +135,8 @@ private fun LaserKey(model: AppModel, link: PcLink, enabled: Boolean, modifier: 
 @Composable
 private fun Slides(model: AppModel, link: PcLink?, enabled: Boolean) {
     var began by rememberSaveable { mutableLongStateOf(0L) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    // as high as the clock, so that nothing moves when it appears
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Heading(R.string.remote_slides)
         if (began != 0L) Clock(began) { began = SystemClock.elapsedRealtime() }
     }

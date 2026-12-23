@@ -136,7 +136,7 @@ private fun ThisPc(model: AppModel, link: PcLink, info: PcInfo) {
     if (info.power.any { it != "unlock" }) Entry(stringResource(R.string.pc_power), stringResource(R.string.pc_power_more), Icons.Outlined.PowerSettingsNew, onClick = { power = true })
     Entry(
         stringResource(if (info.ringing) R.string.pc_ring_stop else R.string.pc_ring),
-        stringResource(R.string.pc_ring_more), Icons.Outlined.NotificationsActive,
+        if (info.ringing) null else stringResource(R.string.pc_ring_more), Icons.Outlined.NotificationsActive,
         onClick = { model.hub.pcStatus.ring(link, !info.ringing) },
     )
     if (power) PowerDialog(info, { power = false }) { control.power(link, it) }
@@ -162,7 +162,7 @@ private fun PowerDialog(info: PcInfo, close: () -> Unit, act: (String) -> Unit) 
         text = {
             Column {
                 for ((action, name) in POWER) if (action in info.power) {
-                    Text(stringResource(name), fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                    Text(stringResource(name), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
                         if (action == "restart" || action == "shutdown") sure = action to name
                         else {
                             act(action)

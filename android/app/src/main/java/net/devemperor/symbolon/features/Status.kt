@@ -81,6 +81,8 @@ data class PcInfo(
     /** What it can do of "sleep", "restart", "shutdown", "screen-off" and "unlock". */
     val power: Set<String> = emptySet(),
     val awake: Boolean = false,
+    /** Width of its screen by the height. */
+    val shape: Float = 16f / 9,
 )
 
 /** What the PC tells about itself, and short messages from it. */
@@ -97,6 +99,7 @@ class PcStatus(hub: Hub) : Feature(hub) {
                 it.copy(
                     battery = if (body.has("battery")) body.getInt("battery") else null, charging = body.optBoolean("charging"), locked = body.optBoolean("locked"),
                     files = body.optBoolean("files"), power = body.optString("power").split(' ').filter(String::isNotEmpty).toSet(), awake = body.optBoolean("awake"),
+                    shape = if (body.optInt("height") > 0) (body.optInt("width").toFloat() / body.optInt("height")).coerceIn(0.3f, 4f) else 16f / 9,
                 )
             }
             "pc-ringing" -> change(pc) { it.copy(ringing = body.optBoolean("on")) }

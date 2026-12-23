@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -67,9 +68,15 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(waving) {
                 requestedOrientation = if (waving) ActivityInfo.SCREEN_ORIENTATION_LOCKED else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
+            // a page stays where it was scrolled to while the pages below it are open, and is forgotten after that
+            val pages = rememberSaveableStateHolder()
+            LaunchedEffect(state.screen) {
+                val open = generateSequence(state.screen) { it.parent }.toSet()
+                Screen.entries.filter { it !in open }.forEach { pages.removeState(it.name) }
+            }
             SymbolonTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    when (state.screen) {
+                    pages.SaveableStateProvider(state.screen.name) { when (state.screen) {
                         Screen.CONNECT -> ConnectScreen(model, state)
                         Screen.MAIN -> MainScreen(model, state, onPad = { pad = it })
                         Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
@@ -83,7 +90,7 @@ class MainActivity : ComponentActivity() {
                         Screen.SET_AIR -> AirSettings(model, state)
                         Screen.SET_CONNECTION -> ConnectionSettings(model, state)
                         Screen.GESTURES -> GesturesScreen(model)
-                    }
+                    } }
                 }
                 BackHandler(enabled = state.keyboard || state.screen.parent != null && state.pc != null) { model.back() }
             }
