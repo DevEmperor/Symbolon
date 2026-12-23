@@ -32,6 +32,7 @@ enum class Screen(val parent: Screen? = null) {
     PERMISSIONS(MAIN),
     PC_FILES(MAIN),
     COMMAND(MAIN),
+    TERMINAL(MAIN),
     TABLET(MAIN),
     SETTINGS(MAIN),
     SET_TOUCHPAD(SETTINGS),
@@ -71,7 +72,7 @@ data class UiState(
 
     /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
     val steering get() = open && (screen == Screen.TABLET || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
-    val stayOn get() = steering || open && screen == Screen.MAIN && tab == Tab.REMOTE
+    val stayOn get() = steering || open && (screen == Screen.MAIN && tab == Tab.REMOTE || screen == Screen.TERMINAL)
 }
 
 /** What the screens show and do. Pointer and keys go through [link], everything else through the [hub]. */

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.UploadFile
@@ -88,7 +89,7 @@ fun PcPage(model: AppModel, state: UiState) {
             }
             Transfers(model)
             Share(model, link)
-            Tools(model, info)
+            Tools(model, link, info)
             Commands(model, link)
             ThisPc(model, link, info)
             Spacer(Modifier.height(16.dp))
@@ -97,9 +98,12 @@ fun PcPage(model: AppModel, state: UiState) {
 }
 
 @Composable
-private fun Tools(model: AppModel, info: PcInfo) {
+private fun Tools(model: AppModel, link: PcLink, info: PcInfo) {
+    val shells by model.hub.terminals.shells.collectAsStateWithLifecycle()
     Section(R.string.pc_tools)
     if (info.files) Entry(stringResource(R.string.pc_files), stringResource(R.string.pc_files_more), Icons.Outlined.FolderOpen, onClick = { model.show(Screen.PC_FILES) })
+    // an older PC program knows nothing about it
+    if (link.id in shells) Entry(stringResource(R.string.terminal), stringResource(R.string.terminal_more), Icons.Outlined.Terminal, onClick = { model.show(Screen.TERMINAL) })
     Entry(stringResource(R.string.tablet), stringResource(R.string.tablet_more), Icons.Outlined.Draw, onClick = { model.show(Screen.TABLET) })
 }
 
@@ -120,7 +124,7 @@ private fun Commands(model: AppModel, link: PcLink) {
     }
     Section(R.string.commands)
     if (commands.isEmpty()) Hint(stringResource(R.string.commands_none), Modifier.padding(vertical = 8.dp))
-    for (command in commands) Entry(command.name, icon = Icons.Outlined.Terminal, onClick = { if (command.ask) asking = command else start(command) })
+    for (command in commands) Entry(command.name, icon = Icons.Outlined.PlayArrow, onClick = { if (command.ask) asking = command else start(command) })
     asking?.let { command ->
         Question(stringResource(R.string.command_ask, command.name), null, stringResource(R.string.command_run), { asking = null }) { start(command) }
     }

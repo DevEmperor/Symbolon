@@ -42,6 +42,7 @@ class AppLock(private val hub: Hub) {
         val screen = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 times.darkened(after)
+                hub.terminals.darkened()
                 isOpen
             }
         }

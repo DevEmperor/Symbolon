@@ -31,6 +31,7 @@ import net.devemperor.symbolon.features.Ringer
 import net.devemperor.symbolon.features.Sharing
 import net.devemperor.symbolon.features.Slides
 import net.devemperor.symbolon.features.Status
+import net.devemperor.symbolon.features.Terminals
 import net.devemperor.symbolon.net.Crypto
 import net.devemperor.symbolon.net.LocalNetwork
 import net.devemperor.symbolon.net.Message
@@ -85,8 +86,9 @@ class Hub(val app: Application) {
     val pcFiles = PcFiles(this)
     val pcControl = PcControl(this)
     val phoneControl = PhoneControl(this)
+    val terminals = Terminals(this)
     private val features = listOf(
-        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl,
+        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl, terminals,
     )
 
     val lock = AppLock(this)
@@ -204,6 +206,7 @@ class Hub(val app: Application) {
         links.update { it - link }
         store.edit { remove("commands ${link.id}") }
         sharing.forget(link.id)
+        terminals.forget(link.id)
         if (slides.pc.value == link.id) slides.end()
         savePcs()
         if (links.value.isEmpty()) LinkService.stop(app)

@@ -186,7 +186,8 @@ void Shell::serve(SecureSocket &socket, uint64_t have, int columns, int rows)
         m_shown = true;
         const bool goesOn = have >= m_from && have <= m_from + m_said.size();
         m_sent = m_confirmed = goesOn ? have : m_from;
-        greeting.body = {{QStringLiteral("ok"), true}, {QStringLiteral("number"), number}, {QStringLiteral("at"), static_cast<qint64>(m_sent)}, {QStringLiteral("fresh"), !goesOn}};
+        greeting.body = {{QStringLiteral("ok"), true}, {QStringLiteral("number"), number}, {QStringLiteral("at"), static_cast<qint64>(m_sent)}, {QStringLiteral("fresh"), !goesOn},
+                         {QStringLiteral("end"), static_cast<qint64>(m_from + m_said.size())}};
     }
     resize(columns, rows);
     if (socket.writeMessage(greeting)) {

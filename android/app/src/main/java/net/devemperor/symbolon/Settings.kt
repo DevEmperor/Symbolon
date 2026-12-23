@@ -40,6 +40,8 @@ data class Settings(
     val phoneMedia: Boolean = true,
     /** The music of the PC in the notification area and on the lock screen. */
     val mediaNotification: Boolean = true,
+    /** The letters of the terminal, in sp. Two fingers change it. */
+    val terminalSize: Float = 12f,
 ) {
     fun save(store: SharedPreferences) = store.edit {
         putFloat("pointerSpeed", pointerSpeed)
@@ -65,6 +67,7 @@ data class Settings(
         putBoolean("control", control)
         putBoolean("phoneMedia", phoneMedia)
         putBoolean("mediaNotification", mediaNotification)
+        putFloat("terminalSize", terminalSize)
     }
 
     companion object {
@@ -93,6 +96,7 @@ data class Settings(
                 control = store.getBoolean("control", control),
                 phoneMedia = store.getBoolean("phoneMedia", phoneMedia),
                 mediaNotification = store.getBoolean("mediaNotification", mediaNotification),
+                terminalSize = store.getFloat("terminalSize", terminalSize),
             )
         }
     }

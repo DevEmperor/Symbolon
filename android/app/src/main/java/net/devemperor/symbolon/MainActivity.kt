@@ -47,6 +47,7 @@ import net.devemperor.symbolon.ui.PermissionsScreen
 import net.devemperor.symbolon.ui.SettingsScreen
 import net.devemperor.symbolon.ui.SymbolonTheme
 import net.devemperor.symbolon.ui.TabletScreen
+import net.devemperor.symbolon.ui.TerminalScreen
 import net.devemperor.symbolon.ui.TouchpadSettings
 
 /** For those who switched the vibrations off. */
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
                         Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
                         Screen.PC_FILES -> PcFilesScreen(model, state)
                         Screen.COMMAND -> CommandScreen(model, state)
+                        Screen.TERMINAL -> TerminalScreen(model, state)
                         Screen.TABLET -> TabletScreen(model, state)
                         Screen.SET_FEATURES -> FeaturesScreen(model, state)
                         Screen.SET_APPS -> AppsScreen(model)
