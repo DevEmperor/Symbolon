@@ -27,6 +27,8 @@ Key sha256(std::initializer_list<View> parts);
 Key hmac(View key, std::initializer_list<View> parts);
 bool equalConstantTime(View a, View b);
 Bytes hkdf(View secret, View salt, std::string_view info, size_t length);
+// Whether the owner of the P-256 key has signed the text (ECDSA with SHA-256, in DER).
+bool verify(const PublicKey &key, View text, View signature);
 
 // A P-256 key pair that lives for one pairing or one session.
 class KeyPair {

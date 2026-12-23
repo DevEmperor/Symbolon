@@ -15,6 +15,7 @@
 #include "share.h"
 #include "sound.h"
 #include "syncedlist.h"
+#include "terminals.h"
 #include "transfers.h"
 
 #include <QAction>
@@ -130,6 +131,19 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         showPage(page);
     };
     m_services.holdMusic = [this](const QString &phone, bool on) { m_players->hold(phone, on); };
+    m_shells = std::make_unique<ShellDesks>();
+    m_services.shells = m_shells.get();
+    m_services.terminalKey = [this](const Id &id) {
+        const auto found = std::ranges::find(m_store.devices, id, &Device::id);
+        return found == m_store.devices.end() ? QString() : QString::fromStdString(found->terminalKey);
+    };
+    m_services.keepTerminalKey = [this](const Id &id, const QString &key) {
+        for (Device &device : m_store.devices) {
+            if (device.id == id)
+                device.terminalKey = key.toStdString();
+        }
+        saveDevices();
+    };
 
     m_phones = std::make_unique<Phones>(m_services);
     connect(m_phones.get(), &Phones::added, this, [this](Phone *phone) {
@@ -253,6 +267,9 @@ void App::servePhoneStream(const Id &id, const Message &request, SecureSocket &s
         Transfers::receiveFiles(request, socket, job, folder);
     } else if (kind == QLatin1String("browse")) {
         servePcFiles(socket, m_allowBrowsing);
+    } else if (kind == QLatin1String("terminal")) {
+        if (const auto desk = m_shells->find(id))
+            desk->serve(m_store.pcId, id, request, socket);
     }
 }
 
@@ -303,6 +320,9 @@ void App::connectEngine()
         m_store.devices.push_back(device);
         saveDevices();
         m_channel->setDevices(m_store.devices);
+        // paired anew, everything has to be allowed anew
+        if (Phone *known = m_phones->find(device.id))
+            known->terminal()->allow(false);
         setCurrent(m_phones->add(device.id, QString::fromStdString(device.name)));
         m_pairingCode.clear();
         m_pairingName.clear();

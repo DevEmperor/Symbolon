@@ -20,6 +20,8 @@ class Phone;
 class PhoneFiles;
 class PhoneMedia;
 class PhoneNotifications;
+class ShellDesks;
+class Terminal;
 class Transfers;
 
 struct Services {
@@ -31,6 +33,9 @@ struct Services {
     std::function<void(const QString &)> copy;        // puts a text on the clipboard of this PC
     std::function<void(Phone *, const QString &)> showPage;  // opens the window
     std::function<void(const QString &, bool)> holdMusic;    // pauses what is playing while this phone is in a call, and goes on with it
+    ShellDesks *shells = nullptr;
+    std::function<QString(const Id &)> terminalKey;          // the key whose owner may open a terminal, or nothing
+    std::function<void(const Id &, const QString &)> keepTerminalKey;
     void warn(const QString &title, const QString &text) const;
 };
 
@@ -71,6 +76,7 @@ class Phone : public QObject {
     Q_PROPERTY(QObject *messages READ messagesObject CONSTANT)
     Q_PROPERTY(QObject *media READ mediaObject CONSTANT)
     Q_PROPERTY(QObject *files READ filesObject CONSTANT)
+    Q_PROPERTY(QObject *terminal READ terminalObject CONSTANT)
 
 public:
     Phone(const Services &services, const Id &id, QString name, QObject *parent);
@@ -79,12 +85,14 @@ public:
     Transfers *transfers() const { return m_transfers; }
     Messages *messages() const { return m_messages; }
     PhoneFiles *files() const { return m_files; }
+    Terminal *terminal() const { return m_terminal; }
     QObject *transfersObject() const;
     QObject *notificationsObject() const;
     QObject *callsObject() const;
     QObject *messagesObject() const;
     QObject *mediaObject() const;
     QObject *filesObject() const;
+    QObject *terminalObject() const;
 
     const Id &id() const { return m_id; }
     QString hexId() const { return toHex(m_id); }
@@ -145,6 +153,7 @@ private:
     Messages *m_messages;
     PhoneMedia *m_media;
     PhoneFiles *m_files;
+    Terminal *m_terminal;
 };
 
 class Phones : public QObject {

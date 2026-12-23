@@ -6,6 +6,7 @@
 #include "phonefiles.h"
 #include "phonemedia.h"
 #include "phonenotifications.h"
+#include "terminals.h"
 #include "transfers.h"
 
 #include <QJsonArray>
@@ -37,6 +38,7 @@ Phone::Phone(const Services &services, const Id &id, QString name, QObject *pare
     m_messages = new Messages(this);
     m_media = new PhoneMedia(this);
     m_files = new PhoneFiles(this);
+    m_terminal = new Terminal(this);
 }
 
 Phone::~Phone()
@@ -51,6 +53,7 @@ QObject *Phone::callsObject() const { return m_calls; }
 QObject *Phone::messagesObject() const { return m_messages; }
 QObject *Phone::mediaObject() const { return m_media; }
 QObject *Phone::filesObject() const { return m_files; }
+QObject *Phone::terminalObject() const { return m_terminal; }
 
 void Phone::send(const QString &type, QJsonObject body, const QByteArray &blob)
 {

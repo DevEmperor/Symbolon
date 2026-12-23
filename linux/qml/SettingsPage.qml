@@ -92,6 +92,20 @@ Page {
     Switch { key: "allowBrowsing"; text: "Look through my home folder"; detail: "Hidden files and everything outside of it stay invisible" }
     Switch { key: "allowPower"; text: "Restart, shut down, put to sleep"; detail: "Locking the screen always works" }
     Switch { key: "allowUnlock"; text: "Unlock the screen"; detail: "Whoever can open Symbolon on the phone can then unlock this PC without its password" }
+    Repeater {
+        model: app.phones
+        Toggle {
+            required property var modelData
+            width: parent.width
+            enabled: modelData.terminal.allowed || modelData.terminal.wanted
+            opacity: enabled ? 1 : 0.6
+            text: app.phones.length > 1 ? "Open a terminal on " + modelData.name : "Open a terminal"
+            detail: enabled ? "With the fingerprint or the PIN of the phone, it can do everything that you can do here"
+                            : "To allow it, open the terminal on the phone first"
+            checked: modelData.terminal.allowed
+            onClicked: modelData.terminal.allow(checked)
+        }
+    }
 
     Heading { text: "This program" }
     Toggle {

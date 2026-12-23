@@ -172,6 +172,29 @@ Page {
         }
     }
 
+    // --- terminals ------------------------------------------------------------------------------------------
+    Heading {
+        visible: page.phone.terminal.shells.length > 0
+        text: "Terminals on the phone"
+    }
+    Repeater {
+        model: page.phone.terminal.shells
+        Line {
+            id: shell
+            required property var modelData
+            text: modelData.name
+            detail: modelData.shown ? "Open on the phone" : "Still running"
+            iconName: "command"
+            iconColor: modelData.shown ? Theme.accent : Theme.textDim
+            clickable: false
+            IconButton {
+                iconName: "close"
+                tip: "Close it"
+                onClicked: page.phone.terminal.end(shell.modelData.number)
+            }
+        }
+    }
+
     // --- files ----------------------------------------------------------------------------------------------
     Item {
         width: parent.width

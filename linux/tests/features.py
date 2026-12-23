@@ -22,7 +22,7 @@ import time
 import urllib.parse
 import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin"]
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal"]
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
     os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * GROUPS.index(sys.argv[2])))
@@ -30,6 +30,8 @@ if __name__ == "__main__":
 import channel
 import phone as pointer
 from channel import Connection, Pc, Phone, pair
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 from desktop import Desktop, Player, ScreenSaver, until
 from gi.repository import Gio, GLib
 from phone import expect
@@ -893,16 +895,176 @@ def switches(pc, phone, desktop):
     expect(attempt() == 0, "and it can be opened again")
 
 
+class Screen:
+    """The phone's side of one terminal: what the shell has said, and how to talk to it."""
+
+    def __init__(self, phone, sign=None, **request):
+        self.stream = Connection(phone.identity)
+        self.stream.send({"kind": "terminal", "columns": 80, "rows": 24, **request})
+        self.first = self.stream.receive()[0]
+        self.asked = "challenge" in self.first
+        self.said = b""
+        self.exit = None
+        self.over = False
+        if self.asked:
+            text = b"symbolon terminal" + phone.identity.pc_id + phone.identity.id + bytes.fromhex(self.first["challenge"])
+            self.stream.send({"signature": sign(text).hex()})
+            self.first = self.stream.receive()[0]
+        self.grant = self.first.get("grant")
+        self.opened = self.stream.receive()[0] if self.first.get("ok") else self.first
+        self.ok = self.opened["ok"]
+        self.number = self.opened.get("number")
+        self.at = self.opened.get("at", 0)
+        self.confirming = True
+        if self.ok:
+            self.stream.socket.settimeout(None)
+            threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        try:
+            while True:
+                piece = self.stream.read()
+                if piece[0] == 0:
+                    self.said += piece[1:]
+                    self.at += len(piece) - 1
+                    if self.confirming:
+                        self.stream.write(b"\x02" + struct.pack(">Q", self.at))
+                else:
+                    self.exit = struct.unpack(">I", piece[1:])[0]
+        except (ConnectionError, OSError):
+            self.over = True
+
+    def type(self, text):
+        self.stream.write(b"\x00" + text.encode())
+
+    def size(self, columns, rows):
+        self.stream.write(b"\x01" + struct.pack(">HH", columns, rows))
+
+    def shows(self, text, seconds=5.0):
+        return bool(until(lambda: text.encode() in self.said, seconds))
+
+    def leave(self):
+        self.stream.socket.shutdown(2)
+        self.stream.socket.close()
+
+
+def terminal(pc, phone, desktop):
+    notes = desktop.notifications
+
+    def key():
+        private, public = pointer.key_pair()
+        return (lambda text: private.sign(text, ec.ECDSA(hashes.SHA256()))), public
+
+    sign, public = key()
+    other, _ = key()
+    expect(phone.wait("terminals", allowed=False)[0], "no phone may open a terminal at first")
+    refused = Screen(phone, sign)
+    expect(not refused.asked and refused.first == {"ok": False, "allowed": False, "error": "This PC does not allow it"}, "and is refused")
+
+    phone.say("terminal-ask", key=public.hex())
+    note = until(lambda: notes.find("Allow a terminal on Test phone?"))
+    expect(note and labels(note).get("allow") == "Allow", "the PC asks whether it may")
+    expect(not Screen(phone, sign).ok, "asking is not enough")
+    notes.press(note, "allow")
+    expect(phone.wait("terminals", allowed=True)[0], "the phone learns that it may")
+    kept = json.load(open(os.path.join(pc.folder, "devices.json")))
+    expect(public.hex() in json.dumps(kept), "the permission is kept")
+
+    wrong = Screen(phone, other)
+    expect(wrong.asked and not wrong.ok and "owner" in wrong.first["error"], "another key opens nothing")
+    broken = Screen(phone, lambda text: b"")
+    expect(broken.asked and not broken.ok, "nor does an empty signature")
+    replayed = Screen(phone, lambda text: sign(text[:-32] + bytes(32)))
+    expect(replayed.asked and not replayed.ok, "nor one for another number")
+
+    one = Screen(phone, sign)
+    expect(one.ok and one.number == 1 and one.opened["fresh"] is False, "the right one does")
+    expect(until(lambda: notes.find("Terminal opened")), "which can be seen on the PC")
+    one.type("echo $((6*7)) $TERM $(pwd)\n")
+    expect(one.shows("42 xterm-256color " + os.path.realpath(pc.folder + "/home")), "a shell in the home folder answers")
+    one.type("tty; stty size\n")
+    expect(one.shows("/dev/pts/") and one.shows("24 80"), "in a terminal of the right size")
+    one.size(50, 30)
+    one.type("stty size; ls /proc/self/fd | tr '\\n' ' '; echo end\n")
+    expect(one.shows("30 50"), "which can change")
+    expect(one.shows("0 1 2 3 end"), "nothing of the program is open in it")
+    one.type("printf 'gr\\303\\274n\\n'; sleep 60\n")
+    expect(one.shows("grün\r\n"), "any character comes through")
+    one.type("\x03")
+    one.type("echo st''opped\n")
+    expect(one.shows("stopped"), "Ctrl+C stops what is running")
+    expect(until(lambda: [s["shown"] for s in pc.read("terminal", "shells")] == [True]), "the window lists it")
+
+    # the connection breaks off and comes back
+    one.type("(sleep 0.6; echo later) &\n")
+    time.sleep(0.2)
+    before = one.at
+    one.leave()
+    expect(until(lambda: [s["shown"] for s in pc.read("terminal", "shells")] == [False]), "it goes on without a connection")
+    time.sleep(0.8)
+    again = Screen(phone, sign, number=1, have=before, grant=one.grant)
+    expect(again.ok and not again.asked and again.number == 1 and not again.opened["fresh"], "and is shown again without a new signature")
+    expect(again.shows("later") and b"stopped" not in again.said, "only what the phone does not know yet is sent")
+    whole = Screen(phone, sign, number=1, have=0, grant=one.grant)
+    expect(whole.shows("stopped") and until(lambda: again.over), "a second view takes the place of the first")
+    beyond = Screen(phone, sign, number=1, have=10**9, grant=one.grant)
+    expect(beyond.ok and beyond.opened["fresh"] and beyond.shows("stopped"), "a place that does not exist begins at the start")
+    forged = Screen(phone, other, number=1, grant=os.urandom(32).hex())
+    expect(forged.asked and not forged.ok, "an invented grant is worth nothing")
+
+    # much at once: it waits for the phone, and Ctrl+C works at once
+    two = Screen(phone, sign, grant=one.grant)
+    expect(two.ok and two.number == 2, "a second terminal")
+    two.type("echo ready\n")
+    two.shows("ready\r\n")
+    two.confirming = False
+    begin = len(two.said)
+    two.type("yes 0123456789\n")
+    time.sleep(1)
+    expect(100_000 < len(two.said) - begin < 200_000, f"not more on the way than fits: {len(two.said) - begin}")
+    two.confirming = True
+    two.stream.write(b"\x02" + struct.pack(">Q", two.at))
+    until(lambda: len(two.said) > 3_000_000, 6)
+    begin = time.monotonic()
+    two.type("\x03")
+    two.type("echo q''uick\n")
+    expect(two.shows("quick") and time.monotonic() - begin < 1.5, f"Ctrl+C is quick: {time.monotonic() - begin:.2f} s")
+    expect(len(two.said) > 3_000_000 and two.said.count(b"0123456789\r\n") > 200_000, "nothing is lost on the way")
+    two.type("exit 3\n")
+    expect(until(lambda: two.exit == 3), "the phone learns how it has ended")
+    expect(until(lambda: len(pc.read("terminal", "shells")) == 1), "and it leaves the list")
+    two.leave()
+    gone = Screen(phone, sign, number=2, grant=one.grant)
+    expect(until(lambda: not Screen(phone, sign, number=2, grant=one.grant).ok) and gone, "one that is over cannot be shown again")
+
+    # something that does not want to end
+    three = Screen(phone, sign, grant=one.grant)
+    three.type("trap '' HUP; echo st''ubborn\n")
+    expect(three.shows("stubborn"), "a shell that ignores the end")
+    phone.say("terminal-end", number=three.number)
+    expect(until(lambda: three.exit is not None, 5), "is ended all the same")
+    expect(phone.wait("terminals", 5, allowed=True)[0], "the phone hears about changes")
+
+    # the permission is taken away
+    expect(pc.call("terminal", "allow", False), "the permission is taken away")
+    expect(until(lambda: beyond.exit is not None or beyond.over, 5), "which closes what is open")
+    expect(until(lambda: pc.read("terminal", "shells") == []), "all of it")
+    expect(not Screen(phone, sign, grant=one.grant).ok, "and nothing opens any more")
+    expect(public.hex() not in open(os.path.join(pc.folder, "devices.json")).read(), "it is forgotten")
+    expect(pc.call("terminal", "allow", True) and Screen(phone, sign).ok, "it can be given again in the settings")
+
+
 def main():
     program, group = os.path.abspath(sys.argv[1]), sys.argv[2]
     desktop = Desktop()
     extra = {"QT_PLUGIN_PATH": KDE, "XDG_CURRENT_DESKTOP": "KDE"} if group == "dolphin" else {}
     pc = Pc(program, extra=extra)
-    if group in ("pc_files", "dolphin"):
+    if group in ("pc_files", "dolphin", "terminal"):
         # a home of its own
         pc.stop()
         os.makedirs(pc.folder + "/home")
         pc.env["HOME"] = os.path.realpath(pc.folder + "/home")
+        pc.env["SHELL"] = "/bin/sh"
         pc.start()
     try:
         identity = pair()

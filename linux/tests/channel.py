@@ -59,11 +59,13 @@ class Connection:
         keys = hkdf(agree(private, rest[16:81]) + phone.key, nonce + rest[81:97], b"symbolon channel", 64)
         self.out, self.into = AESGCM(keys[:32]), AESGCM(keys[32:])
         self.sent = self.read_count = 0
+        self.writing = threading.Lock()
 
     def write(self, plain):
         length = struct.pack(">I", len(plain) + 16)
-        self.socket.sendall(length + self.out.encrypt(bytes(4) + struct.pack(">Q", self.sent), plain, length))
-        self.sent += 1
+        with self.writing:
+            self.socket.sendall(length + self.out.encrypt(bytes(4) + struct.pack(">Q", self.sent), plain, length))
+            self.sent += 1
 
     def read(self):
         length = read_all(self.socket, 4)

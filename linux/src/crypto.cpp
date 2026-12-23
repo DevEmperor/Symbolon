@@ -77,21 +77,43 @@ KeyPair::KeyPair()
           "public key");
 }
 
-std::optional<Key> KeyPair::agree(const PublicKey &other) const
+namespace {
+using AnyKey = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
+
+AnyKey keyOf(const PublicKey &bytes)
 {
     std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> make(EVP_PKEY_CTX_new_from_name(nullptr, "EC", nullptr), EVP_PKEY_CTX_free);
     char group[] = "prime256v1";
     OSSL_PARAM params[] = {
         OSSL_PARAM_construct_utf8_string(OSSL_PKEY_PARAM_GROUP_NAME, group, 0),
-        OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_PUB_KEY, const_cast<uint8_t *>(other.data()), other.size()),
+        OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_PUB_KEY, const_cast<uint8_t *>(bytes.data()), bytes.size()),
         OSSL_PARAM_construct_end(),
     };
     EVP_PKEY *raw = nullptr;
-    if (other[0] != 0x04 || EVP_PKEY_fromdata_init(make.get()) != 1
-        || EVP_PKEY_fromdata(make.get(), &raw, EVP_PKEY_PUBLIC_KEY, params) != 1)
-        return {};
-    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> peer(raw, EVP_PKEY_free);
+    if (bytes[0] != 0x04 || EVP_PKEY_fromdata_init(make.get()) != 1 || EVP_PKEY_fromdata(make.get(), &raw, EVP_PKEY_PUBLIC_KEY, params) != 1)
+        raw = nullptr;
+    return {raw, EVP_PKEY_free};
+}
+}  // namespace
 
+bool verify(const PublicKey &key, View text, View signature)
+{
+    const AnyKey signer = keyOf(key);
+    if (!signer)
+        return false;
+    std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> look(EVP_PKEY_CTX_new(signer.get(), nullptr), EVP_PKEY_CTX_free);
+    if (EVP_PKEY_public_check(look.get()) != 1)
+        return false;
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    return EVP_DigestVerifyInit(ctx.get(), nullptr, EVP_sha256(), nullptr, signer.get()) == 1
+        && EVP_DigestVerify(ctx.get(), signature.data(), signature.size(), text.data(), text.size()) == 1;
+}
+
+std::optional<Key> KeyPair::agree(const PublicKey &other) const
+{
+    const AnyKey peer = keyOf(other);
+    if (!peer)
+        return {};
     std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> ctx(EVP_PKEY_CTX_new(m_key.get(), nullptr), EVP_PKEY_CTX_free);
     Key out{};
     size_t length = out.size();

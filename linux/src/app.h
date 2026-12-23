@@ -32,6 +32,7 @@ class PcStatus;
 class Players;
 class Power;
 class Share;
+class ShellDesks;
 class Sound;
 
 struct Options {
@@ -143,6 +144,7 @@ private:
     Services m_services;
     std::unique_ptr<Settings> m_settings;
     std::unique_ptr<Notifier> m_notifier;
+    std::unique_ptr<ShellDesks> m_shells;  // the threads of the connections use them
     std::unique_ptr<ChannelServer> m_channel;
     std::unique_ptr<Phones> m_phones;
     std::unique_ptr<Engine> m_engine;

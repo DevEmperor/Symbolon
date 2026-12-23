@@ -88,6 +88,7 @@ class Phone:
         start = packet(0x10, self.id, hashlib.sha256(public + nonce).digest(), string("Test phone"))
         answer = self.ask(start, 0x11)
         status, pc_id = answer[16], answer[17:33]
+        self.pc_id = pc_id
         if status:
             return status
         pc_public, pc_nonce = answer[33:98], answer[98:114]
