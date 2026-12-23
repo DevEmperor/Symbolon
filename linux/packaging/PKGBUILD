@@ -1,13 +1,13 @@
 # Local Arch package of the PC program, built straight from the project folder: linux/packaging/build.sh
 pkgname=symbolon
-pkgver=0.1.0  # taken from the VERSION file (pkgver())
+pkgver=0.9.0  # taken from the VERSION file (pkgver())
 pkgrel=1
-pkgdesc="Use an Android phone as touchpad, air mouse and keyboard over Wi-Fi"
+pkgdesc="Connects an Android phone: mouse, keyboard, files, clipboard, notifications, calls, messages and music"
 arch=('x86_64')
 license=('GPL-3.0-or-later')
-depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'kguiaddons' 'libxkbcommon' 'wayland' 'openssl'
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'libxkbcommon' 'wayland' 'openssl' 'libpulse' 'dbus'
          'gcc-libs' 'glibc' 'hicolor-icon-theme')
-makedepends=('qt6-tools')
+optdepends=('nautilus-python: "Send to phone" in GNOME Files')
 options=('!debug')
 install=symbolon.install
 
@@ -25,7 +25,12 @@ build() {
 package() {
     local data="$startdir/../data"
     install -Dm755 "$srcdir/build/symbolon" -t "$pkgdir/usr/bin"
-    install -Dm644 "$data/net.devemperor.Symbolon.desktop" -t "$pkgdir/usr/share/applications"
+    install -Dm644 "$data/net.devemperor.Symbolon.desktop" "$data/net.devemperor.Symbolon.open.desktop" -t "$pkgdir/usr/share/applications"
     install -Dm644 "$data/net.devemperor.Symbolon.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
     install -Dm644 "$data/60-symbolon.rules" -t "$pkgdir/usr/lib/udev/rules.d"
+    # "Send to phone" in Dolphin, Thunar, Nemo and GNOME Files
+    install -Dm644 "$data/filemanagers/kio-symbolon.desktop" "$pkgdir/usr/share/kio/servicemenus/symbolon.desktop"
+    install -Dm644 "$data/filemanagers/thunar-symbolon.desktop" "$pkgdir/usr/share/Thunar/sendto/symbolon.desktop"
+    install -Dm644 "$data/filemanagers/symbolon.nemo_action" -t "$pkgdir/usr/share/nemo/actions"
+    install -Dm644 "$data/filemanagers/nautilus-symbolon.py" "$pkgdir/usr/share/nautilus-python/extensions/symbolon.py"
 }

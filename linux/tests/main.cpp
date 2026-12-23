@@ -2,6 +2,7 @@
 #include "../src/crypto.h"
 #include "../src/keymap.h"
 #include "../src/playback.h"
+#include "../src/texts.h"
 
 #include <QString>
 #include <QStringList>
@@ -161,6 +162,25 @@ void testClickPlace()
         playback.advance(now);
     expect(playback.position().x == 110, "and the movement continues from there");
 }
+
+void testCodes()
+{
+    const std::pair<const char *, const char *> messages[] = {
+        {"Your code is 123456", "123456"},
+        {"G-482913 is your Google verification code.", "482913"},
+        {"Your WhatsApp code: 123-456. Don't share it.", "123456"},
+        {"Ihre TAN lautet 7741 für die Überweisung über 1.250,00 EUR.", "7741"},
+        {"Dein Bestätigungscode: 90 210 ist falsch, 903 211 ist richtig", "903211"},
+        {"mTAN 550123 für Auftrag vom 24.12.2026", "550123"},
+        {"Your PIN for 2026 is 4821", "4821"},
+        {"See you at 1830 in room 4021", ""},
+        {"Call me at +49 176 1234567 about the code", ""},
+        {"Your order 48213377 has been sent", ""},
+        {"Use promo code SAVE20 today", ""},
+    };
+    for (const auto &[message, code] : messages)
+        expect(findCode(QString::fromUtf8(message)) == QLatin1String(code), QStringLiteral("code in “%1”: %2").arg(QString::fromUtf8(message), findCode(QString::fromUtf8(message))));
+}
 }  // namespace
 
 int main()
@@ -171,6 +191,7 @@ int main()
     testPlayback("good Wi-Fi", 1.0, 0, 1.0, 16);
     testPlayback("busy Wi-Fi", 4.0, 2, 2.5, 28);
     testClickPlace();
+    testCodes();
     std::printf("%s\n", failures ? "THERE ARE FAILURES" : "all fine");
     return failures ? 1 : 0;
 }

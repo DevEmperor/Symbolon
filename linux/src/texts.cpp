@@ -33,7 +33,8 @@ QString findCode(const QString &text)
                                           QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
     if (!about.match(text).hasMatch())
         return {};
-    static const QRegularExpression number(QStringLiteral("(?<![\\w.,:/+-])(?:[A-Z]{1,3}-)?(\\d{3}[ -]\\d{3}|\\d{4,8})(?![\\w:/-]|[.,]\\d)"));
+    // and not the end of a phone number
+    static const QRegularExpression number(QStringLiteral("(?<![\\w.,:/+-])(?<!\\d )(?:[A-Z]{1,3}-)?(\\d{3}[ -]\\d{3}|\\d{4,8})(?![\\w:/-]|[.,]\\d)"));
     for (auto found = number.globalMatch(text); found.hasNext();) {
         QString code = found.next().captured(1);
         code.remove(u' ').remove(u'-');

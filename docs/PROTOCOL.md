@@ -1,9 +1,11 @@
 # Symbolon protocol, version 1
 
-One UDP socket on the PC (port 47820), one phone at a time. All numbers are big-endian.
-Every packet starts with `'S' 'Y' version type`.
+Port 47820 on the PC, for UDP and TCP. All numbers are big-endian. Every packet starts with `'S' 'Y' version type`.
 
-UDP instead of TCP: a lost packet must never hold back the ones after it. Movement is sent as a running
+* **UDP** carries the pointer, keys and the pen, for one phone at a time.
+* **TCP** carries everything else, for all paired phones at once: see "Channel" at the end.
+
+UDP for the pointer: a lost packet must never hold back the ones after it. Movement is sent as a running
 total, so the next packet repairs a lost one by itself. Clicks, keys and text are numbered and repeated
 until the other side has confirmed them, so none is lost and none arrives twice or out of order.
 
@@ -76,8 +78,7 @@ it presses the button.
 | 3 TEXT | UTF-8 to type at the caret |
 | 4 ERASE | number of backspaces u16 |
 | 5 ACTION | 1 desktop left, 2 desktop right, 3 overview, 4 show desktop, 5 lock |
-| 6 CLIPBOARD | last, then UTF-8 piece: text for the PC's clipboard |
-| 7 CLIPBOARD_WANTED | – |
+| 6 PEN | x u16, y u16 (0 to 65535 across the screen), pressure u16, state (1 near, 2 touches, 4 button, 8 eraser, 0 gone) |
 
 ### DATA PC → phone
 
@@ -92,7 +93,6 @@ events   count × { id u32, type u8, length u16, payload }
 | Event | Payload |
 |---|---|
 | 1 INFO | screen width u16, height u16 (logical pixels), string name |
-| 2 CLIPBOARD | last, then UTF-8 piece |
 
 ### Timing
 
@@ -102,3 +102,87 @@ events   count × { id u32, type u8, length u16, payload }
 * The PC plays the movement back a few milliseconds late, evenly spaced by `sampleTime`, so that the uneven
   arrival of Wi-Fi packets does not show as stutter.
 * If the phone falls silent for 1.5 s, the PC lets go of every held button and key.
+
+## Knock
+
+A PC that has just started or woken up tells its phones that it is there, so that they connect at once.
+
+| Type | Name | Direction | Content |
+|---|---|---|---|
+| `0x2a` | KNOCK | PC → phone (UDP) | pcId[16], unix time u64, random[8], mac[32] = HMAC(pairKey, "knock" ‖ packet so far) |
+
+## Channel
+
+TCP to the same port. The phone always connects, because the PC cannot reach a sleeping phone.
+
+| Type | Name | Direction | Content |
+|---|---|---|---|
+| `0x28` | CHANNEL_HELLO | phone → PC | phoneId[16], pub[65], nonce[16], ticket u32, mac[32] = HMAC(pairKey, "channel" ‖ packet so far) |
+| `0x29` | CHANNEL_WELCOME | PC → phone | phoneId[16], pub[65], nonce[16], mac[32] = HMAC(pairKey, "channel welcome" ‖ CHANNEL_HELLO ‖ packet so far) |
+| `0x22` | UNKNOWN | PC → phone | phoneId[16], nonce[16]: this phone is not paired here |
+
+* `keys = HKDF-SHA256(ikm = ECDH ‖ pairKey, salt = phoneNonce ‖ pcNonce, info = "symbolon channel", 64)`, first half
+  phone → PC.
+* After that, both sides send pieces: `length u32 ‖ AES-256-GCM(piece)`. The nonce is a counter that starts at 1.
+* A message is a piece with `jsonLength u32 ‖ JSON ‖ bytes`. The bytes are a picture that belongs to it. At most 8 MB.
+* The first message decides what the connection is for:
+  * `{"type":"control"}`: the lasting connection with the messages below. One per phone, a new one replaces the old one.
+  * ticket ≠ 0: a stream the PC has asked for with `stream{ticket}`.
+  * `{"kind":"files"}` or `{"kind":"browse"}` with ticket 0: a stream that the phone wants.
+* Both sides expect a sign of life within 75 s. The PC sends `alive` every 30 s and the phone answers it.
+* Unknown messages and unknown fields are ignored, so that phone and PC may have different versions.
+
+### Messages phone → PC
+
+| Message | Content |
+|---|---|
+| `hello` | name, model, version |
+| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app) |
+| `phone-screen` | width, height |
+| `battery` | level (-1 = not shown on the PC), charging |
+| `signal` | network, bars |
+| `clipboard` | text, or a PNG. asked = sent on purpose |
+| `clipboard-wanted` | |
+| `text`, `link` | text, url: shared from another app |
+| `ping`, `ring-pc`, `ringing` | on |
+| `notifications` | keys of all that are there |
+| `notification` | key, package, app, time, title, text, clearable, actions, reply, silent, known, and a PNG |
+| `notification-gone` | key |
+| `call` | state (ringing, talking, missed, over), number, name, time, and a picture |
+| `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below |
+| `phone-media` | what the phone plays, or nothing |
+| `player`, `set-volume`, `set-microphone` | the controls of the PC's players and speakers |
+| `run-command`, `stop-command` | id. Only commands that were set up on the PC can be run |
+| `pc-power` | action: lock, unlock, screen-off, sleep, restart, shutdown |
+| `laser` | on, dx, dy (steps of a screen that is 1920 wide) |
+| `slide` | next |
+| `want-file` | path of a file in the home folder of the PC |
+
+### Messages PC → phone
+
+| Message | Content |
+|---|---|
+| `hello` | name, version, macs (to wake the PC up) |
+| `pc-status` | battery, charging, locked, awake, files, power, width, height |
+| `stream` | ticket: the phone opens a connection with it |
+| `clipboard`, `clipboard-wanted`, `text`, `link`, `ping`, `ring`, `pc-ringing` | as above |
+| `ask-permission` | permission that is missing for something the user wants to do on the PC |
+| `notification-dismiss`, `notification-action`, `notification-reply` | key, index, text |
+| `pc-notification` | id, app, title, text, and a PNG |
+| `call-action` | accept, decline, silence, decline-with-text |
+| `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, query |
+| `players`, `cover`, `volume` | what the PC plays, and its speakers |
+| `phone-media-action` | action, value |
+| `commands`, `command-output` | id, name, ask / id, text, over, code |
+| `phone-input` | kind (begin, end, at, move, down, up, scroll, text, erase, enter, key), dx, dy, x, y, text, key |
+
+### Files
+
+* `{"kind":"files","files":[{"name","size","time"}]}`, then the contents one after the other in pieces of at most
+  256 KB. The receiver answers `{"ok":true}` or `{"ok":false,"error"}`. Names may contain folders (`a/b.txt`). The
+  receiver takes nothing that leads out of the target folder.
+* `{"kind":"browse"}`, then questions and answers in turn. The PC asks the phone: `roots`, `recent`, `list`, `stat`,
+  `read`, `write`, `mkdir`, `delete`, `move`, `copy`, `thumb`. The phone asks the PC only for `list`, and only sees the
+  home folder without hidden files.
+* "Open in the file manager" starts a small WebDAV server on the PC. It listens on localhost only, and its address
+  contains a secret that changes with every start.
