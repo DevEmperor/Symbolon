@@ -47,8 +47,10 @@ class SendActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         hub.appeared(this)
-        setContent { SymbolonTheme { Dialog() } }
-        lifecycleScope.launch { choose() }
+        hub.lock.ask(this, refused = ::finish) {
+            setContent { SymbolonTheme { Dialog() } }
+            lifecycleScope.launch { choose() }
+        }
     }
 
     override fun onDestroy() {

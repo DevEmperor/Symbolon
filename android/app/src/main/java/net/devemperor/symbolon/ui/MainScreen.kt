@@ -164,6 +164,7 @@ fun Pad(model: AppModel, state: UiState, air: Boolean, connected: Boolean, modif
                     model.releaseOnce()
                 }
                 onTouched = model::touched
+                onWaved = model.hub.lock::used
                 onPad(this)
             }
         },

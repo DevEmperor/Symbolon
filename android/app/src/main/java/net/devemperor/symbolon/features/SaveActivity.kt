@@ -22,9 +22,11 @@ class SaveActivity : ComponentActivity() {
         val folder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { chosen(it, true) }
         if (files.isEmpty()) return finish()
         if (savedInstanceState != null) return  // turned while the question is open
-        runCatching { if (single) file.launch(intent.getStringExtra(NAME).orEmpty()) else folder.launch(null) }.onFailure {
-            Toast.makeText(this, R.string.files_not_saved, Toast.LENGTH_LONG).show()
-            finish()
+        Hub.of(this).lock.ask(this, refused = ::finish) {
+            runCatching { if (single) file.launch(intent.getStringExtra(NAME).orEmpty()) else folder.launch(null) }.onFailure {
+                Toast.makeText(this, R.string.files_not_saved, Toast.LENGTH_LONG).show()
+                finish()
+            }
         }
     }
 

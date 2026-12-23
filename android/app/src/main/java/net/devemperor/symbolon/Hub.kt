@@ -89,6 +89,8 @@ class Hub(val app: Application) {
         status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl,
     )
 
+    val lock = AppLock(this)
+
     private val power = app.getSystemService(PowerManager::class.java)
     val awake get() = visible || power.isInteractive
 
@@ -111,6 +113,7 @@ class Hub(val app: Application) {
 
     fun appeared(screen: Any) {
         synchronized(screens) { screens += screen }
+        lock.came()
         if (settings.value.background && links.value.isNotEmpty()) LinkService.start(app)
         update()
         links.value.forEach { it.wake() }
@@ -120,7 +123,8 @@ class Hub(val app: Application) {
     }
 
     fun disappeared(screen: Any) {
-        synchronized(screens) { screens -= screen }
+        val last = synchronized(screens) { screens.remove(screen) && screens.isEmpty() }
+        if (last) lock.left()
         update()
     }
 
@@ -278,6 +282,10 @@ class Hub(val app: Application) {
         if (before.background != settings.background) if (settings.background) LinkService.start(app) else LinkService.stop(app)
         // the PC must not go on showing what has just been switched off
         tellPermissions()
+        if (before.lock != settings.lock) {
+            lock.switched()
+            CommandsWidget.refresh(app)
+        }
         if (before.battery != settings.battery) status.switched()
         if (before.notifications != settings.notifications) notifications.switched()
         if (before.calls != settings.calls) calls.switched()

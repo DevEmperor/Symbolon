@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ScreenRotationAlt
 import androidx.compose.material.icons.outlined.SyncAlt
@@ -54,6 +55,7 @@ fun SettingsScreen(model: AppModel, state: UiState) = Page(stringResource(R.stri
     Entry(stringResource(R.string.set_gestures), stringResource(R.string.set_gestures_more), Icons.Outlined.Gesture, onClick = { model.show(Screen.GESTURES) })
     Entry(stringResource(R.string.set_features), stringResource(R.string.set_features_more), Icons.Outlined.SyncAlt, onClick = { model.show(Screen.SET_FEATURES) })
     Entry(stringResource(R.string.set_connection), state.pc?.name, Icons.Outlined.Wifi, onClick = { model.show(Screen.SET_CONNECTION) })
+    Entry(stringResource(R.string.set_lock), stringResource(if (state.settings.lock) R.string.set_lock_on else R.string.set_lock_off), Icons.Outlined.Lock, onClick = { model.show(Screen.SET_LOCK) })
     val context = LocalContext.current
     val missing = Permission.entries.count { !it.granted(context) }
     Entry(

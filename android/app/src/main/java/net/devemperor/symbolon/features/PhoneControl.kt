@@ -97,7 +97,11 @@ class PhoneControlService : AccessibilityService() {
 
     fun input(pc: PcLink, message: Message) {
         val body = message.body
-        when (message.text("kind")) {
+        val kind = message.text("kind")
+        // with the app lock, nobody but the owner uses Symbolon itself. The PC can still leave it
+        val hub = Hub.of(this)
+        if (hub.settings.value.lock && hub.visible && kind != "begin" && kind != "end" && body.optString("key") !in listOf("home", "lock")) return
+        when (kind) {
             "begin" -> {
                 steering = pc
                 tellScreen(pc)

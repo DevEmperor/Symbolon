@@ -3,8 +3,10 @@ package net.devemperor.symbolon
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -14,8 +16,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
@@ -35,6 +39,8 @@ import net.devemperor.symbolon.ui.ConnectionSettings
 import net.devemperor.symbolon.ui.ControlPadView
 import net.devemperor.symbolon.ui.FeaturesScreen
 import net.devemperor.symbolon.ui.GesturesScreen
+import net.devemperor.symbolon.ui.LockScreen
+import net.devemperor.symbolon.ui.LockSettings
 import net.devemperor.symbolon.ui.MainScreen
 import net.devemperor.symbolon.ui.PcFilesScreen
 import net.devemperor.symbolon.ui.PermissionsScreen
@@ -73,7 +79,7 @@ class MainActivity : ComponentActivity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             // while the phone is waved about as an air mouse, the screen must not turn
-            val waving = state.screen == Screen.MAIN && state.tab == Tab.AIR || state.screen == Screen.SET_AIR
+            val waving = state.open && (state.screen == Screen.MAIN && state.tab == Tab.AIR || state.screen == Screen.SET_AIR)
             LaunchedEffect(waving) {
                 requestedOrientation = if (waving) ActivityInfo.SCREEN_ORIENTATION_LOCKED else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
@@ -84,9 +90,12 @@ class MainActivity : ComponentActivity() {
                 Screen.entries.filter { it !in open }.forEach { pages.removeState(it.name) }
             }
             val touch = LocalHapticFeedback.current
+            LaunchedEffect(state.settings.lock) { hideFromOverview(state.settings.lock) }
+            LaunchedEffect(state.open) { sendClipboard() }
+            Drawn(state.open)
             SymbolonTheme {
                 CompositionLocalProvider(LocalHapticFeedback provides if (state.settings.haptics) touch else NoHaptics) { Surface(Modifier.fillMaxSize()) {
-                    pages.SaveableStateProvider(state.screen.name) { when (state.screen) {
+                    if (!state.open) LockScreen(model) else pages.SaveableStateProvider(state.screen.name) { when (state.screen) {
                         Screen.CONNECT -> ConnectScreen(model, state)
                         Screen.MAIN -> MainScreen(model, state, onPad = { pad = it })
                         Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
@@ -99,12 +108,44 @@ class MainActivity : ComponentActivity() {
                         Screen.SET_TOUCHPAD -> TouchpadSettings(model, state)
                         Screen.SET_AIR -> AirSettings(model, state)
                         Screen.SET_CONNECTION -> ConnectionSettings(model, state)
+                        Screen.SET_LOCK -> LockSettings(model, state)
                         Screen.GESTURES -> GesturesScreen(model)
                     } }
                 } }
-                BackHandler(enabled = state.keyboard || state.screen.parent != null && state.pc != null) { model.back() }
+                BackHandler(enabled = state.open && (state.keyboard || state.screen.parent != null && state.pc != null)) { model.back() }
             }
         }
+    }
+
+    // --- app lock -------------------------------------------------------------------------------------------
+
+    private val content get() = findViewById<View>(android.R.id.content)
+    /** The pages of the app are what the window has drawn last. */
+    private var openDrawn = false
+
+    @Composable
+    private fun Drawn(open: Boolean) = SideEffect {
+        openDrawn = open
+        content.alpha = 1f
+    }
+
+    /** The overview of open apps shows a picture of each. */
+    private fun hideFromOverview(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!hide)
+        else if (hide) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        model.hub.lock.used()
+    }
+
+    @Deprecated("The way every other screen is opened goes through here")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        model.hub.lock.outing()
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
     }
 
     /** Notifications lead to a page of the app. */
@@ -122,6 +163,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         model.appeared()
+        // not even for the moment until the lock screen is drawn
+        if (openDrawn && !model.hub.lock.isOpen) content.alpha = 0f
     }
 
     override fun onResume() {
@@ -137,15 +180,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // the clipboard can only be read now
-        if (hasFocus && model.hub.settings.value.clipboardOnOpen) model.hub.clipboards.send(onlyNew = true, quiet = true)
+        sendClipboard()
+    }
+
+    /** By itself, if the user wants that. The clipboard can only be read while the window has the focus. */
+    private fun sendClipboard() {
+        if (hasWindowFocus() && model.hub.settings.value.clipboardOnOpen && model.hub.lock.isOpen) model.hub.clipboards.send(onlyNew = true, quiet = true)
     }
 
     /** Air mouse: the volume keys are mouse buttons, felt without looking. Otherwise they change the PC's volume. */
     private fun volumeKey(code: Int, down: Boolean, repeated: Boolean): Boolean {
         val state = model.state.value
         val up = code == KeyEvent.KEYCODE_VOLUME_UP
-        if (!up && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        if (!up && code != KeyEvent.KEYCODE_VOLUME_DOWN || !state.open) return false
         // during a talk they turn the slides on every page
         if (model.hub.slides.pc.value != null) {
             if (down && !repeated) model.hub.slides.turn(up)

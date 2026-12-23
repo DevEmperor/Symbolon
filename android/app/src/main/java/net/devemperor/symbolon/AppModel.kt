@@ -40,6 +40,7 @@ enum class Screen(val parent: Screen? = null) {
     SET_FEATURES(SETTINGS),
     SET_APPS(SET_FEATURES),
     SET_PERMISSIONS(SETTINGS),
+    SET_LOCK(SETTINGS),
     GESTURES(SETTINGS),
 }
 
@@ -63,12 +64,14 @@ data class UiState(
     val typingRound: Int = 0,
     /** The hints on the touch surface go away once somebody has used it. */
     val touched: Boolean = false,
+    /** Not locked. */
+    val open: Boolean = true,
 ) {
     val pc get() = pcs.firstOrNull()
 
     /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
-    val steering get() = screen == Screen.TABLET || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR)
-    val stayOn get() = steering || screen == Screen.MAIN && tab == Tab.REMOTE
+    val steering get() = open && (screen == Screen.TABLET || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
+    val stayOn get() = steering || open && screen == Screen.MAIN && tab == Tab.REMOTE
 }
 
 /** What the screens show and do. Pointer and keys go through [link], everything else through the [hub]. */
@@ -78,7 +81,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
     val link = Link(network, hub.phoneId, this)
 
     private val mutableState = MutableStateFlow(
-        UiState(screen = if (hub.pcs.value.isEmpty()) Screen.CONNECT else Screen.MAIN, pcs = hub.pcs.value, settings = hub.settings.value),
+        UiState(screen = if (hub.pcs.value.isEmpty()) Screen.CONNECT else Screen.MAIN, pcs = hub.pcs.value, settings = hub.settings.value, open = hub.lock.isOpen),
     )
     val state: StateFlow<UiState> = mutableState
     val pairing = MutableStateFlow<Pairing?>(null)
@@ -89,6 +92,26 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
     init {
         viewModelScope.launch { hub.pcs.collect { pcs -> mutableState.update { it.copy(pcs = pcs) } } }
         viewModelScope.launch { hub.settings.collect { settings -> mutableState.update { it.copy(settings = settings) } } }
+        viewModelScope.launch { hub.lock.open.collect(::locked) }
+    }
+
+    /** The app lock has opened or closed. */
+    private fun locked(open: Boolean) {
+        if (!open) {
+            setKeyboard(false)
+            releaseHolds()
+            endPairing()
+            link.disconnect()
+        } else if (visible && !state.value.open) {
+            hub.pcs.value.firstOrNull()?.let(link::connect)
+        }
+        mutableState.update { it.copy(open = open) }
+    }
+
+    fun changeLock(change: (Settings) -> Settings) {
+        // the phone has just recognised its owner, so this does not lock anybody out
+        hub.lock.recognised()
+        change(change)
     }
 
     // --- connection -----------------------------------------------------------------------------------------
@@ -98,7 +121,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         visible = true
         hub.appeared(this)
         network.stayAwake(true)
-        hub.pcs.value.firstOrNull()?.let(link::connect)
+        if (hub.lock.isOpen) hub.pcs.value.firstOrNull()?.let(link::connect)
     }
 
     fun disappeared() {

@@ -20,6 +20,9 @@ data class Settings(
     // connection
     /** Stay connected while the app is not on the screen. */
     val background: Boolean = true,
+    // app lock
+    val lock: Boolean = false,
+    val lockAgain: LockAgain = LockAgain.AT_ONCE,
     // what the PC gets
     val clipboardFromPc: Boolean = true,
     val clipboardOnOpen: Boolean = false,
@@ -49,6 +52,8 @@ data class Settings(
         putFloat("airCalm", airCalm)
         putBoolean("airHold", airHold)
         putBoolean("background", background)
+        putBoolean("lock", lock)
+        putString("lockAgain", lockAgain.name)
         putBoolean("clipboardFromPc", clipboardFromPc)
         putBoolean("clipboardOnOpen", clipboardOnOpen)
         putBoolean("battery", battery)
@@ -75,6 +80,8 @@ data class Settings(
                 airCalm = store.getFloat("airCalm", airCalm),
                 airHold = store.getBoolean("airHold", airHold),
                 background = store.getBoolean("background", background),
+                lock = store.getBoolean("lock", lock),
+                lockAgain = LockAgain.entries.find { it.name == store.getString("lockAgain", null) } ?: lockAgain,
                 clipboardFromPc = store.getBoolean("clipboardFromPc", clipboardFromPc),
                 clipboardOnOpen = store.getBoolean("clipboardOnOpen", clipboardOnOpen),
                 battery = store.getBoolean("battery", battery),

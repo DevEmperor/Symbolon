@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -168,6 +170,17 @@ fun Choice(title: Int, more: Int?, value: Boolean, onChange: (Boolean) -> Unit) 
     }
     Spacer(Modifier.size(16.dp))
     Switch(value, null)
+}
+
+/** One of several, of which exactly one is chosen. */
+@Composable
+fun Option(title: String, chosen: Boolean, onChoose: () -> Unit) = Row(
+    Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onChoose).heightIn(min = 50.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    RadioButton(chosen, null)
+    Spacer(Modifier.size(14.dp))
+    Text(title, fontSize = 16.sp)
 }
 
 /** A thin line with a round handle. Without [enabled] only the line is left, as a progress bar. */

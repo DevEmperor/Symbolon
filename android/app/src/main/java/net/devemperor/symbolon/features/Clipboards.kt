@@ -129,16 +129,25 @@ class Clipboards(hub: Hub) : Feature(hub) {
 
 /** Comes to the front for a moment, unseen, because only then the clipboard can be read. */
 class ClipboardActivity : ComponentActivity() {
+    private var allowed = false
     private var done = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setTitle(R.string.send_clipboard)
+        Hub.of(this).lock.ask(this, refused = ::finish) {
+            allowed = true
+            send()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || done) return
+        send()
+    }
+
+    private fun send() {
+        if (!hasWindowFocus() || !allowed || done) return
         done = true
         Hub.of(this).clipboards.send()
         finish()

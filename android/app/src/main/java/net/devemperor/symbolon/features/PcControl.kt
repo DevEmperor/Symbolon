@@ -75,6 +75,7 @@ class PcControl(hub: Hub) : Feature(hub) {
     fun news(command: PcCommand) = run.value?.takeIf { it.command == command.id && (it.code == null || SystemClock.elapsedRealtime() < ended + NEWS) }
 
     fun start(pc: PcLink, command: PcCommand) {
+        if (!hub.lock.isOpen) return
         run.value = CommandRun(command.id)
         pc.send("run-command", JSONObject().put("id", command.id))
         main.post(showWidget)
@@ -85,7 +86,9 @@ class PcControl(hub: Hub) : Feature(hub) {
     }
 
     /** lock, unlock, screen-off, sleep, restart, shutdown */
-    fun power(pc: PcLink, action: String) = pc.send("pc-power", JSONObject().put("action", action))
+    fun power(pc: PcLink, action: String) {
+        if (hub.lock.isOpen) pc.send("pc-power", JSONObject().put("action", action))
+    }
 
     /** Moves the light spot of a presentation. */
     fun laser(pc: PcLink, on: Boolean, dx: Float = 0f, dy: Float = 0f) = pc.send("laser", JSONObject().put("on", on).put("dx", dx.toDouble()).put("dy", dy.toDouble()))

@@ -36,6 +36,8 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
     /** After every click: the caret of the PC may have moved, and Ctrl may have been held for it. */
     var onClicked: () -> Unit = {}
     var onTouched: () -> Unit = {}
+    /** The phone is being moved as an air mouse. Comes from the thread of the sensors. */
+    @Volatile var onWaved: () -> Unit = {}
     var enabledInput = true
 
     var settings = Settings()
@@ -80,7 +82,15 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     @Volatile private var airSpeed = 1.0
     private val airLock = Any()
-    private val air = AirPointer { dx, dy, time -> output.move(dx * airSpeed, dy * airSpeed, time) }.apply {
+    private var way = 0.0
+    private val air = AirPointer { dx, dy, time ->
+        output.move(dx * airSpeed, dy * airSpeed, time)
+        way += abs(dx) + abs(dy)
+        if (way > 300) {
+            way = 0.0
+            onWaved()
+        }
+    }.apply {
         onDrag = { buzz(HapticFeedbackConstants.CLOCK_TICK) }
     }
     private val sensors = MotionSensors(

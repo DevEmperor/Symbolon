@@ -302,6 +302,22 @@
         <item quantity="one">%1$d is not allowed</item>
         <item quantity="other">%1$d are not allowed</item>
     </plurals>
+    <string name="set_lock">App lock</string>
+    <string name="set_lock_off">Off</string>
+    <string name="set_lock_on">On</string>
+    <string name="lock_choice">Lock Symbolon</string>
+    <string name="lock_choice_more">It opens with your fingerprint or the PIN of the phone</string>
+    <string name="lock_again">Lock again</string>
+    <string name="lock_at_once">As soon as you leave the app</string>
+    <string name="lock_one_minute">After one minute</string>
+    <string name="lock_five_minutes">After five minutes</string>
+    <string name="lock_note">Widgets, sharing and the clipboard button ask as well. Notifications, calls and files that arrive go on as usual</string>
+    <string name="lock_change">Change the app lock</string>
+    <string name="lock_open">Open Symbolon</string>
+    <string name="lock_locked">Symbolon is locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_impossible">It opens with the screen lock of the phone, and there is none at the moment</string>
+    <string name="lock_set_up">Set up a screen lock</string>
     <string name="set_connection">Connection</string>
     <string name="set_version">Symbolon %1$s</string>
     <string name="set_reset">Reset this page</string>
