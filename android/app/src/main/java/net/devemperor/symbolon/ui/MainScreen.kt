@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -257,6 +258,7 @@ private fun TabButton(entry: TabEntry, active: Boolean, modifier: Modifier, onCl
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         Icon(entry.icon, null, Modifier.size(24.dp), tint = colour)
-        Text(stringResource(entry.label), color = colour, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // five names have to fit side by side, however large the type of the phone is
+        Text(stringResource(entry.label), color = colour, fontSize = (12 * minOf(1f, 1.1f / LocalDensity.current.fontScale)).sp, maxLines = 1, softWrap = false)
     }
 }

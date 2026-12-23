@@ -551,7 +551,7 @@ void App::updateTray()
     QStringList lines;
     for (const Phone *phone : m_phones->all()) {
         if (phone->connected())
-            lines += phone->battery() >= 0 ? tr("%1, %2 %").arg(phone->name()).arg(phone->battery()) : phone->name();
+            lines += phone->battery() >= 0 ? tr("%1, %2%").arg(phone->name()).arg(phone->battery()) : phone->name();
     }
     const QString status = lines.isEmpty() ? tr("No phone connected") : lines.join(u'\n');
     m_tray->setToolTip(QStringLiteral("Symbolon\n") + status);

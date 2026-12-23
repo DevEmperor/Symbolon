@@ -185,11 +185,11 @@ def check_sharing(pc, phone, desktop):
     phone.say("hello", name="Test phone", model="Model", version="1")
     phone.say("battery", level=64, charging=False)
     phone.say("signal", network="LTE", bars=3)
-    expect(until(lambda: "battery 64 %" in pc.command("status")[1]), "battery level in the status")
+    expect(until(lambda: "battery 64%" in pc.command("status")[1]), "battery level in the status")
 
     phone.say("battery", level=9, charging=False)
     low = until(lambda: notes.find("needs charging"))
-    expect(low and "9 %" in low["body"], "warning about the empty battery")
+    expect(low and "9%" in low["body"], "warning about the empty battery")
     phone.say("battery", level=9, charging=True)
     expect(until(lambda: not notes.find("needs charging")), "and it goes away while charging")
 

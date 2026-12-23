@@ -41,7 +41,7 @@ Item {
                         color: !sidebar.phone.connected ? Theme.textFaint : app.paused ? Theme.warning : Theme.good
                     }
                     Text {
-                        text: !sidebar.phone.connected ? "Not connected" : app.paused ? "Mouse paused" : sidebar.phone.battery >= 0 ? sidebar.phone.battery + " %" : "Connected"
+                        text: !sidebar.phone.connected ? "Not connected" : app.paused ? "Mouse paused" : sidebar.phone.battery >= 0 ? sidebar.phone.battery + "%" : "Connected"
                         color: Theme.textDim
                         font.pixelSize: 12
                     }

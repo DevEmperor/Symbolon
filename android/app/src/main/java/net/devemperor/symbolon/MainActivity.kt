@@ -14,10 +14,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -38,6 +42,11 @@ import net.devemperor.symbolon.ui.SettingsScreen
 import net.devemperor.symbolon.ui.SymbolonTheme
 import net.devemperor.symbolon.ui.TabletScreen
 import net.devemperor.symbolon.ui.TouchpadSettings
+
+/** For those who switched the vibrations off. */
+private object NoHaptics : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -74,8 +83,9 @@ class MainActivity : ComponentActivity() {
                 val open = generateSequence(state.screen) { it.parent }.toSet()
                 Screen.entries.filter { it !in open }.forEach { pages.removeState(it.name) }
             }
+            val touch = LocalHapticFeedback.current
             SymbolonTheme {
-                Surface(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalHapticFeedback provides if (state.settings.haptics) touch else NoHaptics) { Surface(Modifier.fillMaxSize()) {
                     pages.SaveableStateProvider(state.screen.name) { when (state.screen) {
                         Screen.CONNECT -> ConnectScreen(model, state)
                         Screen.MAIN -> MainScreen(model, state, onPad = { pad = it })
@@ -91,7 +101,7 @@ class MainActivity : ComponentActivity() {
                         Screen.SET_CONNECTION -> ConnectionSettings(model, state)
                         Screen.GESTURES -> GesturesScreen(model)
                     } }
-                }
+                } }
                 BackHandler(enabled = state.keyboard || state.screen.parent != null && state.pc != null) { model.back() }
             }
         }

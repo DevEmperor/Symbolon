@@ -81,7 +81,7 @@ fun PcPage(model: AppModel, state: UiState) {
 
     val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
     val info = infos[link.id] ?: PcInfo()
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
             info.battery?.let { level ->
                 Hint(stringResource(if (info.charging) R.string.pc_battery_charging else R.string.pc_battery, level), Modifier.padding(top = 6.dp))

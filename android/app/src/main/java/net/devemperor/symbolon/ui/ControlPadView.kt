@@ -357,13 +357,15 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
     override fun onDetachedFromWindow() {
         letGo(Link.now())
         super.onDetachedFromWindow()
-        updateSensors()
+        // here the view still counts as attached and visible: without asking, or it would steer on from the grave
+        sensors.stop()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility != VISIBLE) letGo(Link.now())
-        updateSensors()
+        if (visibility == VISIBLE) return updateSensors()
+        letGo(Link.now())
+        sensors.stop()
     }
 
     // --- drawing --------------------------------------------------------------------------------------------
@@ -394,8 +396,9 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         }
         canvas.restore()
 
-        hints?.takeIf { glow.isEmpty() && surface.height() > 130 * dp }?.let { (first, second) ->
-            val y = if (airMode) surface.centerY() + aimRadius() + 40 * dp else surface.centerY()
+        val y = if (airMode) surface.centerY() + aimRadius() + 40 * dp else surface.centerY()
+        // only if both lines fit
+        hints?.takeIf { glow.isEmpty() && y + 36 * dp * fontScale < surface.bottom }?.let { (first, second) ->
             label.color = Palette.TEXT
             label.textSize = 17 * dp * fontScale
             canvas.drawText(first, surface.centerX(), y, label)

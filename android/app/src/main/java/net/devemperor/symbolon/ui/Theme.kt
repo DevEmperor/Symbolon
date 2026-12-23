@@ -1,9 +1,11 @@
 package net.devemperor.symbolon.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 
 /** One dark look: the phone is looked at sideways, often in a dim room, and must not outshine the PC. */
 object Palette {
@@ -38,5 +40,12 @@ fun SymbolonTheme(content: @Composable () -> Unit) = MaterialTheme(
         outline = Color(Palette.TEXT_FAINT),
         outlineVariant = Color(0xff3a353d),
     ),
+    // the letters stand a little closer than in Material
+    typography = Typography().run {
+        copy(
+            bodyLarge = bodyLarge.copy(letterSpacing = 0.1.sp), bodyMedium = bodyMedium.copy(letterSpacing = 0.1.sp), bodySmall = bodySmall.copy(letterSpacing = 0.1.sp),
+            labelLarge = labelLarge.copy(letterSpacing = 0.sp),
+        )
+    },
     content = content,
 )

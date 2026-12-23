@@ -119,7 +119,7 @@ void Phone::batteryArrived(const Message &message)
     const QString id = QStringLiteral("battery-") + hexId();
     const bool low = m_battery >= 0 && m_battery <= 15 && !m_charging;
     if (low && !m_warnedAboutBattery && m_services.settings->on("lowBattery")) {
-        m_services.notifier->show({.id = id, .title = tr("%1 needs charging").arg(m_name), .body = tr("%1 % left").arg(m_battery), .icon = QStringLiteral("battery-low")});
+        m_services.notifier->show({.id = id, .title = tr("%1 needs charging").arg(m_name), .body = tr("%1% left").arg(m_battery), .icon = QStringLiteral("battery-low")});
         m_warnedAboutBattery = true;
     } else if (m_warnedAboutBattery && (m_charging || m_battery > 20)) {
         m_services.notifier->close(id);

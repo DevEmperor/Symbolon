@@ -86,7 +86,7 @@ fun PcFilesScreen(model: AppModel, state: UiState) {
                 Button(onClick = { show(folder.path) }) { Text(stringResource(R.string.try_again)) }
             }
             folder.entries.isEmpty() && !folder.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { Hint(stringResource(R.string.pc_files_empty)) }
-            else -> Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
+            else -> Box(Modifier.fillMaxSize()) {
                 val list = rememberLazyListState()
                 LaunchedEffect(folder.path) { list.scrollToItem(0) }
                 LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxSize(), list, PaddingValues(start = 22.dp, end = 22.dp, bottom = 24.dp)) {

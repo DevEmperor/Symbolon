@@ -96,7 +96,7 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
             const auto *phone = static_cast<const Phone *>(object);
             answer += phone->name() + (phone->connected() ? QStringLiteral(": connected") : QStringLiteral(": not connected"));
             if (phone->connected() && phone->battery() >= 0)
-                answer += QStringLiteral(", battery %1 %").arg(phone->battery()) + (phone->charging() ? QStringLiteral(", charging") : QString());
+                answer += QStringLiteral(", battery %1%").arg(phone->battery()) + (phone->charging() ? QStringLiteral(", charging") : QString());
             answer += u'\n';
         }
         if (answer.isEmpty())

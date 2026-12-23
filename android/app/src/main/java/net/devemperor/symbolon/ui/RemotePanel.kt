@@ -65,11 +65,13 @@ import net.devemperor.symbolon.R
 /** Slides and music. The most used key, "next", is the largest: it has to be found without looking. */
 @Composable
 fun RemotePanel(model: AppModel, link: PcLink?, enabled: Boolean) {
+    val side = isLandscape()
     val media: @Composable () -> Unit = {
-        Heading(R.string.remote_media)
+        // beside the slides, both headings are at the same height
+        Row(Modifier.heightIn(min = if (side) 48.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) { Heading(R.string.remote_media) }
         MediaPanel(model, link, enabled)
     }
-    if (isLandscape()) {
+    if (side) {
         Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1.2f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Slides(model, link, enabled) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { media() }

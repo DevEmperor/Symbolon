@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeDown
@@ -183,7 +184,7 @@ private fun Volume(media: Media, link: PcLink, sound: Sound) {
         // some speakers are set louder than 100 %: the slider then ends there
         val most = maxOf(100, output.volume).toFloat()
         ThinSlider(output.volume.toFloat(), { media.setVolume(link, output, volume = it.toInt()) }, Modifier.weight(1f).semantics { contentDescription = name }, 0f..most)
-        Text(stringResource(R.string.percent, output.volume), Modifier.padding(start = 10.dp).size(width = 48.dp, height = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
+        Text(stringResource(R.string.percent, output.volume), Modifier.padding(start = 10.dp).widthIn(min = 42.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
         if (sound.outputs.size > 1 || sound.microphone != null) {
             var open by remember { mutableStateOf(false) }
             Box {
