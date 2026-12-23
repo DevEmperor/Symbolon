@@ -28,6 +28,7 @@ import net.devemperor.symbolon.features.PcStatus
 import net.devemperor.symbolon.features.PhoneControl
 import net.devemperor.symbolon.features.Ringer
 import net.devemperor.symbolon.features.Sharing
+import net.devemperor.symbolon.features.Slides
 import net.devemperor.symbolon.features.Status
 import net.devemperor.symbolon.net.Crypto
 import net.devemperor.symbolon.net.LocalNetwork
@@ -78,12 +79,13 @@ class Hub(val app: Application) {
     val notifications = Notifications(this)
     val calls = Calls(this)
     val messages = Messages(this)
+    val slides = Slides(this)
     val media = Media(this)
     val pcFiles = PcFiles(this)
     val pcControl = PcControl(this)
     val phoneControl = PhoneControl(this)
     private val features = listOf(
-        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, media, Files(this), pcControl, phoneControl,
+        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl,
     )
 
     private val power = app.getSystemService(PowerManager::class.java)
@@ -190,6 +192,7 @@ class Hub(val app: Application) {
         link.stop()
         links.update { it - link }
         store.edit { remove("commands ${link.id}") }
+        if (slides.pc.value == link.id) slides.end()
         savePcs()
         if (links.value.isEmpty()) LinkService.stop(app)
     }

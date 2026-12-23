@@ -101,6 +101,13 @@
     <string name="remote_start">Start (F5)</string>
     <string name="remote_black">Black</string>
     <string name="remote_end">End</string>
+    <string name="slides_switch">Turn slides with the volume keys</string>
+    <string name="slides_switch_more">Also while the phone is locked. Louder is the next slide.</string>
+    <string name="slides_switch_open">Louder is the next slide.</string>
+    <string name="slides_keys">The volume keys turn the slides</string>
+    <string name="slides_next">Next slide</string>
+    <string name="slides_back">Previous slide</string>
+    <string name="slides_end">Stop using the volume keys</string>
     <string name="remote_media">Music and video</string>
     <string name="remote_laser">Hold to point with the phone</string>
     <string name="remote_play_pause">Play or pause</string>

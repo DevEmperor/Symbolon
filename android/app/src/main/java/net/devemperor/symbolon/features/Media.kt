@@ -159,7 +159,8 @@ class Media(hub: Hub) : Feature(hub) {
 
     /** What plays now, or what was shown last and is only paused. */
     private fun choice(): Pair<String, Player>? {
-        if (!hub.settings.value.mediaNotification) return null
+        // during a talk the volume keys belong to the slides
+        if (!hub.settings.value.mediaNotification || hub.slides.pc.value != null) return null
         val all = players.value.flatMap { (pc, list) -> list.map { pc to it } }
         return all.firstOrNull { it.second.playing } ?: shown?.let { old -> all.firstOrNull { it.first == old.first && it.second.id == old.second.id } }
     }

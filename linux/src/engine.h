@@ -174,6 +174,7 @@ private:
     void queueKey(uint16_t code, bool down, int64_t pause);
     void queueTask(DeskTask task, int number, std::u32string text = {});
     void runOps(int64_t now);
+    void openOutput();
     void applyKey(uint16_t code, bool down);
     void applyButton(int button, bool down);
     void releaseAll();

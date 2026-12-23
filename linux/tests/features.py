@@ -610,6 +610,10 @@ def power(pc, phone, desktop):
     phone.say("laser", on=True, dx=99999, dy=0)
     phone.say("laser", on=False)
     expect(pc.noted("laser off"), "and goes out")
+    phone.say("slide", next=True)
+    phone.say("slide", next=False)
+    keys = lambda: [line.split()[2:] for line in pc.lines() if " key " in line]
+    expect(until(lambda: len(keys()) == 4) and keys() == [["109", "1"], ["109", "0"], ["104", "1"], ["104", "0"]], f"the phone turns the slides without steering: {keys()}")
     hello = phone.wait("hello")[0]
     expect(all(len(m) == 17 for m in hello["macs"].split()), f"numbers of the network cards: {len(hello['macs'].split())}")
 

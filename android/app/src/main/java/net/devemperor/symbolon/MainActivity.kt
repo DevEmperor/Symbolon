@@ -145,7 +145,13 @@ class MainActivity : ComponentActivity() {
     private fun volumeKey(code: Int, down: Boolean, repeated: Boolean): Boolean {
         val state = model.state.value
         val up = code == KeyEvent.KEYCODE_VOLUME_UP
-        if (!up && code != KeyEvent.KEYCODE_VOLUME_DOWN || state.screen != Screen.MAIN || !state.settings.volumeKeys) return false
+        if (!up && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        // during a talk they turn the slides on every page
+        if (model.hub.slides.pc.value != null) {
+            if (down && !repeated) model.hub.slides.turn(up)
+            return true
+        }
+        if (state.screen != Screen.MAIN || !state.settings.volumeKeys) return false
         if (state.link != net.devemperor.symbolon.net.LinkState.CONNECTED) return false
         if (repeated) return true
         if (state.tab == Tab.AIR) pad?.press(if (up) Button.LEFT else Button.RIGHT, down)

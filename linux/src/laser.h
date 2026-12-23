@@ -1,4 +1,5 @@
-// The light spot for presentations. It lies above all windows and lets every click through.
+// For presentations: the light spot, which lies above all windows and lets every click through, and turning the slides
+// with the volume keys of the phone.
 #pragma once
 
 #include "phones.h"
@@ -25,7 +26,7 @@ class Laser : public QObject {
     Q_OBJECT
 public:
     // `movePointer` is used where nothing can be drawn above other windows.
-    Laser(const Services &services, Phones *phones, std::function<void(double, double)> movePointer, QObject *parent = nullptr);
+    Laser(const Services &services, Phones *phones, std::function<void(double, double)> movePointer, std::function<void(bool)> turnSlide, QObject *parent = nullptr);
     ~Laser() override;
 
 private:
@@ -35,6 +36,7 @@ private:
 
     const Services &m_services;
     const std::function<void(double, double)> m_movePointer;
+    const std::function<void(bool)> m_turnSlide;  // true = the next one
     std::unique_ptr<Overlay> m_overlay;
     bool m_on = false;
     QPointF m_position;  // of the middle, in the coordinates of all screens

@@ -205,6 +205,9 @@ void Engine::deskTaskDone(int token)
 void Engine::pressKeys(const std::vector<uint16_t> &codes)
 {
     post([this, codes] {
+        if (m_paused)
+            return;
+        openOutput();  // slides can also be turned while nobody steers
         for (const uint16_t code : codes)
             queueKey(code, true, 4 * kMs);
         for (auto it = codes.rbegin(); it != codes.rend(); ++it)
@@ -551,14 +554,7 @@ void Engine::handleData(View packet, const sockaddr_in &from, int64_t now)
         session = &*m_session;
         m_playback.reset();
         std::ranges::fill(m_sent, 0);
-        if (!m_outputOpen) {
-            std::string error;
-            m_outputOpen = m_output->open(error);
-            if (m_outputOpen)
-                emit outputOpened(QString::fromStdString(m_output->mouseNode()));
-            else
-                emit outputFailed(QString::fromStdString(error));
-        }
+        openOutput();
         emit connected(QString::fromStdString(session->phoneName), addressText(from));
         emit deviceSeen(session->phoneId);
         sendInfo();
@@ -819,6 +815,18 @@ void Engine::applyKey(uint16_t code, bool down)
         m_keysDown.erase(held);
     if (m_outputOpen)
         m_output->key(code, down);
+}
+
+void Engine::openOutput()
+{
+    if (m_outputOpen)
+        return;
+    std::string error;
+    m_outputOpen = m_output->open(error);
+    if (m_outputOpen)
+        emit outputOpened(QString::fromStdString(m_output->mouseNode()));
+    else
+        emit outputFailed(QString::fromStdString(error));
 }
 
 void Engine::applyButton(int button, bool down)

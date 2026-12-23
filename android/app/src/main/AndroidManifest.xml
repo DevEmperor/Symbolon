@@ -156,6 +156,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/commands_widget" />
         </receiver>
         <receiver android:name=".features.Media$Button" android:exported="false" />
+        <receiver android:name=".features.Slides$Button" android:exported="false" />
         <receiver android:name=".LinkService$Boot" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #ifdef __GLIBC__
+#include <linux/input-event-codes.h>
 #include <malloc.h>
 #endif
 
@@ -176,7 +177,8 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_sound = std::make_unique<Sound>(m_services, m_phones.get());
     m_pcNotifications = std::make_unique<PcNotifications>(m_services, m_phones.get(), m_pcStatus.get());
     m_commands = std::make_unique<Commands>(m_services, m_phones.get());
-    m_laser = std::make_unique<Laser>(m_services, m_phones.get(), [this](double dx, double dy) { m_engine->nudge(dx, dy); });
+    m_laser = std::make_unique<Laser>(m_services, m_phones.get(), [this](double dx, double dy) { m_engine->nudge(dx, dy); },
+                                      [this](bool next) { m_engine->pressKeys({uint16_t(next ? KEY_PAGEDOWN : KEY_PAGEUP)}); });
     for (const Device &device : m_store.devices)
         m_phones->add(device.id, QString::fromStdString(device.name));
     connectEngine();

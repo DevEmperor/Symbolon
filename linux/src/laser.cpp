@@ -222,14 +222,16 @@ private:
 };
 }  // namespace
 
-Laser::Laser(const Services &services, Phones *phones, std::function<void(double, double)> movePointer, QObject *parent)
-    : QObject(parent), m_services(services), m_movePointer(std::move(movePointer))
+Laser::Laser(const Services &services, Phones *phones, std::function<void(double, double)> movePointer, std::function<void(bool)> turnSlide, QObject *parent)
+    : QObject(parent), m_services(services), m_movePointer(std::move(movePointer)), m_turnSlide(std::move(turnSlide))
 {
     m_silence.setSingleShot(true);
     m_silence.setInterval(4000);
     connect(&m_silence, &QTimer::timeout, this, &Laser::off);
     connect(phones, &Phones::disconnected, this, &Laser::off);
     connect(phones, &Phones::received, this, [this](Phone *, const Message &message) {
+        if (message.type() == QLatin1String("slide"))
+            return m_turnSlide(message.body[QStringLiteral("next")].toBool());
         if (message.type() != QLatin1String("laser"))
             return;
         if (!message.body[QStringLiteral("on")].toBool())

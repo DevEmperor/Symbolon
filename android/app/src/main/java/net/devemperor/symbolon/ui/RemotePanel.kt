@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.Keys
@@ -153,7 +154,14 @@ private fun Slides(model: AppModel, link: PcLink?, enabled: Boolean) {
         BigKey(Modifier.weight(1f), 54.dp, enabled, onClick = { model.press(Keys.PERIOD) }) { Label(R.string.remote_black) }
         BigKey(Modifier.weight(1f), 54.dp, enabled, onClick = { model.press(Keys.ESC); began = 0 }) { Label(R.string.remote_end) }
     }
-    if (link != null && GyroSteering.available(LocalContext.current)) LaserKey(model, link, enabled, Modifier.fillMaxWidth())
+    if (link == null) return
+    if (GyroSteering.available(LocalContext.current)) LaserKey(model, link, enabled, Modifier.fillMaxWidth())
+    val keys by model.hub.slides.pc.collectAsStateWithLifecycle()
+    val settings by model.hub.settings.collectAsStateWithLifecycle()
+    Box(Modifier.padding(horizontal = 8.dp)) {
+        // without a connection in the background, it ends with the app
+        Choice(R.string.slides_switch, if (settings.background) R.string.slides_switch_more else R.string.slides_switch_open, keys == link.id) { on -> if (on) model.hub.slides.begin(link) else model.hub.slides.end() }
+    }
 }
 
 @Composable
