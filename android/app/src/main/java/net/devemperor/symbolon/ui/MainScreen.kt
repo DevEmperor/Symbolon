@@ -195,7 +195,7 @@ private fun NotConnected(model: AppModel, state: UiState) {
     val name = state.pc?.name.orEmpty()
     val lost = state.link == LinkState.NOT_PAIRED
     Column(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+        Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.background)
             .clickable(remember { MutableInteractionSource() }, null) {}.padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

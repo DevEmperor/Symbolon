@@ -20,14 +20,14 @@ import time
 import urllib.parse
 import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume"]
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches"]
 if __name__ == "__main__":
     os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * GROUPS.index(sys.argv[2])))
 
 import channel
 import phone as pointer
 from channel import Connection, Pc, Phone, pair
-from desktop import Desktop, Player, until
+from desktop import Desktop, Player, ScreenSaver, until
 from gi.repository import Gio, GLib
 from phone import expect
 
@@ -672,6 +672,63 @@ def volume(pc, phone, desktop):
     expect([o["default"] for o in phone.wait("volume")[0]["outputs"]] == [False, True], "the other output")
     phone.say("set-microphone", muted=True)
     expect(phone.wait("volume")[0]["microphoneMuted"], "the microphone")
+
+
+def switches(pc, phone, desktop):
+    """The settings that no other group looks at, switched away from their usual state."""
+    notes = desktop.notifications
+
+    def switch(key, value):
+        pc.command("test-set", key, value)
+
+    switch("openLinks", "false")
+    phone.say("link", url="https://example.org/later")
+    note = until(lambda: notes.find("Link from Test phone"))
+    expect(note and "example.org/later" in note["body"] and not pc.noted("open https", 0.3), "links wait in a notification")
+    notes.press(note, "open")
+    expect(pc.noted("open https://example.org/later"), "and open from there")
+
+    switch("clipboardFromPhone", "false")
+    phone.say("clipboard", text="by itself")
+    phone.say("clipboard", text="sent on purpose", asked=True)
+    expect(pc.noted("copy text/plain sent on purpose") and not pc.noted("copy text/plain by itself", 0), "the clipboard only comes when it is sent on purpose")
+
+    switch("lowBattery", "false")
+    phone.say("battery", level=7, charging=False)
+    until(lambda: "battery 7%" in pc.command("status")[1])
+    expect(not notes.find("needs charging"), "no word about the battery")
+    phone.say("battery", level=-1)
+    expect(until(lambda: "battery" not in pc.command("status")[1]), "a phone can keep its battery level to itself")
+
+    music = Player("music", "Music")
+    until(lambda: phone.wait("players", 0.3)[0])
+    switch("pauseOnCall", "false")
+    phone.say("call", state="ringing", number="030123", name="Anna")
+    expect(until(lambda: notes.find("Anna")) and music.calls == [], "music goes on during a call")
+    phone.say("call", state="over", number="030123", name="Anna")
+    switch("showCalls", "false")
+    phone.say("call", state="ringing", number="030456", name="Ben")
+    until(lambda: pc.read("calls", "state") == "ringing")
+    expect(not notes.find("Ben"), "calls stay on the phone")
+    phone.say("call", state="over", number="030456", name="Ben")
+
+    switch("quietApps", "Chat")
+    base = {"package": "x", "time": int(time.time() * 1000), "clearable": True, "text": ""}
+    phone.say("notification", key="1", app="Chat", title="From the chat", **base)
+    phone.say("notification", key="2", app="Mail", title="From the mail", **base)
+    expect(until(lambda: notes.find("From the mail")) and not notes.find("From the chat"), "one app without pop-ups")
+    expect(len(pc.read("notifications", "list")) == 2, "it is in the list all the same")
+
+    saver = ScreenSaver()
+    identity = phone.identity
+    expect(identity.connect(), "the phone steers")
+    identity.event(6, struct.pack(">HHHB", 1, 1, 0, 1))
+    identity.deliver()
+    expect(pc.noted("pen 1 1") and not saver.held, "the screen may go dark")
+    switch("keepAwake", "true")
+    expect(until(lambda: list(saver.held.values()) == ["Symbolon"]), "or stays on while the phone steers")
+    switch("keepAwake", "false")
+    expect(until(lambda: not saver.held), "until it is switched off")
 
 
 def main():

@@ -20,7 +20,7 @@ namespace symbolon {
 namespace {
 constexpr size_t kLargestPiece = 8 * 1024 * 1024;
 constexpr auto kAlive = std::chrono::seconds(30);
-constexpr int kSilence = 100;  // seconds without a word from the phone
+constexpr int kSilence = 75;  // seconds without a word from the phone
 constexpr auto kTicketTime = std::chrono::seconds(20);
 
 bool readAll(int fd, uint8_t *out, size_t n)

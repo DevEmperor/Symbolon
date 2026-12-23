@@ -145,6 +145,33 @@ class Player(Service):
             "(sa{sv}as)", ("org.mpris.MediaPlayer2.Player", {k: GLib.Variant("s", v) for k, v in values.items()}, [])))
 
 
+class ScreenSaver(Service):
+    """Who keeps the screen on."""
+
+    NAME = "org.freedesktop.ScreenSaver"
+    PATH = "/ScreenSaver"
+    XML = """<interface name="org.freedesktop.ScreenSaver">
+        <method name="Inhibit"><arg type="s"/><arg type="s"/><arg type="u" direction="out"/></method>
+        <method name="UnInhibit"><arg type="u"/></method>
+        <method name="GetActive"><arg type="b" direction="out"/></method>
+    </interface>"""
+
+    def __init__(self):
+        self.held = {}
+        super().__init__()
+
+    def Inhibit(self, app, reason):
+        number = 41 + len(self.held)
+        self.held[number] = app
+        return number
+
+    def UnInhibit(self, number):
+        del self.held[number]
+
+    def GetActive(self):
+        return False
+
+
 class Desktop:
     def __init__(self):
         threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
