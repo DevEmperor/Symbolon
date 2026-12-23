@@ -1,0 +1,194 @@
+package net.devemperor.symbolon.net
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkAddress
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.isActive
+
+/** A PC that answered the search. */
+data class FoundPc(val id: String, val name: String, val addresses: List<String>, val pairingOpen: Boolean) {
+    val address get() = addresses.first()
+}
+
+/** The Wi-Fi the phone is in: sockets that really use it, and the search for PCs. */
+class LocalNetwork(context: Context) {
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
+    // the plain lock has no effect on newer systems, but this one switches off the power saving of the card
+    private val lock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "symbolon").apply { setReferenceCounted(false) }
+
+    /** While something is steered, the Wi-Fi card must not doze between two packets. */
+    fun stayAwake(awake: Boolean) = if (awake) lock.acquire() else lock.release()
+
+    @Suppress("DEPRECATION")
+    private fun wifiNetwork(): Network? = connectivity.allNetworks.firstOrNull { network ->
+        val can = connectivity.getNetworkCapabilities(network) ?: return@firstOrNull false
+        (can.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || can.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) &&
+            !can.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }
+
+    val available get() = wifiNetwork() != null
+
+    private fun ownAddress(): LinkAddress? = wifiNetwork()?.let(connectivity::getLinkProperties)?.linkAddresses
+        ?.firstOrNull { it.address is Inet4Address && !it.address.isLoopbackAddress }
+
+    /**
+     * Without this, Android sends through the mobile network as soon as the Wi-Fi has no internet.
+     * Addresses outside of the home network (Tailscale and the like) keep the normal way.
+     */
+    fun openSocket(target: String?): DatagramSocket {
+        val socket = DatagramSocket()
+        runCatching { socket.trafficClass = 0xb8 }  // Wi-Fi sends these packets first
+        socket.broadcast = true
+        val home = target == null || runCatching { InetAddress.getByName(target).isSiteLocalAddress }.getOrDefault(false)
+        if (home) runCatching { wifiNetwork()?.bindSocket(socket) }
+        return socket
+    }
+
+    private fun ask(socket: DatagramSocket, nonce: ByteArray, address: InetAddress) = runCatching {
+        val question = Wire.packet(Wire.DISCOVER) { put(nonce).put(ByteArray(120 - 12)) }
+        socket.send(DatagramPacket(question, question.size, address, Wire.PORT))
+    }
+
+    private fun toInt(address: InetAddress) = ByteBuffer.wrap(address.address).getInt()
+    private fun toAddress(value: Int) = InetAddress.getByAddress(ByteBuffer.allocate(4).putInt(value).array())
+
+    /** Asks for PCs with a broadcast, and the addresses in [known] directly. */
+    fun search(socket: DatagramSocket, nonce: ByteArray, known: List<String> = emptyList()) {
+        ask(socket, nonce, InetAddress.getByName("255.255.255.255"))
+        for (address in known) ask(socket, nonce, InetAddress.getByName(address))
+        val own = ownAddress() ?: return
+        if (own.prefixLength in 1..30) ask(socket, nonce, toAddress(toInt(own.address) or (-1 ushr own.prefixLength)))
+    }
+
+    /**
+     * Asks every address of the network by itself, because some routers swallow broadcasts. Questions to addresses that
+     * nobody has stay in the socket for seconds and hold up everything behind them. That is why this has sockets of its
+     * own, and why each of them asks only some of the addresses.
+     */
+    inner class Sweep(private val nonce: ByteArray) {
+        private val heard = ConcurrentLinkedQueue<FoundPc>()
+        private val running = AtomicBoolean()
+
+        fun next(): FoundPc? = heard.poll()
+
+        fun start() {
+            if (!running.compareAndSet(false, true)) return
+            thread(name = "sweep") {
+                val sockets = ArrayList<DatagramSocket>()
+                try {
+                    val ip = toInt(ownAddress()?.address ?: return@thread)
+                    val base = ip and 0xffffff00.toInt()
+                    for (block in (1..254).chunked(64)) {
+                        val socket = openSocket(null).also(sockets::add)
+                        for (last in block) if (base + last != ip) ask(socket, nonce, toAddress(base + last))
+                        listen(socket)
+                    }
+                    // a PC that saves power may take longer
+                    sockets.forEach(::listen)
+                } catch (_: IOException) {
+                    // the Wi-Fi went away, the next round will tell
+                } finally {
+                    sockets.forEach(DatagramSocket::close)
+                    running.set(false)
+                }
+            }
+        }
+
+        private fun listen(socket: DatagramSocket) {
+            val buffer = ByteArray(2048)
+            val until = Link.now() + 200_000
+            while (true) {
+                val left = (until - Link.now()) / 1000
+                if (left <= 0) return
+                socket.soTimeout = left.toInt()
+                val received = DatagramPacket(buffer, buffer.size)
+                try {
+                    socket.receive(received)
+                } catch (_: SocketTimeoutException) {
+                    return
+                }
+                parseAnnounce(buffer, received.length, nonce, received.address)?.let(heard::add)
+            }
+        }
+    }
+
+    /** All PCs that answer, as long as somebody collects. */
+    fun discover(): Flow<List<FoundPc>> = flow {
+        val found = LinkedHashMap<String, Pair<FoundPc, Long>>()
+        var shown: List<FoundPc>? = null
+        while (currentCoroutineContext().isActive) {
+            val socket = openSocket(null)
+            try {
+                socket.soTimeout = 100
+                val nonce = Crypto.randomBytes(8)
+                val began = Link.now()
+                var last = 0L
+                var round = 0
+                val buffer = ByteArray(2048)
+                val sweep = Sweep(nonce)
+                // the same PC may answer from several addresses: remember them all
+                fun heard(pc: FoundPc) {
+                    val known = found[pc.id]?.first?.addresses.orEmpty()
+                    found[pc.id] = pc.copy(addresses = (known + pc.addresses).distinct()) to Link.now()
+                }
+                // a new socket now and then, the phone may have changed its network
+                while (currentCoroutineContext().isActive && Link.now() - began < 15_000_000) {
+                    val time = Link.now()
+                    if (time - last > 1_000_000) {
+                        last = time
+                        search(socket, nonce, found.values.flatMap { it.first.addresses })
+                        if (found.isEmpty() && round % 4 == 1) sweep.start()
+                        round++
+                    }
+                    val received = DatagramPacket(buffer, buffer.size)
+                    try {
+                        socket.receive(received)
+                        parseAnnounce(buffer, received.length, nonce, received.address)?.let(::heard)
+                    } catch (_: SocketTimeoutException) {
+                        // nobody answered in this moment
+                    }
+                    while (true) heard(sweep.next() ?: break)
+                    found.values.removeAll { (_, seen) -> time - seen > 5_000_000 }
+                    val now = found.values.map { it.first }
+                    if (now != shown) {
+                        shown = now
+                        emit(now)
+                    }
+                }
+            } finally {
+                socket.close()
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    companion object {
+        fun parseAnnounce(data: ByteArray, length: Int, nonce: ByteArray, from: InetAddress): FoundPc? {
+            val content = Wire.open(data, length, Wire.ANNOUNCE) ?: return null
+            return runCatching {
+                if (!content.take(8).contentEquals(nonce)) return null
+                val id = content.take(16).toHex()
+                val flags = content.get().toInt()
+                FoundPc(id, content.takeString(), listOf(from.hostAddress ?: return null), flags and 1 != 0)
+            }.getOrNull()
+        }
+    }
+}

@@ -1,0 +1,176 @@
+#include "crypto.h"
+
+#include <openssl/core_names.h>
+#include <openssl/crypto.h>
+#include <openssl/ec.h>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/param_build.h>
+#include <openssl/rand.h>
+
+#include <stdexcept>
+
+namespace symbolon {
+
+namespace {
+void check(bool ok, const char *what)
+{
+    if (!ok)
+        throw std::runtime_error(std::string("OpenSSL: ") + what);
+}
+}  // namespace
+
+void randomBytes(uint8_t *out, size_t n)
+{
+    check(RAND_bytes(out, static_cast<int>(n)) == 1, "no random numbers");
+}
+
+Key sha256(std::initializer_list<View> parts)
+{
+    Key out{};
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    check(EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr) == 1, "digest");
+    for (const View part : parts)
+        EVP_DigestUpdate(ctx.get(), part.data(), part.size());
+    EVP_DigestFinal_ex(ctx.get(), out.data(), nullptr);
+    return out;
+}
+
+Key hmac(View key, std::initializer_list<View> parts)
+{
+    Bytes all;
+    for (const View part : parts)
+        all.insert(all.end(), part.begin(), part.end());
+    Key out{};
+    unsigned int length = out.size();
+    check(HMAC(EVP_sha256(), key.data(), static_cast<int>(key.size()), all.data(), all.size(), out.data(), &length), "HMAC");
+    return out;
+}
+
+bool equalConstantTime(View a, View b)
+{
+    return a.size() == b.size() && CRYPTO_memcmp(a.data(), b.data(), a.size()) == 0;
+}
+
+// RFC 5869, written out: it is ten lines and the phone does exactly the same.
+Bytes hkdf(View secret, View salt, std::string_view info, size_t length)
+{
+    const Key prk = hmac(salt, {secret});
+    Bytes out;
+    Bytes block;
+    for (uint8_t i = 1; out.size() < length; ++i) {
+        const Key next = hmac(prk, {block, asBytes(info), View(&i, 1)});
+        block.assign(next.begin(), next.end());
+        out.insert(out.end(), block.begin(), block.end());
+    }
+    out.resize(length);
+    return out;
+}
+
+KeyPair::KeyPair()
+    : m_key(EVP_EC_gen("P-256"), EVP_PKEY_free)
+{
+    check(m_key != nullptr, "key pair");
+    size_t length = 0;
+    check(EVP_PKEY_get_octet_string_param(m_key.get(), OSSL_PKEY_PARAM_PUB_KEY, m_public.data(), m_public.size(), &length) == 1
+              && length == m_public.size(),
+          "public key");
+}
+
+std::optional<Key> KeyPair::agree(const PublicKey &other) const
+{
+    std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> make(EVP_PKEY_CTX_new_from_name(nullptr, "EC", nullptr), EVP_PKEY_CTX_free);
+    char group[] = "prime256v1";
+    OSSL_PARAM params[] = {
+        OSSL_PARAM_construct_utf8_string(OSSL_PKEY_PARAM_GROUP_NAME, group, 0),
+        OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_PUB_KEY, const_cast<uint8_t *>(other.data()), other.size()),
+        OSSL_PARAM_construct_end(),
+    };
+    EVP_PKEY *raw = nullptr;
+    if (other[0] != 0x04 || EVP_PKEY_fromdata_init(make.get()) != 1
+        || EVP_PKEY_fromdata(make.get(), &raw, EVP_PKEY_PUBLIC_KEY, params) != 1)
+        return {};
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> peer(raw, EVP_PKEY_free);
+
+    std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> ctx(EVP_PKEY_CTX_new(m_key.get(), nullptr), EVP_PKEY_CTX_free);
+    Key out{};
+    size_t length = out.size();
+    // set_peer also checks that the point lies on the curve
+    if (EVP_PKEY_derive_init(ctx.get()) != 1 || EVP_PKEY_derive_set_peer(ctx.get(), peer.get()) != 1
+        || EVP_PKEY_derive(ctx.get(), out.data(), &length) != 1 || length != out.size())
+        return {};
+    return out;
+}
+
+Cipher::Cipher(View key)
+    : m_context(EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free)
+{
+    check(key.size() == m_key.size(), "key size");
+    std::memcpy(m_key.data(), key.data(), key.size());
+}
+
+namespace {
+std::array<uint8_t, 12> gcmNonce(uint64_t counter)
+{
+    std::array<uint8_t, 12> nonce{};
+    for (int i = 0; i < 8; ++i)
+        nonce[4 + i] = static_cast<uint8_t>(counter >> (56 - 8 * i));
+    return nonce;
+}
+}  // namespace
+
+Bytes Cipher::seal(uint64_t counter, View header, View plain) const
+{
+    const auto nonce = gcmNonce(counter);
+    EVP_CIPHER_CTX *ctx = m_context.get();
+    Bytes out(plain.size() + 16);
+    int n = 0;
+    bool ok = EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, m_key.data(), nonce.data()) == 1;
+    ok = ok && EVP_EncryptUpdate(ctx, nullptr, &n, header.data(), static_cast<int>(header.size())) == 1;
+    ok = ok && EVP_EncryptUpdate(ctx, out.data(), &n, plain.data(), static_cast<int>(plain.size())) == 1;
+    ok = ok && EVP_EncryptFinal_ex(ctx, out.data() + n, &n) == 1;
+    ok = ok && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, 16, out.data() + plain.size()) == 1;
+    check(ok, "encrypting");
+    return out;
+}
+
+std::optional<Bytes> Cipher::open(uint64_t counter, View header, View sealed) const
+{
+    if (sealed.size() < 16)
+        return {};
+    const auto nonce = gcmNonce(counter);
+    const size_t length = sealed.size() - 16;
+    EVP_CIPHER_CTX *ctx = m_context.get();
+    Bytes out(length);
+    uint8_t none = 0;
+    uint8_t *target = length ? out.data() : &none;
+    int n = 0;
+    bool ok = EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, m_key.data(), nonce.data()) == 1;
+    ok = ok && EVP_DecryptUpdate(ctx, nullptr, &n, header.data(), static_cast<int>(header.size())) == 1;
+    ok = ok && EVP_DecryptUpdate(ctx, target, &n, sealed.data(), static_cast<int>(length)) == 1;
+    ok = ok && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, 16, const_cast<uint8_t *>(sealed.data() + length)) == 1;
+    ok = ok && EVP_DecryptFinal_ex(ctx, target + n, &n) == 1;
+    if (!ok)
+        return {};
+    return out;
+}
+
+bool ReplayWindow::accept(uint64_t counter)
+{
+    if (counter == 0)
+        return false;
+    if (counter > m_highest) {
+        const uint64_t step = counter - m_highest;
+        m_seen = step >= 64 ? 0 : m_seen << step;
+        m_seen |= 1;
+        m_highest = counter;
+        return true;
+    }
+    const uint64_t age = m_highest - counter;
+    if (age >= 64 || (m_seen >> age & 1))
+        return false;
+    m_seen |= uint64_t(1) << age;
+    return true;
+}
+
+}  // namespace symbolon

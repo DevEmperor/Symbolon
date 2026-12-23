@@ -1,0 +1,453 @@
+package net.devemperor.symbolon.net
+
+import android.os.Process
+import android.util.Log
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import net.devemperor.symbolon.core.PointerSink
+
+/** A PC this phone is paired with. */
+data class Pc(val id: String, val name: String, val address: String, val key: String)
+
+enum class LinkState { OFF, CONNECTING, CONNECTED, NOT_PAIRED }
+
+/**
+ * The connection to the PC. Every function may be called from any thread; a thread of its own sends.
+ *
+ * Movement goes out as a running total, everything else as numbered events that are repeated until the PC has
+ * confirmed them. See docs/PROTOCOL.md for the reasons.
+ */
+class Link(private val network: LocalNetwork, private val phoneId: ByteArray, private val listener: Listener) : PointerSink {
+    interface Listener {
+        fun state(state: LinkState)
+        fun roundTrip(milliseconds: Double)
+        fun paused(paused: Boolean)
+        fun clipboard(text: String)
+
+        /** The PC was found under a new address. */
+        fun moved(pc: Pc)
+    }
+
+    private class Event(val id: Int, val time: Long, val x: Int, val y: Int, val type: Int, val payload: ByteArray)
+
+    private class Session(val number: Int, out: ByteArray, into: ByteArray, val socket: DatagramSocket, val address: InetSocketAddress) {
+        val out = PacketCipher(out)
+        val into = PacketCipher(into)
+        var counter = 0L
+        var highestSeen = 0L
+        @Volatile var lastHeard = now()
+        @Volatile var over = false
+    }
+
+    private val lock = ReentrantLock()
+    private val work = lock.newCondition()
+
+    private var pc: Pc? = null
+    private var runner: Thread? = null
+    @Volatile private var generation = 0
+
+    // guarded by the lock, for the running session
+    private var session: Session? = null
+    private val totals = DoubleArray(5)          // x, y, scroll x, scroll y, zoom in 1/256
+    private var sampleTime = 0L
+    private var motionWaiting = false
+    private var lastUse = 0L
+    private var lastSent = 0L
+    private var eventsWaiting = false
+    private var answerWaiting = false
+    private val events = ArrayDeque<Event>()
+    private var nextEvent = 1
+    private var confirmed = 0                    // last event of the PC that arrived
+    private val held = HashSet<Int>()
+    private val clipboard = java.io.ByteArrayOutputStream()
+    private var scale = 1.0                      // screen width of the PC / 1920
+
+    fun connect(pc: Pc) {
+        disconnect()
+        val mine = ++generation
+        this.pc = pc
+        listener.state(LinkState.CONNECTING)
+        runner = thread(name = "link") {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+            while (generation == mine) {
+                val session = try {
+                    greet(mine)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Connecting failed", e)
+                    Thread.sleep(500)
+                    null
+                } ?: continue
+                begin(session)
+                listener.state(LinkState.CONNECTED)
+                val receiver = thread(name = "link-receive") { receive(session) }
+                send(session, mine)
+                session.over = true
+                session.socket.close()
+                receiver.join(500)
+                if (generation == mine) listener.state(LinkState.CONNECTING)
+            }
+        }
+    }
+
+    /** Tells the PC goodbye. It lets go of everything that is held. */
+    fun disconnect() {
+        generation++
+        lock.withLock { work.signalAll() }
+        runner = null
+        pc = null
+        listener.state(LinkState.OFF)
+    }
+
+    // --- input ---------------------------------------------------------------------------------------------
+
+    override fun move(dx: Double, dy: Double, time: Long) = motion(time) {
+        totals[0] += dx * scale * 256
+        totals[1] += dy * scale * 256
+    }
+
+    override fun scroll(dx: Double, dy: Double, time: Long) = motion(time) {
+        totals[2] += dx * 256
+        totals[3] += dy * 256
+    }
+
+    override fun zoom(delta: Double, time: Long) = motion(time) { totals[4] += delta * 256 }
+
+    override fun button(button: Int, down: Boolean) {
+        hold(button, down)
+        event(Wire.EVENT_BUTTON, byteArrayOf(button.toByte(), down.toByte()))
+    }
+
+    override fun action(action: Int) = event(Wire.EVENT_ACTION, byteArrayOf(action.toByte()))
+
+    fun key(code: Int, down: Boolean) {
+        hold(1000 + code, down)
+        event(Wire.EVENT_KEY, byteArrayOf((code shr 8).toByte(), code.toByte(), down.toByte()))
+    }
+
+    fun press(code: Int) {
+        key(code, true)
+        key(code, false)
+    }
+
+    fun text(text: String) {
+        for (piece in text.toPieces()) event(Wire.EVENT_TEXT, piece.toByteArray())
+    }
+
+    fun erase(count: Int) = event(Wire.EVENT_ERASE, byteArrayOf((count shr 8).toByte(), count.toByte()))
+
+    fun sendClipboard(text: String) {
+        val pieces = text.take(100_000).toPieces().ifEmpty { listOf("") }
+        pieces.forEachIndexed { i, piece ->
+            event(Wire.EVENT_CLIPBOARD, byteArrayOf((i == pieces.lastIndex).toByte()) + piece.toByteArray())
+        }
+    }
+
+    fun requestClipboard() = event(Wire.EVENT_CLIPBOARD_WANTED, ByteArray(0))
+
+    private fun Boolean.toByte(): Byte = if (this) 1 else 0
+
+    /** At most 300 characters each, which always fits into one packet; pairs of surrogates stay together. */
+    private fun String.toPieces(): List<String> {
+        val pieces = ArrayList<String>()
+        var at = 0
+        while (at < length) {
+            var end = min(length, at + 300)
+            if (end < length && this[end - 1].isHighSurrogate()) end--
+            pieces += substring(at, end)
+            at = end
+        }
+        return pieces
+    }
+
+    private fun hold(what: Int, down: Boolean) = lock.withLock { if (down) held += what else held -= what }
+
+    private inline fun motion(time: Long, change: () -> Unit) = lock.withLock {
+        change()
+        if (session != null) {
+            sampleTime = max(time, sampleTime + 1)
+            motionWaiting = true
+            lastUse = time
+            work.signal()
+        }
+    }
+
+    private fun event(type: Int, payload: ByteArray) {
+        lock.withLock {
+            // what is pressed without a connection must not happen seconds later
+            if (session == null) return
+            val time = now()
+            events.addLast(Event(nextEvent++, time, wrap(totals[0]), wrap(totals[1]), type, payload))
+            eventsWaiting = true
+            lastUse = time
+            work.signal()
+        }
+    }
+
+    private fun wrap(value: Double) = Math.round(value).toInt()
+
+    // --- connecting ----------------------------------------------------------------------------------------
+
+    /** Says hello until the PC answers. */
+    private fun greet(mine: Int): Session? {
+        val pc = pc ?: return null
+        val key = pc.key.fromHex()
+        val socket = network.openSocket(pc.address)
+        try {
+            socket.soTimeout = 120
+            // the known address stays in the round: what the search hears does not have to be reachable
+            val addresses = arrayListOf(InetSocketAddress(pc.address, Wire.PORT))
+            var next = 0
+            val keys = ExchangeKeys()
+            val nonce = Crypto.randomBytes(16)
+            val unsigned = Wire.packet(Wire.HELLO) { put(phoneId).put(keys.publicBytes).put(nonce) }
+            val hello = unsigned + Crypto.hmac(key, "hello".toByteArray(), unsigned)
+
+            val began = now()
+            var lastHello = 0L
+            var lastSearch = began
+            var lastSweep = began - 3_000_000
+            val searchNonce = Crypto.randomBytes(8)
+            val sweep = network.Sweep(searchNonce)
+            fun heard(found: FoundPc) {
+                if (found.id != pc.id) return
+                val address = InetSocketAddress(found.address, Wire.PORT)
+                if (address !in addresses && addresses.size < 8) addresses += address
+                next = max(0, addresses.indexOf(address))
+                lastHello = 0
+            }
+            val buffer = ByteArray(2048)
+            while (generation == mine) {
+                val time = now()
+                if (time - lastHello > (if (time - began < 1_500_000) 150_000 else 700_000)) {
+                    lastHello = time
+                    runCatching { socket.send(DatagramPacket(hello, hello.size, addresses[next])) }
+                    next = (next + 1) % addresses.size
+                } else if (time - lastSearch > 1_500_000) {
+                    // the PC may have a new address
+                    lastSearch = time
+                    network.search(socket, searchNonce)
+                    if (time - lastSweep > 6_000_000) {
+                        lastSweep = time
+                        sweep.start()
+                    }
+                }
+                while (true) heard(sweep.next() ?: break)
+                val received = DatagramPacket(buffer, buffer.size)
+                try {
+                    socket.receive(received)
+                } catch (_: SocketTimeoutException) {
+                    continue
+                }
+                val length = received.length
+                when (Wire.typeOf(buffer, length)) {
+                    Wire.WELCOME -> {
+                        if (length != 4 + 16 + 4 + 65 + 16 + 32) continue
+                        val signed = buffer.copyOf(length - 32)
+                        val mac = buffer.copyOfRange(length - 32, length)
+                        if (!Crypto.same(mac, Crypto.hmac(key, "welcome".toByteArray(), hello, signed))) continue
+                        val content = ByteBuffer.wrap(signed, 20, signed.size - 20)
+                        val number = content.getInt()
+                        val pcPublic = content.take(65)
+                        val pcNonce = content.take(16)
+                        val session = Crypto.hkdf(keys.agree(pcPublic) + key, nonce + pcNonce, "symbolon session", 64)
+                        val from = received.socketAddress as InetSocketAddress
+                        socket.soTimeout = 0
+                        val now = from.address.hostAddress ?: pc.address
+                        if (now != pc.address) {
+                            this.pc = pc.copy(address = now)
+                            listener.moved(pc.copy(address = now))
+                        }
+                        return Session(number, session.copyOf(32), session.copyOfRange(32, 64), socket, from)
+                    }
+                    Wire.UNKNOWN -> {
+                        val content = ByteBuffer.wrap(buffer, 4, length - 4)
+                        if (length == 4 + 32 && content.take(16).contentEquals(phoneId) && content.take(16).contentEquals(nonce)) {
+                            listener.state(LinkState.NOT_PAIRED)
+                            Thread.sleep(1500)
+                        }
+                    }
+                    Wire.ANNOUNCE -> LocalNetwork.parseAnnounce(buffer, length, searchNonce, received.address)?.let(::heard)
+                }
+            }
+        } catch (e: Exception) {
+            socket.close()
+            if (generation == mine) throw e
+            return null
+        }
+        socket.close()
+        return null
+    }
+
+    private fun begin(session: Session) = lock.withLock {
+        this.session = session
+        totals.fill(0.0)
+        events.clear()
+        held.clear()
+        clipboard.reset()
+        nextEvent = 1
+        confirmed = 0
+        sampleTime = now()
+        motionWaiting = false
+        eventsWaiting = false
+        answerWaiting = true
+        lastSent = 0
+        lastUse = now()
+    }
+
+    // --- sending -------------------------------------------------------------------------------------------
+
+    private fun send(session: Session, mine: Int) {
+        while (true) {
+            var goodbye = false
+            val plain = lock.withLock {
+                while (true) {
+                    if (generation != mine) {
+                        goodbye = true
+                        break
+                    }
+                    val time = now()
+                    if (session.over || time - session.lastHeard > GONE_AFTER) {
+                        if (this.session === session) this.session = null
+                        return
+                    }
+                    val due = when {
+                        eventsWaiting || answerWaiting -> time
+                        motionWaiting -> lastSent + MOTION_PAUSE
+                        events.isNotEmpty() -> lastSent + REPEAT
+                        // keeps both Wi-Fi cards awake: asleep they need up to 0.4 s, awake 2 ms
+                        held.isNotEmpty() || time - lastUse < 6_000_000 -> lastSent + 100_000
+                        else -> lastSent + 250_000
+                    }
+                    if (due <= time) break
+                    work.awaitNanos((due - time) * 1000)
+                }
+                motionWaiting = false
+                eventsWaiting = false
+                answerWaiting = false
+                lastSent = now()
+                val content = build(goodbye)
+                if (goodbye && this.session === session) this.session = null
+                content
+            }
+            val counter = ++session.counter
+            val header = Wire.packet(Wire.DATA) { putInt(session.number).putLong(counter) }
+            val packet = header + session.out.seal(counter, header, plain)
+            try {
+                session.socket.send(DatagramPacket(packet, packet.size, session.address))
+            } catch (_: Exception) {
+                // no Wi-Fi at the moment; the silence of the PC decides when to give up
+            }
+            if (goodbye) return
+        }
+    }
+
+    private fun build(goodbye: Boolean): ByteArray {
+        val buffer = ByteBuffer.allocate(Wire.MAX_PACKET)
+        buffer.putInt(sampleTime.toInt()).putInt(now().toInt()).putInt(confirmed)
+        for (total in totals) buffer.putInt(wrap(total))
+        buffer.put(((if (held.isNotEmpty()) Wire.FLAG_HELD else 0) or (if (goodbye) Wire.FLAG_GOODBYE else 0)).toByte())
+        val countAt = buffer.position()
+        buffer.put(0)
+        var count = 0
+        for (event in events) {
+            if (count == 255 || buffer.remaining() < event.payload.size + 19 + 40) break
+            buffer.putInt(event.id).putInt(event.time.toInt()).putInt(event.x).putInt(event.y)
+            buffer.put(event.type.toByte()).putShort(event.payload.size.toShort()).put(event.payload)
+            count++
+        }
+        buffer.put(countAt, count.toByte())
+        return buffer.array().copyOf(buffer.position())
+    }
+
+    // --- receiving -----------------------------------------------------------------------------------------
+
+    private fun receive(session: Session) {
+        val buffer = ByteArray(2048)
+        while (!session.over) {
+            val received = DatagramPacket(buffer, buffer.size)
+            try {
+                session.socket.receive(received)
+            } catch (_: Exception) {
+                if (session.socket.isClosed) return
+                continue
+            }
+            val length = received.length
+            if (Wire.typeOf(buffer, length) != Wire.DATA || length < 32) continue
+            val header = buffer.copyOf(16)
+            val head = ByteBuffer.wrap(header, 4, 12)
+            if (head.getInt() != session.number) continue
+            val counter = head.getLong()
+            // an old answer says nothing that a newer one has not said
+            if (counter <= session.highestSeen) continue
+            val plain = try {
+                session.into.open(counter, header, buffer.copyOfRange(16, length))
+            } catch (_: Exception) {
+                continue
+            }
+            session.highestSeen = counter
+            session.lastHeard = now()
+            runCatching { read(session, ByteBuffer.wrap(plain)) }.onFailure { Log.w(TAG, "Strange packet", it) }
+        }
+    }
+
+    private fun read(session: Session, content: ByteBuffer) {
+        val echo = content.getInt()
+        if (echo != 0) listener.roundTrip((now().toInt() - echo) / 1000.0)
+        val confirmedByPc = content.getInt()
+        val flags = content.get().toInt()
+        val count = content.get().toInt() and 0xff
+        listener.paused(flags and Wire.FLAG_PAUSED != 0)
+        if (flags and Wire.FLAG_GOODBYE != 0) {
+            session.over = true
+            lock.withLock { work.signalAll() }
+            return
+        }
+        var newClipboard: String? = null
+        lock.withLock {
+            val before = events.size
+            while (events.isNotEmpty() && events.first().id - confirmedByPc <= 0) events.removeFirst()
+            // the next pieces of a long text without waiting for the clock
+            if (events.isNotEmpty() && events.size < before) eventsWaiting = true
+            repeat(count) {
+                val id = content.getInt()
+                val type = content.get().toInt()
+                val payload = ByteBuffer.wrap(content.take(content.getShort().toInt() and 0xffff))
+                answerWaiting = true
+                if (id != confirmed + 1) return@repeat
+                confirmed = id
+                when (type) {
+                    Wire.PC_INFO -> scale = (payload.getShort().toInt() and 0xffff).coerceIn(640, 8000) / 1920.0
+                    Wire.PC_CLIPBOARD -> {
+                        val last = payload.get() != 0.toByte()
+                        clipboard.write(payload.take(payload.remaining()))
+                        if (last) {
+                            newClipboard = clipboard.toByteArray().decodeToString()
+                            clipboard.reset()
+                        }
+                    }
+                }
+            }
+            if (answerWaiting || eventsWaiting) work.signal()
+        }
+        newClipboard?.let(listener::clipboard)
+    }
+
+    companion object {
+        private const val TAG = "Symbolon"
+        private const val MOTION_PAUSE = 5_000L
+        private const val REPEAT = 20_000L
+        private const val GONE_AFTER = 2_500_000L
+
+        /** µs on the clock that also stamps touches. */
+        fun now() = System.nanoTime() / 1000
+    }
+}

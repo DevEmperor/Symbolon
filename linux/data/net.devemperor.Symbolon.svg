@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- A pointer, and the trace of the movement it follows; the same drawing as the app's icon -->
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="#17131a"/>
+  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" fill="none" stroke="#ffffff" stroke-opacity=".09" stroke-width="1.5"/>
+  <g transform="translate(-22 -21.4) scale(1.56)">
+    <path fill="#f4f1f4" d="M36.6 34.2 71.2 49.4Q73.4 50.5 71 51.6L57.3 57 51.6 70.6Q50.5 73 49.5 70.7L34.4 36.4Q33.6 33 36.6 34.2Z"/>
+    <g fill="none" stroke="#e5484d" stroke-width="4.2" stroke-linecap="round">
+      <path d="M62.6 71.4A13.5 13.5 0 0 0 72.2 61.6"/>
+      <path stroke-opacity=".55" d="M66.4 79.4A23 23 0 0 0 80.2 65.2"/>
+    </g>
+  </g>
+</svg>

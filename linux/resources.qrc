@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/Main.qml</file>
+        <file>qml/Theme.qml</file>
+        <file>qml/Icon.qml</file>
+        <file>qml/IconButton.qml</file>
+        <file>qml/TextButton.qml</file>
+        <file>qml/Toggle.qml</file>
+        <file>qml/qmldir</file>
+        <file>icons/tray.svg</file>
+        <file>icons/phone.svg</file>
+        <file>icons/close.svg</file>
+        <file>icons/trash.svg</file>
+        <file>icons/plus.svg</file>
+        <file>icons/pointer.svg</file>
+    </qresource>
+</RCC>

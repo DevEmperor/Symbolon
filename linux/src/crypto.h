@@ -1,0 +1,66 @@
+// The few building blocks the protocol needs, on top of OpenSSL.
+#pragma once
+
+#include "wire.h"
+
+#include <memory>
+#include <optional>
+
+typedef struct evp_pkey_st EVP_PKEY;
+typedef struct evp_cipher_ctx_st EVP_CIPHER_CTX;
+
+namespace symbolon {
+
+using Key = std::array<uint8_t, 32>;
+using PublicKey = std::array<uint8_t, 65>;
+using Nonce = std::array<uint8_t, 16>;
+
+void randomBytes(uint8_t *out, size_t n);
+template <size_t N> std::array<uint8_t, N> randomArray()
+{
+    std::array<uint8_t, N> a;
+    randomBytes(a.data(), N);
+    return a;
+}
+
+Key sha256(std::initializer_list<View> parts);
+Key hmac(View key, std::initializer_list<View> parts);
+bool equalConstantTime(View a, View b);
+Bytes hkdf(View secret, View salt, std::string_view info, size_t length);
+
+// A P-256 key pair that lives for one pairing or one session.
+class KeyPair {
+public:
+    KeyPair();
+    const PublicKey &publicKey() const { return m_public; }
+    // Empty if the other key is not a valid point on the curve.
+    std::optional<Key> agree(const PublicKey &other) const;
+
+private:
+    std::shared_ptr<EVP_PKEY> m_key;
+    PublicKey m_public{};
+};
+
+// AES-256-GCM for one direction of a session.
+class Cipher {
+public:
+    explicit Cipher(View key);
+    Bytes seal(uint64_t counter, View header, View plain) const;
+    std::optional<Bytes> open(uint64_t counter, View header, View sealed) const;
+
+private:
+    Key m_key{};
+    std::shared_ptr<EVP_CIPHER_CTX> m_context;
+};
+
+// Remembers the last 64 packet counters so that no packet counts twice.
+class ReplayWindow {
+public:
+    bool accept(uint64_t counter);
+
+private:
+    uint64_t m_highest = 0;
+    uint64_t m_seen = 0;
+};
+
+}  // namespace symbolon

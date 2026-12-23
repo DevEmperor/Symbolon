@@ -1,0 +1,31 @@
+# Local Arch package of the PC program, built straight from the project folder: linux/packaging/build.sh
+pkgname=symbolon
+pkgver=0.1.0  # taken from the VERSION file (pkgver())
+pkgrel=1
+pkgdesc="Use an Android phone as touchpad, air mouse and keyboard over Wi-Fi"
+arch=('x86_64')
+license=('GPL-3.0-or-later')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'kguiaddons' 'libxkbcommon' 'wayland' 'openssl'
+         'gcc-libs' 'glibc' 'hicolor-icon-theme')
+makedepends=('qt6-tools')
+options=('!debug')
+install=symbolon.install
+
+pkgver() {
+    cat "$startdir/../../VERSION"
+}
+
+build() {
+    mkdir -p "$srcdir/build"
+    cd "$srcdir/build"
+    qmake6 "$startdir/../symbolon.pro"
+    make
+}
+
+package() {
+    local data="$startdir/../data"
+    install -Dm755 "$srcdir/build/symbolon" -t "$pkgdir/usr/bin"
+    install -Dm644 "$data/net.devemperor.Symbolon.desktop" -t "$pkgdir/usr/share/applications"
+    install -Dm644 "$data/net.devemperor.Symbolon.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+    install -Dm644 "$data/60-symbolon.rules" -t "$pkgdir/usr/lib/udev/rules.d"
+}

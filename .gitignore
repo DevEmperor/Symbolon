@@ -1,0 +1,10 @@
+# Build output
+build/
+/linux/packaging/out/
+/dist/
+__pycache__/
+
+# Secrets never belong in here
+keystore.properties
+*.jks
+*.keystore

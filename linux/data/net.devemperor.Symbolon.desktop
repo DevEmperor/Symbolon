@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Symbolon
+GenericName=Phone as Mouse and Keyboard
+GenericName[de]=Handy als Maus und Tastatur
+Comment=Move the pointer, click and type with the phone
+Comment[de]=Mit dem Handy den Zeiger bewegen, klicken und tippen
+Exec=symbolon
+Icon=net.devemperor.Symbolon
+Terminal=false
+Categories=Utility;Qt;
+Keywords=mouse;touchpad;air mouse;remote;phone;keyboard;Maus;Luftmaus;Fernbedienung;Handy;Tastatur;
+StartupWMClass=net.devemperor.Symbolon
+SingleMainWindow=true

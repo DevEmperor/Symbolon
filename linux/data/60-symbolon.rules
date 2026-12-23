@@ -1,0 +1,2 @@
+# Whoever sits at the PC may create the virtual mouse and keyboard of Symbolon.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

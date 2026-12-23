@@ -1,0 +1,5 @@
+singleton Theme 1.0 Theme.qml
+Icon 1.0 Icon.qml
+IconButton 1.0 IconButton.qml
+TextButton 1.0 TextButton.qml
+Toggle 1.0 Toggle.qml
