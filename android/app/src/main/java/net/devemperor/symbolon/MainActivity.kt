@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
     private fun follow(intent: Intent?) {
         intent?.getStringExtra("screen")?.let { name -> Screen.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) model.show(it) }
         intent?.getStringExtra("tab")?.let { name -> Tab.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) { model.show(Screen.MAIN); model.setTab(it) } }
+        intent?.getStringExtra("command")?.let { model.hub.pcControl.asked.value = it }
     }
 
     override fun onNewIntent(intent: Intent) {

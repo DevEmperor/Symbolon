@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import net.devemperor.symbolon.features.Calls
 import net.devemperor.symbolon.features.Clipboards
+import net.devemperor.symbolon.features.CommandsWidget
 import net.devemperor.symbolon.features.Files
 import net.devemperor.symbolon.features.Media
 import net.devemperor.symbolon.features.Messages
@@ -188,6 +189,7 @@ class Hub(val app: Application) {
     fun remove(link: PcLink) {
         link.stop()
         links.update { it - link }
+        store.edit { remove("commands ${link.id}") }
         savePcs()
         if (links.value.isEmpty()) LinkService.stop(app)
     }
@@ -209,6 +211,7 @@ class Hub(val app: Application) {
             list.put(JSONObject().put("id", id).put("name", name).put("address", address).put("key", key).put("macs", macs.joinToString(" ")))
         }
         store.edit { putString("pcs", list.toString()) }
+        CommandsWidget.refresh(app)
     }
 
     // --- messages -------------------------------------------------------------------------------------------

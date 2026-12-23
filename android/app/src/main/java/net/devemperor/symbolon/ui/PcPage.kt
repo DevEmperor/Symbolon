@@ -112,6 +112,12 @@ private fun Commands(model: AppModel, link: PcLink) {
         model.hub.pcControl.start(link, command)
         model.show(Screen.COMMAND)
     }
+    // tapped on the home screen
+    val asked by model.hub.pcControl.asked.collectAsStateWithLifecycle()
+    LaunchedEffect(asked, commands) {
+        asking = commands.find { it.id == asked } ?: return@LaunchedEffect
+        model.hub.pcControl.asked.value = null
+    }
     Section(R.string.commands)
     if (commands.isEmpty()) Hint(stringResource(R.string.commands_none), Modifier.padding(vertical = 8.dp))
     for (command in commands) Entry(command.name, icon = Icons.Outlined.Terminal, onClick = { if (command.ask) asking = command else start(command) })

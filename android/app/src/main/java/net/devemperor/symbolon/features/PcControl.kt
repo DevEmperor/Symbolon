@@ -1,5 +1,9 @@
 package net.devemperor.symbolon.features
 
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.content.edit
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -24,30 +28,56 @@ class PcControl(hub: Hub) : Feature(hub) {
     /** By the id of the PC. */
     val commands = MutableStateFlow<Map<String, List<PcCommand>>>(emptyMap())
     val run = MutableStateFlow<CommandRun?>(null)
+    /** The id of a command that was tapped on the home screen and has to be confirmed first. */
+    val asked = MutableStateFlow<String?>(null)
+    private val main = Handler(Looper.getMainLooper())
+    private val showWidget = Runnable { CommandsWidget.refresh(context) }
+    @Volatile private var ended = 0L
 
     override fun received(pc: PcLink, message: Message): Boolean {
         val body = message.body
         when (message.type) {
             "commands" -> {
                 val list = body.optJSONArray("commands") ?: JSONArray()
-                commands.update { all ->
-                    all + (pc.id to (0 until list.length()).map(list::getJSONObject).map { PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask")) })
-                }
+                commands.update { it + (pc.id to read(list)) }
+                // the widget shows them before the PC is connected again
+                hub.store.edit { putString("commands ${pc.id}", list.toString()) }
+                main.post(showWidget)
             }
-            "command-output" -> run.update { run ->
-                if (run == null || run.command != body.optString("id")) run
-                else run.copy(text = (run.text + body.optString("text")).takeLast(60_000), code = if (body.optBoolean("over")) body.optInt("code") else null)
+            "command-output" -> {
+                run.update { run ->
+                    if (run == null || run.command != body.optString("id")) run
+                    else run.copy(text = (run.text + body.optString("text")).takeLast(60_000), code = if (body.optBoolean("over")) body.optInt("code") else null)
+                }
+                if (body.optBoolean("over")) {
+                    ended = SystemClock.elapsedRealtime()
+                    main.post(showWidget)
+                    main.postDelayed(showWidget, NEWS + 200)
+                }
             }
             else -> return false
         }
         return true
     }
 
-    override fun disconnected(pc: PcLink) = commands.update { it - pc.id }
+    private fun read(list: JSONArray) =
+        (0 until list.length()).map(list::getJSONObject).map { PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask")) }
+
+    override fun disconnected(pc: PcLink) {
+        commands.update { it - pc.id }
+        main.post(showWidget)
+    }
+
+    /** The commands of a PC as it named them last, connected or not. */
+    fun remembered(pc: String) = commands.value[pc] ?: runCatching { read(JSONArray(hub.store.getString("commands $pc", "[]"))) }.getOrDefault(emptyList())
+
+    /** What the widget says about a command: that it runs, and for a moment how it ended. */
+    fun news(command: PcCommand) = run.value?.takeIf { it.command == command.id && (it.code == null || SystemClock.elapsedRealtime() < ended + NEWS) }
 
     fun start(pc: PcLink, command: PcCommand) {
         run.value = CommandRun(command.id)
         pc.send("run-command", JSONObject().put("id", command.id))
+        main.post(showWidget)
     }
 
     fun stop(pc: PcLink) {
@@ -76,4 +106,9 @@ class PcControl(hub: Hub) : Feature(hub) {
             }
         }
     }.let { }
+
+    private companion object {
+        /** How long the widget says how a command ended, in ms. */
+        const val NEWS = 8000L
+    }
 }

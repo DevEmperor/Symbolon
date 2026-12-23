@@ -149,6 +149,12 @@
     <string name="command_done">Finished</string>
     <string name="command_stopped">Stopped</string>
     <string name="command_failed">Ended with error %1$d</string>
+    <string name="command_runs">Running</string>
+    <string name="widget_description">Runs the commands of your PC from the home screen.</string>
+    <string name="widget_not_connected">%1$s is not connected</string>
+    <string name="widget_example_1">Back up documents</string>
+    <string name="widget_example_2">Install updates</string>
+    <string name="widget_example_3">Free disk space</string>
     <string name="try_again">Try again</string>
     <string name="pc_unlock">Unlock the PC</string>
     <string name="pc_unlock_more">With your fingerprint or the PIN of this phone.</string>
