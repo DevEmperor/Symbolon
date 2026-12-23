@@ -84,12 +84,20 @@
         </activity>
 
         <activity
-            android:name=".features.ClipboardActivity"
+            android:name=".TapActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:label="@string/send_clipboard"
             android:taskAffinity=""
             android:theme="@style/Theme.Symbolon.Over" />
+
+        <activity
+            android:name=".features.WidgetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/set_widgets"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".features.SaveActivity"
@@ -155,6 +163,38 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/commands_widget" />
         </receiver>
+        <receiver android:name=".features.ToolsWidget" android:exported="false" android:label="@string/widget_tools">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tools_widget" />
+        </receiver>
+        <receiver android:name=".features.ToolWidget" android:exported="false" android:label="@string/widget_tool">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tool_widget" />
+        </receiver>
+        <receiver android:name=".features.SendWidget" android:exported="false" android:label="@string/widget_send">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/send_widget" />
+        </receiver>
+        <receiver android:name=".features.MediaWidget" android:exported="false" android:label="@string/remote_media">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/media_widget" />
+        </receiver>
+        <receiver android:name=".features.PcStateWidget" android:exported="false" android:label="@string/tab_pc">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pc_widget" />
+        </receiver>
+        <receiver android:name=".features.TapReceiver" android:exported="false" />
+        <receiver android:name=".features.WidgetActivity$Added" android:exported="false" />
         <receiver android:name=".features.Media$Button" android:exported="false" />
         <receiver android:name=".features.Slides$Button" android:exported="false" />
         <receiver android:name=".LinkService$Boot" android:exported="false">

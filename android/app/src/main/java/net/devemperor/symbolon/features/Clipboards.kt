@@ -6,14 +6,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -127,35 +125,6 @@ class Clipboards(hub: Hub) : Feature(hub) {
     }
 }
 
-/** Comes to the front for a moment, unseen, because only then the clipboard can be read. */
-class ClipboardActivity : ComponentActivity() {
-    private var allowed = false
-    private var done = false
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setTitle(R.string.send_clipboard)
-        Hub.of(this).lock.ask(this, refused = ::finish) {
-            allowed = true
-            send()
-        }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        send()
-    }
-
-    private fun send() {
-        if (!hasWindowFocus() || !allowed || done) return
-        done = true
-        Hub.of(this).clipboards.send()
-        finish()
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
-    }
-}
-
 /** "Send clipboard" in the quick settings. */
 class ClipboardTile : TileService() {
     override fun onStartListening() {
@@ -167,12 +136,12 @@ class ClipboardTile : TileService() {
 
     @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
-        val intent = android.content.Intent(this, ClipboardActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val tap = Tap(Tool.SEND_CLIPBOARD)
         if (android.os.Build.VERSION.SDK_INT >= 34) {
-            startActivityAndCollapse(android.app.PendingIntent.getActivity(this, 1, intent, android.app.PendingIntent.FLAG_IMMUTABLE))
+            startActivityAndCollapse(tap.on(this))
         } else {
             @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
+            startActivityAndCollapse(tap.screen(this))
         }
     }
 }

@@ -270,9 +270,14 @@ class PcFiles(private val hub: Hub) {
         session = null
     }
 
+    /** Another folder is on its way. */
+    fun begin() {
+        folder.value = folder.value.copy(loading = true, error = null)
+    }
+
     /** An empty path is where the PC wants to begin. */
     fun show(pc: PcLink, path: String) {
-        folder.value = folder.value.copy(loading = true, error = null)
+        begin()
         folder.value = try {
             val answer = ask(pc) { it.ask("list", JSONObject().put("path", path)) }.body
             val list = answer.getJSONArray("entries")

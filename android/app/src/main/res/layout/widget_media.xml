@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:clipToOutline="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/widget_head"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="2dp">
+
+        <!-- as large as there is room for -->
+        <ImageView
+            android:id="@+id/widget_cover"
+            style="@style/WidgetCover"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:adjustViewBounds="true"
+            android:maxWidth="104dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title"
+                style="@style/WidgetPiece"
+                android:maxLines="2" />
+
+            <TextView
+                android:id="@+id/widget_state"
+                style="@style/WidgetDetail" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingBottom="6dp">
+
+        <ImageView
+            android:id="@+id/widget_previous"
+            style="@style/WidgetButton"
+            android:contentDescription="@string/remote_track_previous"
+            android:src="@drawable/ic_previous" />
+
+        <ImageView
+            android:id="@+id/widget_play"
+            style="@style/WidgetButton"
+            android:contentDescription="@string/remote_play_pause"
+            android:src="@drawable/ic_play" />
+
+        <ImageView
+            android:id="@+id/widget_next"
+            style="@style/WidgetButton"
+            android:contentDescription="@string/remote_track_next"
+            android:src="@drawable/ic_next" />
+
+        <ImageView
+            android:id="@+id/widget_quieter"
+            style="@style/WidgetButton"
+            android:contentDescription="@string/remote_volume_down"
+            android:src="@drawable/ic_tool_volume_down" />
+
+        <ImageView
+            android:id="@+id/widget_louder"
+            style="@style/WidgetButton"
+            android:contentDescription="@string/remote_volume_up"
+            android:src="@drawable/ic_tool_volume_up" />
+    </LinearLayout>
+</LinearLayout>

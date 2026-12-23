@@ -177,12 +177,22 @@ class Terminals(hub: Hub) : Feature(hub) {
         before.stream?.let { stream -> thread(name = "terminal-close") { stream.close() } }
     }
 
-    /** Closes it, together with what runs in it. */
-    fun close(pc: PcLink, number: Int) {
-        if (number != 0) pc.send("terminal-end", JSONObject().put("number", number))
+    /** The names change with what runs in them. */
+    fun refresh(pc: PcLink) = pc.send("terminals-wanted")
+
+    /** Closes the one on the screen, together with what runs in it, and shows another one. False if there is none. */
+    fun close(pc: PcLink): Boolean {
+        val number = shown.value?.session?.number ?: return false
+        clear()
+        last -= pc.id
+        pc.send("terminal-end", JSONObject().put("number", number))
+        shells.update { all -> all[pc.id]?.let { all + (pc.id to it.copy(shells = it.shells.filter { shell -> shell.number != number })) } ?: all }
+        val next = shells.value[pc.id]?.shells?.lastOrNull() ?: return false
+        open(pc, next.number)
+        return true
     }
 
-    /** After the last one has been closed, the page begins afresh. */
+    /** The page begins afresh. */
     fun clear() {
         leave()
         shown.value = null

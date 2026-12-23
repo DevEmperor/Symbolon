@@ -46,10 +46,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.UiState
+import net.devemperor.symbolon.net.LinkState
 
 /** The files of the PC. A tap on a folder opens it, a tap on a file copies it to the phone. */
 @Composable
@@ -60,7 +63,12 @@ fun PcFilesScreen(model: AppModel, state: UiState) {
     val folder by files.folder.collectAsStateWithLifecycle()
     val link = model.hub.link(state.pc?.id)
     fun show(path: String) {
-        if (link != null) scope.launch(Dispatchers.IO) { files.show(link, path) }
+        if (link != null) scope.launch(Dispatchers.IO) {
+            // opened from the home screen, the connection takes a moment
+            files.begin()
+            withTimeoutOrNull(6000) { link.state.first { it == LinkState.CONNECTED } }
+            files.show(link, path)
+        }
     }
     LaunchedEffect(link?.id) { show("") }
     DisposableEffect(Unit) { onDispose { model.hub.scope.launch(Dispatchers.IO) { files.close() } } }

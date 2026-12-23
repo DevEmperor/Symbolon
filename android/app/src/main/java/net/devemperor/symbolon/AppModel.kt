@@ -42,6 +42,7 @@ enum class Screen(val parent: Screen? = null) {
     SET_APPS(SET_FEATURES),
     SET_PERMISSIONS(SETTINGS),
     SET_LOCK(SETTINGS),
+    SET_WIDGETS(SETTINGS),
     GESTURES(SETTINGS),
 }
 
@@ -107,6 +108,15 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
             hub.pcs.value.firstOrNull()?.let(link::connect)
         }
         mutableState.update { it.copy(open = open) }
+        if (open && keyboardLater) openKeyboard()
+    }
+
+    private var keyboardLater = false
+
+    /** The keyboard was asked for from outside the app, which may be locked. */
+    fun openKeyboard() {
+        keyboardLater = !hub.lock.isOpen
+        if (!keyboardLater && state.value.pc != null) setKeyboard(true)
     }
 
     fun changeLock(change: (Settings) -> Settings) {

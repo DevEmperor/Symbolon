@@ -59,6 +59,7 @@ private:
     static constexpr size_t kMostTyped = 1024 * 1024;
 
     QString m_error;
+    std::string m_name;
     int m_master = -1;
     int m_wake = -1;
     int m_childEnds = -1;  // can be read when it does

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- what the list of widgets shows -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="6dp">
+
+    <TextView
+        style="@style/WidgetTool"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:drawableTop="@drawable/ic_tool_touchpad"
+        android:text="@string/tab_touchpad" />
+
+    <TextView
+        style="@style/WidgetTool"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:drawableTop="@drawable/ic_tool_air"
+        android:text="@string/tab_air" />
+
+    <TextView
+        style="@style/WidgetTool"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:drawableTop="@drawable/ic_tool_keyboard"
+        android:text="@string/tab_keyboard" />
+
+    <TextView
+        style="@style/WidgetTool"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:drawableTop="@drawable/ic_tool_terminal"
+        android:text="@string/terminal" />
+</LinearLayout>

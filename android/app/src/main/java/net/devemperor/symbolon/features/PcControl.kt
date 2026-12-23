@@ -31,7 +31,7 @@ class PcControl(hub: Hub) : Feature(hub) {
     /** The id of a command that was tapped on the home screen and has to be confirmed first. */
     val asked = MutableStateFlow<String?>(null)
     private val main = Handler(Looper.getMainLooper())
-    private val showWidget = Runnable { CommandsWidget.refresh(context) }
+    private val showWidget = Runnable { Widgets.refresh(context) }
     @Volatile private var ended = 0L
 
     override fun received(pc: PcLink, message: Message): Boolean {
@@ -63,10 +63,7 @@ class PcControl(hub: Hub) : Feature(hub) {
     private fun read(list: JSONArray) =
         (0 until list.length()).map(list::getJSONObject).map { PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask")) }
 
-    override fun disconnected(pc: PcLink) {
-        commands.update { it - pc.id }
-        main.post(showWidget)
-    }
+    override fun disconnected(pc: PcLink) = commands.update { it - pc.id }
 
     /** The commands of a PC as it named them last, connected or not. */
     fun remembered(pc: String) = commands.value[pc] ?: runCatching { read(JSONArray(hub.store.getString("commands $pc", "[]"))) }.getOrDefault(emptyList())

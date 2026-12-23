@@ -103,6 +103,7 @@ class Media(hub: Hub) : Feature(hub) {
             "phone-media-action" -> main.post { phoneAction(message.text("action"), message.body.optLong("value")) }
             else -> return false
         }
+        Widgets.refresh(context)
         return true
     }
 

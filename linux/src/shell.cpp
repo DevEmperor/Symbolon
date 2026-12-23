@@ -87,7 +87,8 @@ Shell::Shell(int number, int columns, int rows, std::function<void()> over) : nu
     const std::string path = shellPath();
     const char *homeSet = std::getenv("HOME");
     const std::string home = homeSet ? homeSet : "/";
-    std::vector<std::string> arguments{path.substr(path.rfind('/') + 1)};
+    m_name = path.substr(path.rfind('/') + 1);
+    std::vector<std::string> arguments{m_name};
     std::vector<std::string> variables = environment();
     const std::vector<char *> argv = pointers(arguments);
     const std::vector<char *> envp = pointers(variables);
@@ -146,9 +147,9 @@ QString Shell::program() const
 {
     const pid_t group = m_over ? -1 : ::tcgetpgrp(m_master);
     QFile file(QStringLiteral("/proc/%1/comm").arg(group > 0 ? group : m_child));
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return QString::fromUtf8(file.readAll()).trimmed();
+    const QString name = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+    // in its first moment it still is this program
+    return name.isEmpty() || name == QLatin1String("symbolon") ? QString::fromStdString(m_name) : name;
 }
 
 void Shell::wake()

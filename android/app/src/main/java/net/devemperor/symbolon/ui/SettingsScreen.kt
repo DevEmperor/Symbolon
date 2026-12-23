@@ -1,5 +1,7 @@
 package net.devemperor.symbolon.ui
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +19,7 @@ import androidx.compose.material.icons.outlined.ScreenRotationAlt
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -45,6 +48,9 @@ import net.devemperor.symbolon.R
 import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.Settings
 import net.devemperor.symbolon.UiState
+import net.devemperor.symbolon.features.ToolsWidget
+import net.devemperor.symbolon.features.WidgetActivity
+import net.devemperor.symbolon.features.Widgets
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Pc
 
@@ -56,14 +62,31 @@ fun SettingsScreen(model: AppModel, state: UiState) = Page(stringResource(R.stri
     Entry(stringResource(R.string.set_features), stringResource(R.string.set_features_more), Icons.Outlined.SyncAlt, onClick = { model.show(Screen.SET_FEATURES) })
     Entry(stringResource(R.string.set_connection), state.pc?.name, Icons.Outlined.Wifi, onClick = { model.show(Screen.SET_CONNECTION) })
     Entry(stringResource(R.string.set_lock), stringResource(if (state.settings.lock) R.string.set_lock_on else R.string.set_lock_off), Icons.Outlined.Lock, onClick = { model.show(Screen.SET_LOCK) })
+    Entry(stringResource(R.string.set_widgets), stringResource(R.string.set_widgets_more), Icons.Outlined.Widgets, onClick = { model.show(Screen.SET_WIDGETS) })
     val context = LocalContext.current
-    val missing = Permission.entries.count { !it.granted(context) }
+    val missing =Permission.entries.count { !it.granted(context) }
     Entry(
         stringResource(R.string.set_permissions), if (missing == 0) stringResource(R.string.set_permissions_all) else pluralStringResource(R.plurals.set_permissions_missing, missing, missing),
         Icons.Outlined.VerifiedUser, onClick = { model.show(Screen.SET_PERMISSIONS) },
     )
     Spacer(Modifier.height(20.dp))
     Hint(stringResource(R.string.set_version, BuildConfig.VERSION_NAME))
+}
+
+/** Not everybody knows where Android hides them. */
+@Composable
+fun WidgetSettings(model: AppModel) = Page(stringResource(R.string.set_widgets), model::back) {
+    val context = LocalContext.current
+    val manager = remember { AppWidgetManager.getInstance(context) }
+    // some home screens do not take them from an app
+    val direct = remember { manager?.isRequestPinAppWidgetSupported == true }
+    Hint(stringResource(if (direct) R.string.set_widgets_help else R.string.set_widgets_by_hand), Modifier.padding(bottom = 8.dp))
+    for (widget in Widgets.all) {
+        Entry(stringResource(widget.title), stringResource(widget.description), onClick = if (!direct) null else ({
+            // the home screen only asks for the tools by itself when the widget comes from its own list
+            manager.requestPinAppWidget(ComponentName(context, widget.javaClass), null, if (widget is ToolsWidget) WidgetActivity.after(context) else null)
+        }))
+    }
 }
 
 @Composable

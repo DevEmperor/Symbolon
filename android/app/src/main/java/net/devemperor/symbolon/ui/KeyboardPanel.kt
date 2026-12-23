@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -80,8 +81,11 @@ fun KeyboardPanel(model: AppModel, state: UiState) {
     // swiped away with the back gesture: then this panel goes as well
     val visible = WindowInsets.isImeVisible
     var wasVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(visible) {
-        if (visible) wasVisible = true
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(visible, focused) {
+        // Android puts it away when another app comes to the front, and the panel stays for later
+        if (!focused) wasVisible = false
+        else if (visible) wasVisible = true
         else if (wasVisible) {
             // while the phone is being turned, its keyboard is gone for a moment
             delay(400)
@@ -313,10 +317,18 @@ private class TypeField(context: Context, private val model: AppModel) : EditTex
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        post {
-            requestFocus()
-            context.getSystemService<InputMethodManager>()?.showSoftInput(this, 0)
-        }
+        showKeyboard()
+    }
+
+    /** Back from another app. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) showKeyboard()
+    }
+
+    private fun showKeyboard() = post {
+        requestFocus()
+        context.getSystemService<InputMethodManager>()?.showSoftInput(this, 0)
     }
 
     /** However the panel was closed: without this field, the keyboard of the phone has nothing to type into. */

@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import net.devemperor.symbolon.features.Calls
 import net.devemperor.symbolon.features.Clipboards
-import net.devemperor.symbolon.features.CommandsWidget
 import net.devemperor.symbolon.features.Files
 import net.devemperor.symbolon.features.Media
 import net.devemperor.symbolon.features.Messages
@@ -32,6 +31,7 @@ import net.devemperor.symbolon.features.Sharing
 import net.devemperor.symbolon.features.Slides
 import net.devemperor.symbolon.features.Status
 import net.devemperor.symbolon.features.Terminals
+import net.devemperor.symbolon.features.Widgets
 import net.devemperor.symbolon.net.Crypto
 import net.devemperor.symbolon.net.LocalNetwork
 import net.devemperor.symbolon.net.Message
@@ -229,7 +229,7 @@ class Hub(val app: Application) {
             list.put(JSONObject().put("id", id).put("name", name).put("address", address).put("key", key).put("macs", macs.joinToString(" ")))
         }
         store.edit { putString("pcs", list.toString()) }
-        CommandsWidget.refresh(app)
+        Widgets.refresh(app)
     }
 
     // --- messages -------------------------------------------------------------------------------------------
@@ -239,11 +239,13 @@ class Hub(val app: Application) {
         tellPermissions(link)
         features.forEach { it.connected(link) }
         LinkService.refresh(app)
+        Widgets.refresh(app)
     }
 
     fun disconnected(link: PcLink) {
         features.forEach { it.disconnected(link) }
         LinkService.refresh(app)
+        Widgets.refresh(app)
     }
 
     fun received(link: PcLink, message: Message) {
@@ -287,7 +289,7 @@ class Hub(val app: Application) {
         tellPermissions()
         if (before.lock != settings.lock) {
             lock.switched()
-            CommandsWidget.refresh(app)
+            Widgets.refresh(app)
         }
         if (before.battery != settings.battery) status.switched()
         if (before.notifications != settings.notifications) notifications.switched()

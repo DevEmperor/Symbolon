@@ -14,7 +14,8 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import net.devemperor.symbolon.features.ClipboardActivity
+import net.devemperor.symbolon.features.Tap
+import net.devemperor.symbolon.features.Tool
 
 /** Keeps the connection while the app is not on the screen. Android wants a notification for that. */
 class LinkService : Service() {
@@ -78,8 +79,7 @@ class LinkService : Service() {
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
                 .apply {
                     if (connected.isEmpty()) return@apply
-                    val clipboard = Intent(context, ClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    addAction(0, context.getString(R.string.send_clipboard), PendingIntent.getActivity(context, 1, clipboard, PendingIntent.FLAG_IMMUTABLE))
+                    addAction(0, context.getString(R.string.send_clipboard), Tap(Tool.SEND_CLIPBOARD).on(context))
                 }
                 .build()
         }

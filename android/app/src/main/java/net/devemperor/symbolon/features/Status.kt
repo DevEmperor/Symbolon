@@ -93,7 +93,10 @@ class PcStatus(hub: Hub) : Feature(hub) {
     /** By the id of the PC. */
     val info = MutableStateFlow<Map<String, PcInfo>>(emptyMap())
 
-    private fun change(pc: PcLink, change: (PcInfo) -> PcInfo) = info.update { it + (pc.id to change(it[pc.id] ?: PcInfo())) }
+    private fun change(pc: PcLink, change: (PcInfo) -> PcInfo) {
+        info.update { it + (pc.id to change(it[pc.id] ?: PcInfo())) }
+        Widgets.refresh(context)
+    }
 
     override fun received(pc: PcLink, message: Message): Boolean {
         val body = message.body

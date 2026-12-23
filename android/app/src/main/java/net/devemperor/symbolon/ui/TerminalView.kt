@@ -78,7 +78,7 @@ class TerminalView(context: Context) : View(context) {
     private var baseline = 0f
     private var columns = 0
     private var rows = 0
-    private val side = 4 * resources.displayMetrics.density
+    private val side = (4 * resources.displayMetrics.density).roundToInt().toFloat()
 
     // --- size -----------------------------------------------------------------------------------------------
 

@@ -191,7 +191,7 @@ private fun Terminal(model: AppModel, state: UiState, link: PcLink, shells: PcSh
         Keys(view, keyboard, functions, ctrl, alt, { ctrl = next(ctrl) }, { alt = next(alt) })
     }
     if (closing && now != null) Question(stringResource(R.string.terminal_close_ask), stringResource(R.string.terminal_close_more), stringResource(R.string.terminal_close), { closing = false }) {
-        terminals.close(link, now.session.number)
+        if (!terminals.close(link)) model.back()
     }
 }
 
@@ -214,7 +214,10 @@ private fun TitleBar(
         fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
     Box {
-        IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.terminal_menu)) }
+        IconButton({
+            terminals.refresh(link)
+            menu = true
+        }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.terminal_menu)) }
         DropdownMenu(menu, { menu = false }) {
             @Composable
             fun item(text: String, chosen: Boolean = false, act: () -> Unit) = DropdownMenuItem(

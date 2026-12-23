@@ -49,6 +49,7 @@ import net.devemperor.symbolon.ui.SymbolonTheme
 import net.devemperor.symbolon.ui.TabletScreen
 import net.devemperor.symbolon.ui.TerminalScreen
 import net.devemperor.symbolon.ui.TouchpadSettings
+import net.devemperor.symbolon.ui.WidgetSettings
 
 /** For those who switched the vibrations off. */
 private object NoHaptics : HapticFeedback {
@@ -111,6 +112,7 @@ class MainActivity : ComponentActivity() {
                         Screen.SET_AIR -> AirSettings(model, state)
                         Screen.SET_CONNECTION -> ConnectionSettings(model, state)
                         Screen.SET_LOCK -> LockSettings(model, state)
+                        Screen.SET_WIDGETS -> WidgetSettings(model)
                         Screen.GESTURES -> GesturesScreen(model)
                     } }
                 } }
@@ -155,6 +157,7 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra("screen")?.let { name -> Screen.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) model.show(it) }
         intent?.getStringExtra("tab")?.let { name -> Tab.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) { model.show(Screen.MAIN); model.setTab(it) } }
         intent?.getStringExtra("command")?.let { model.hub.pcControl.asked.value = it }
+        if (intent?.getBooleanExtra("keyboard", false) == true) model.openKeyboard()
     }
 
     override fun onNewIntent(intent: Intent) {
