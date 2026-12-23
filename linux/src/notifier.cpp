@@ -7,11 +7,14 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 
+#include <utility>
+
 namespace symbolon {
 
 namespace {
 const auto kService = QStringLiteral("org.freedesktop.Notifications");
 const auto kPath = QStringLiteral("/org/freedesktop/Notifications");
+constexpr int kVisible = 4000;  // milliseconds a notification is on the screen at least
 
 struct ImageData {
     QImage image;
@@ -59,10 +62,37 @@ void Notifier::show(const Note &note)
     Shown &shown = m_shown[note.id];
     shown.note = note;
     shown.closeWhenShown = false;
+    if (shown.faded || (!note.stays && shown.since.isValid() && shown.since.hasExpired(kVisible))) {
+        // Plasma keeps it in its list without a word, and would only change it there
+        withdraw(std::exchange(shown.number, 0));
+        shown.faded = false;
+    }
+    shown.since.start();
+    send(note.id);
+}
+
+void Notifier::update(const Note &note)
+{
+    const auto found = m_shown.find(note.id);
+    if (found == m_shown.end() || found->closeWhenShown || (found->faded && !m_capabilities.contains(QStringLiteral("persistence"))))
+        return;
+    found->note = note;
+    send(note.id);
+}
+
+void Notifier::send(const QString &id)
+{
+    Shown &shown = m_shown[id];
+    if (shown.waiting) {
+        shown.changed = true;
+        return;
+    }
+    shown.waiting = true;
+    const Note &note = shown.note;
 
     QStringList actions;
     if (!note.replyHint.isEmpty() && canReply())
-        actions << QStringLiteral("inline-reply") << tr("Reply");
+        actions << QStringLiteral("inline-reply") << (note.replyLabel.isEmpty() ? tr("Reply") : note.replyLabel);
     for (const auto &[key, label] : note.actions)
         actions << key << label;
 
@@ -76,8 +106,10 @@ void Notifier::show(const Note &note)
         hints[QStringLiteral("transient")] = true;
     if (!note.replyHint.isEmpty() && canReply())
         hints[QStringLiteral("x-kde-reply-placeholder-text")] = note.replyHint;
-    if (note.app != QLatin1String("Symbolon"))
-        hints[QStringLiteral("x-kde-origin-name")] = QStringLiteral("Symbolon");
+    if (!note.origin.isEmpty()) {
+        hints[QStringLiteral("x-kde-display-appname")] = note.app;
+        hints[QStringLiteral("x-kde-origin-name")] = note.origin;
+    }
     if (!note.image.isNull()) {
         const QImage small = note.image.width() > 256 || note.image.height() > 256
             ? note.image.scaled(256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation) : note.image;
@@ -88,14 +120,21 @@ void Notifier::show(const Note &note)
     QDBusMessage message = call(QStringLiteral("Notify"));
     message << note.app << shown.number << note.icon << note.title << body << actions << hints << (note.stays ? 0 : -1);
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 5000), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, id = note.id] {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, id] {
         const QDBusPendingReply<uint> reply = *watcher;
-        if (const auto found = m_shown.find(id); found != m_shown.end() && reply.isValid()) {
-            found->number = reply.value();
-            if (found->closeWhenShown)
-                close(id);
-        }
         watcher->deleteLater();
+        const auto found = m_shown.find(id);
+        if (found == m_shown.end())
+            return;
+        found->waiting = false;
+        if (reply.isValid())
+            found->number = reply.value();
+        if (found->closeWhenShown)
+            close(id);
+        else if (std::exchange(found->changed, false))
+            send(id);
+        else if (!reply.isValid())
+            m_shown.erase(found);
     });
 }
 
@@ -104,13 +143,20 @@ void Notifier::close(const QString &id)
     const auto found = m_shown.find(id);
     if (found == m_shown.end())
         return;
-    if (found->number == 0) {
+    if (found->waiting) {
         found->closeWhenShown = true;
         return;
     }
-    QDBusMessage message = call(QStringLiteral("CloseNotification"));
-    message << found->number;
+    withdraw(found->number);
     m_shown.erase(found);
+}
+
+void Notifier::withdraw(uint number)
+{
+    if (number == 0)
+        return;
+    QDBusMessage message = call(QStringLiteral("CloseNotification"));
+    message << number;
     QDBusConnection::sessionBus().asyncCall(message);
 }
 
@@ -149,6 +195,12 @@ void Notifier::closed(uint number, uint reason)
     if (reason == 1) {
         // Gone from the screen, but some desktops keep it in a list where it can still be answered.
         m_shown[id].note.image = {};
+        m_shown[id].faded = true;
+        return;
+    }
+    if (m_shown[id].waiting) {
+        // a new one is on its way already
+        m_shown[id].number = 0;
         return;
     }
     const Shown shown = m_shown.take(id);

@@ -1,11 +1,16 @@
 #!/bin/sh
-# Builds the PC program into linux/build. "./build.sh test" also builds and runs the tests.
+# Builds the PC program into linux/build, and the plugins for Dolphin into linux/build/kde if KDE's headers are there.
+# "./build.sh test" also builds and runs the tests.
 set -e
 cd "$(dirname "$(readlink -f "$0")")"
 mkdir -p build
 cd build
 qmake6 ../symbolon.pro >/dev/null
 make -s -j"$(nproc)"
+if [ -e /usr/include/KF6/KIOWidgets/KAbstractFileItemActionPlugin ]; then
+    mkdir -p kde
+    (cd kde && qmake6 ../../kde/kde.pro >/dev/null 2>&1 && make -s -j"$(nproc)" 2>&1 | grep -v "CacheControl\|Wdeprecated" || true)
+fi
 if [ "$1" = test ]; then
     mkdir -p tests
     cd tests

@@ -20,7 +20,8 @@ import time
 import urllib.parse
 import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches"]
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin"]
+KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
     os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * GROUPS.index(sys.argv[2])))
 
@@ -94,6 +95,15 @@ def notifications(pc, phone, desktop):
     note = until(lambda: notes.find("Anna"))
     expect(note and note["app"] == "Chat" and "&lt;b&gt;" in note["body"], "a notification of the phone, with its app")
     expect(note and labels(note).get("a0") == "Mark as read" and "inline-reply" in labels(note), "with its buttons")
+    expect(note and note["hints"].get("x-kde-origin-name") == "Test phone","and the name of the phone")
+    before = note["number"]
+    phone.say("notification", PNG, key="1", title="Anna", text="You: soon", reply="Reply to Anna", silent=True, **base)
+    expect(until(lambda: notes.find("Anna")["body"] == "You: soon") and notes.find("Anna")["number"] == before, "a silent change does not ask for attention")
+    time.sleep(4.2)  # Plasma would only change the old one in its list
+    phone.say("notification", PNG, key="1", title="Anna", text="Hello?", reply="Reply to Anna", replyLabel="Antworten", actions=[{"index": 0, "label": "Mark as read"}], **base)
+    note = until(lambda: notes.find("Anna")["body"] == "Hello?" and notes.find("Anna"))
+    expect(note and note["number"] != before and len([n for n in notes.shown.values() if n["title"] == "Anna"]) == 1, "the next message pops up again")
+    expect(note and labels(note).get("inline-reply") == "Antworten", "the button for an answer is called what it is called on the phone")
     notes.press(note, "a0")
     expect(phone.wait("notification-action", key="1", index=0)[0], "a button is pressed on the phone")
     notes.reply(note, "On my way")
@@ -435,8 +445,12 @@ def file_manager(pc, phone, desktop):
     pc.call("files", "open", "/storage/emulated/0/Music")
     pc.call("files", "showInFileManager")
     expect(pc.noted("folder "), "the file manager opens")
-    address = urllib.parse.urlsplit([line for line in pc.lines() if "folder " in line][-1].split("folder ")[1])
-    expect(address.scheme in ("dav", "webdav") and address.hostname == "127.0.0.1" and address.path.endswith("/Phone/Music/"), f"where the window is: {address.scheme}://…{address.path[33:]}")
+    shown = urllib.parse.urlsplit([line for line in pc.lines() if "folder " in line][-1].split("folder ")[1])
+    expect(shown.scheme in ("dav", "webdav", "symbolon") and shown.path.rstrip("/").endswith("/Phone/Music"), f"where the window is: {shown.scheme}://…{shown.path[-20:]}")
+    name = "net.devemperor.Symbolon"
+    served = Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(name, "/", name, "storage", GLib.Variant("(s)", ("phone-" + phone.identity.id.hex(),)), None, 0, 3000)
+    address = urllib.parse.urlsplit(served.unpack()[0])
+    expect(address.scheme in ("dav", "webdav") and address.hostname == "127.0.0.1" and served.unpack()[1:] == ("Test phone", ""), "and the address for other programs")
     secret = "/" + address.path.split("/")[1]
     line = http.client.HTTPConnection("127.0.0.1", address.port, timeout=10)
 
@@ -494,6 +508,90 @@ def file_manager(pc, phone, desktop):
     phone.socket.close()
     code = ask("PROPFIND", "/Phone/Music", Depth="1")[0]
     expect(code in (207, 404, 503), f"the end of the connection to the phone does no harm ({code})")
+
+
+PLACES = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE xbel>
+<xbel xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks">
+ <bookmark href="trash:/">
+  <title>Müll &amp; mehr</title>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <ID>1/0</ID>
+    <IsHidden>true</IsHidden>
+   </metadata>
+  </info>
+ </bookmark>
+</xbel>
+"""
+
+
+def dolphin(pc, phone, desktop):
+    """symbolon:/ in KDE programs, and the phone in their sidebar. Needs the plugins from linux/kde."""
+    if not os.path.exists(os.path.join(KDE, "kf6/kio/symbolon.so")):
+        print("skipped, the plugins for KDE are not built")
+        return
+    places = os.path.join(pc.folder, "user-places.xbel")
+    read = lambda: open(places).read()
+    open(places, "w").write(PLACES)
+    disk, folder = storage(pc, phone)
+    host = "phone-" + phone.identity.id.hex()
+
+    phone.say("can", files="permission")
+    time.sleep(0.3)
+    expect(read() == PLACES, "without access to the files nothing is shown")
+    phone.say("can", files="yes")
+    expect(until(lambda: f'href="symbolon://{host}/"' in read()) and "<title>Test phone</title>" in read(), "the phone is in the sidebar")
+    ours = read().split("</bookmark>")[1]
+    expect("smartphone" in ours and "<IsHidden>false</IsHidden>" in ours and read().replace(ours + "</bookmark>", "") == PLACES, "and everything else as it was")
+    names = [node.get("href") for node in xml.etree.ElementTree.fromstring(read()).iter("bookmark")]
+    expect(names == ["trash:/", f"symbolon://{host}/"], "in a file that KDE can read")
+
+    def kio(*arguments, **more):
+        done = subprocess.run(["kioclient", "--noninteractive", *arguments], env=pc.env, capture_output=True, text=True, timeout=15, **more)
+        return done.returncode, done.stdout, done.stderr
+
+    top = f"symbolon://{host}/"
+    code, text, error = kio("ls", "symbolon:/")
+    expect(code == 0 and host in text, f"symbolon:/ lists the phones: {text} {error}")
+    text = kio("ls", top)[1]
+    expect(text.split() == [".", "Phone"], f"the storage of the phone: {text}")
+    text = kio("ls", top + "Phone")[1]
+    expect(sorted(text.split()) == [".", ".hidden", "DCIM", "Music", "list.txt"], f"its folders: {text}")
+    expect(kio("cat", top + "Phone/list.txt")[1] == "milk", "a file is read")
+    here = os.path.join(pc.folder, "Ä new & #1.txt")
+    open(here, "w").write("bread" * 100_000)
+    code, _, error = kio("copy", here, top + "Phone/Music/")
+    expect(code == 0 and os.path.getsize(folder + "/Music/Ä new & #1.txt") == 500_000, f"a file is copied to the phone: {error}")
+    code, _, error = kio("copy", top + "Phone/Music", pc.folder + "/copy")
+    expect(code == 0 and os.path.exists(pc.folder + "/copy/Album 9/song.ogg"), f"a folder with everything in it comes back: {error}")
+    code, _, error = kio("move", top + "Phone/list.txt", top + "Phone/DCIM/shopping.txt")
+    expect(code == 0 and os.path.exists(folder + "/DCIM/shopping.txt") and not os.path.exists(folder + "/list.txt"), f"a file is moved on the phone: {error}")
+    expect(kio("mkdir", top + "Phone/New")[0] == 0 and os.path.isdir(folder + "/New"), "a new folder")
+    expect(kio("remove", top + "Phone/New")[0] == 0 and not os.path.exists(folder + "/New"), "is deleted")
+    expect(kio("ls", "symbolon://phone-00/")[0] != 0, "a phone that does not exist is an error")
+
+    renamed = read().replace("Test phone", "My phone")
+    open(places, "w").write(renamed)
+    phone.socket.shutdown(socket.SHUT_RDWR)
+    expect(until(lambda: "<IsHidden>false</IsHidden>" not in read(), 4) and "My phone" in read(), "it hides while the phone is away, and keeps its name")
+    code, _, error = kio("ls", top)
+    expect(code != 0 and "not connected" in error, f"and says why it cannot be opened: {error.strip()}")
+    phone = Phone(phone.identity)
+    phone.say("can", files="yes")
+    expect(until(lambda: "<IsHidden>false</IsHidden>" in read()), "it comes back with the phone")
+    open(places, "w").write(PLACES)
+    phone.socket.shutdown(socket.SHUT_RDWR)
+    time.sleep(1.3)
+    phone = Phone(phone.identity)
+    phone.say("can", files="yes")
+    time.sleep(0.4)
+    expect(read() == PLACES, "whoever has removed it does not get it back")
+    pc.command("test-set", "showInDolphin", "false")
+    pc.command("test-set", "showInDolphin", "true")
+    expect(until(lambda: host in read()), "until it is switched on again")
+    pc.command("test-set", "showInDolphin", "false")
+    expect(until(lambda: read() == PLACES), "switched off, it is gone completely")
 
 
 def pc_files(pc, phone, desktop):
@@ -738,9 +836,9 @@ def switches(pc, phone, desktop):
 def main():
     program, group = os.path.abspath(sys.argv[1]), sys.argv[2]
     desktop = Desktop()
-    extra = {}
+    extra = {"QT_PLUGIN_PATH": KDE, "XDG_CURRENT_DESKTOP": "KDE"} if group == "dolphin" else {}
     pc = Pc(program, extra=extra)
-    if group == "pc_files":
+    if group in ("pc_files", "dolphin"):
         # a home of its own
         pc.stop()
         os.makedirs(pc.folder + "/home")

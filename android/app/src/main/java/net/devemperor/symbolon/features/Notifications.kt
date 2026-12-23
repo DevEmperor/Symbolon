@@ -132,7 +132,9 @@ class Notifications(hub: Hub) : Feature(hub) {
         val actions = JSONArray()
         notification.actions?.forEachIndexed { index, action ->
             val field = action.remoteInputs?.firstOrNull { it.allowFreeFormInput }
-            if (field != null) body.put("reply", field.label?.toString().orEmpty().ifEmpty { action.title?.toString().orEmpty() })
+            if (field != null) {
+                if (!body.has("reply")) body.put("reply", field.label?.toString().orEmpty().ifEmpty { action.title?.toString().orEmpty() }.ifEmpty { "…" }).put("replyLabel", action.title?.toString().orEmpty())
+            }
             else if (!action.title.isNullOrBlank()) actions.put(JSONObject().put("index", index).put("label", action.title.toString()))
         }
         if (actions.length() > 0) body.put("actions", actions)

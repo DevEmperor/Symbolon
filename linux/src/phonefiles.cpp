@@ -1,6 +1,7 @@
 #include "phonefiles.h"
 
 #include "dav.h"
+#include "dolphin.h"
 #include "texts.h"
 #include "transfers.h"
 
@@ -403,10 +404,19 @@ void PhoneFiles::chooseUpload()
     dialog->open();
 }
 
-void PhoneFiles::showInFileManager()
+QUrl PhoneFiles::serve(const QString &path)
 {
     if (!m_dav)
         m_dav = std::make_unique<DavServer>(m_services.channel, m_phone->id(), nullptr);
+    QUrl address = m_dav->address(path);
+    if (address.isValid())
+        // KDE has a name of its own for WebDAV
+        address.setScheme(qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QLatin1String("KDE")) ? QStringLiteral("webdav") : QStringLiteral("dav"));
+    return address;
+}
+
+void PhoneFiles::showInFileManager()
+{
     // the server knows the storage by its name, not by where Android keeps it
     QString path;
     for (const QVariant &place : std::as_const(m_places)) {
@@ -414,7 +424,15 @@ void PhoneFiles::showInFileManager()
         if (!m_photos && (m_path + u'/').startsWith(root + u'/'))
             path = place.toMap()[QStringLiteral("name")].toString() + m_path.sliced(root.size());
     }
-    if (const QUrl address = m_dav->address(path); address.isValid())
+    QUrl address;
+    if (Dolphin::installed()) {
+        address.setScheme(QStringLiteral("symbolon"));
+        address.setHost(Dolphin::host(m_phone));
+        address.setPath(u'/' + path);
+    } else {
+        address = serve(path);
+    }
+    if (address.isValid())
         openInFileManager(address);
 }
 

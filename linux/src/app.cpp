@@ -2,6 +2,7 @@
 
 #include "commands.h"
 #include "desktop.h"
+#include "dolphin.h"
 #include "engine.h"
 #include "laser.h"
 #include "notifier.h"
@@ -179,6 +180,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_commands = std::make_unique<Commands>(m_services, m_phones.get());
     m_laser = std::make_unique<Laser>(m_services, m_phones.get(), [this](double dx, double dy) { m_engine->nudge(dx, dy); },
                                       [this](bool next) { m_engine->pressKeys({uint16_t(next ? KEY_PAGEDOWN : KEY_PAGEUP)}); });
+    m_dolphin = std::make_unique<Dolphin>(m_services, m_phones.get());
     for (const Device &device : m_store.devices)
         m_phones->add(device.id, QString::fromStdString(device.name));
     connectEngine();
@@ -199,6 +201,7 @@ App::~App()
 {
     // from the outside to the inside: what still waits for an answer of a phone has to let go before the connections end
     m_window.reset();
+    m_dolphin.reset();
     m_laser.reset();
     m_commands.reset();
     m_pcNotifications.reset();
@@ -465,6 +468,8 @@ void App::forget(const QString &id)
     const Id gone = found->id;
     m_store.devices.erase(found);
     saveDevices();
+    if (const Phone *phone = m_phones->find(gone))
+        m_dolphin->forget(phone);
     m_channel->setDevices(m_store.devices);
     m_engine->removeDevice(gone);
     m_phones->remove(gone);
@@ -488,6 +493,8 @@ void App::pasteTo(Phone *phone)
 }
 
 QString App::usualFolder() const { return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation); }
+
+bool App::dolphin() const { return Dolphin::installed(); }
 
 void App::chooseDownloadFolder()
 {

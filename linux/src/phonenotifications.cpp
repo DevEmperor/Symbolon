@@ -69,23 +69,23 @@ void PhoneNotifications::arrived(const Message &message)
     entry.shown = {
         {QStringLiteral("key"), key}, {QStringLiteral("app"), app}, {QStringLiteral("title"), title}, {QStringLiteral("text"), text},
         {QStringLiteral("time"), timeText(entry.time)}, {QStringLiteral("clearable"), message.body[QStringLiteral("clearable")].toBool()},
-        {QStringLiteral("reply"), message.text("reply")}, {QStringLiteral("actions"), message.body[QStringLiteral("actions")].toArray().toVariantList()},
+        {QStringLiteral("reply"), message.text("reply")}, {QStringLiteral("replyLabel"), message.text("replyLabel")}, {QStringLiteral("actions"), message.body[QStringLiteral("actions")].toArray().toVariantList()},
         {QStringLiteral("icon"), dataUrl(message.blob)}, {QStringLiteral("code"), code},
     };
     m_entries[key] = entry;
     emit changed();
 
-    if (message.body[QStringLiteral("known")].toBool() || message.body[QStringLiteral("silent")].toBool() || !m_services.settings->on("showNotifications")
-        || m_services.settings->list("quietApps").contains(app))
+    if (message.body[QStringLiteral("known")].toBool() || !m_services.settings->on("showNotifications") || m_services.settings->list("quietApps").contains(app))
         return;
-    Notifier::Note note{.id = noteOf(key), .app = app, .title = title, .body = text, .image = QImage::fromData(message.blob), .replyHint = message.text("reply")};
+    Notifier::Note note{.id = noteOf(key), .app = app, .title = title, .body = text, .image = QImage::fromData(message.blob), .origin = m_phone->name(),
+                        .replyHint = message.text("reply"), .replyLabel = message.text("replyLabel")};
     if (!code.isEmpty())
         note.actions.append({QStringLiteral("code"), tr("Copy %1").arg(code)});
     for (const QJsonValue action : message.body[QStringLiteral("actions")].toArray())
         note.actions.append({QStringLiteral("a%1").arg(action[QStringLiteral("index")].toInt()), action[QStringLiteral("label")].toString()});
     // an answer in the notification itself is not possible on every desktop
     if (!note.replyHint.isEmpty() && !m_services.notifier->canReply())
-        note.actions.append({QStringLiteral("window"), tr("Reply")});
+        note.actions.append({QStringLiteral("window"), note.replyLabel.isEmpty() ? tr("Reply") : note.replyLabel});
     note.activated = [this, key, code](const QString &action, const QString &answer) {
         if (action == QLatin1String("reply"))
             reply(key, answer);
@@ -100,7 +100,10 @@ void PhoneNotifications::arrived(const Message &message)
         if (m_entries.value(key).shown.value(QStringLiteral("clearable")).toBool())
             dismiss(key);
     };
-    m_services.notifier->show(note);
+    if (message.body[QStringLiteral("silent")].toBool())
+        m_services.notifier->update(note);
+    else
+        m_services.notifier->show(note);
 }
 
 void PhoneNotifications::gone(const QString &key)

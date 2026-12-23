@@ -583,10 +583,8 @@ void showInFileManager(const QStringList &paths)
     askFileManager(QStringLiteral("ShowItems"), urls, QUrl::fromLocalFile(QFileInfo(paths.first()).absolutePath()));
 }
 
-void openInFileManager(QUrl folder)
+void openInFileManager(const QUrl &folder)
 {
-    // KDE has a name of its own for WebDAV
-    folder.setScheme(qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QLatin1String("KDE")) ? QStringLiteral("webdav") : QStringLiteral("dav"));
     if (pretendToOpen)
         return pretendToOpen(QStringLiteral("folder ") + folder.toString(QUrl::FullyEncoded));
     askFileManager(QStringLiteral("ShowFolders"), {folder.toString(QUrl::FullyEncoded)}, folder);

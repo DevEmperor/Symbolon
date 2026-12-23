@@ -23,6 +23,7 @@ namespace symbolon {
 
 class Commands;
 class Desktop;
+class Dolphin;
 class Engine;
 class Laser;
 class Notifier;
@@ -54,6 +55,7 @@ class App : public QObject {
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString address READ address NOTIFY changed)
     Q_PROPERTY(QString usualFolder READ usualFolder CONSTANT)
+    Q_PROPERTY(bool dolphin READ dolphin CONSTANT)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY changed)
     Q_PROPERTY(bool autostart READ autostart WRITE setAutostart NOTIFY changed)
@@ -79,6 +81,7 @@ public:
     QString version() const;
     QString address() const;
     QString usualFolder() const;
+    bool dolphin() const;  // whether the plugins for it are installed
     QString error() const { return m_error; }
     bool paused() const { return m_paused; }
     void setPaused(bool paused);
@@ -152,6 +155,7 @@ private:
     std::unique_ptr<PcNotifications> m_pcNotifications;
     std::unique_ptr<Commands> m_commands;
     std::unique_ptr<Laser> m_laser;
+    std::unique_ptr<Dolphin> m_dolphin;
     std::mutex m_folderMutex;
     QString m_downloadFolder;  // for the threads that receive files
     std::atomic<bool> m_allowBrowsing = false;

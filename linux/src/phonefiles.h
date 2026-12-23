@@ -54,6 +54,9 @@ public:
     // The folder that is shown, in the file manager of the desktop.
     Q_INVOKABLE void showInFileManager();
 
+    // Where a WebDAV server on this PC offers it. `path` begins with the name of a storage, empty means all of them.
+    QUrl serve(const QString &path);
+
     void disconnected() override;
 
     // For the pictures in the window, from any thread.

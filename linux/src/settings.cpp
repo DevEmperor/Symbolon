@@ -32,6 +32,8 @@ const QVariantHash kDefaults = {
     {QStringLiteral("allowPower"), true},
     {QStringLiteral("allowUnlock"), false},
     {QStringLiteral("keepAwake"), false},
+    {QStringLiteral("showInDolphin"), true},
+    {QStringLiteral("dolphinPlaces"), QStringList()},          // phones that have been put into its sidebar
     {QStringLiteral("commands"), QVariantList()},              // maps with id, name, command and ask
 };
 }  // namespace

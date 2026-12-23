@@ -3,10 +3,12 @@
 
 #include <QObject>
 #include <QStringList>
+#include <QVariantMap>
 
 namespace symbolon {
 
 class App;
+class Phone;
 
 class Remote : public QObject {
     Q_OBJECT
@@ -23,8 +25,12 @@ public:
 public slots:
     void show();
     int command(const QStringList &arguments, const QString &phone, const QString &folder, QString &answer);
+    // For the plugins in linux/kde. The phones are called what they are called in symbolon://NAME/.
+    QVariantMap connectedPhones();
+    void storage(const QString &phone, QString &address, QString &name, QString &problem);
 
 private:
+    Phone *find(const QString &nameOrHost) const;
     bool poke(const QStringList &words, bool call, QString &answer);
 
     App *const m_app;

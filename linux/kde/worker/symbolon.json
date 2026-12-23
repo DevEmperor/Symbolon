@@ -1,0 +1,21 @@
+{
+    "KDE-KIO-Protocols": {
+        "symbolon": {
+            "Class": ":internet",
+            "Icon": "smartphone",
+            "deleting": true,
+            "exec": "kf6/kio/symbolon",
+            "input": "none",
+            "linking": false,
+            "listing": ["Name", "Type", "Size", "Date"],
+            "makedir": true,
+            "maxInstances": 4,
+            "moving": true,
+            "opening": false,
+            "output": "filesystem",
+            "protocol": "symbolon",
+            "reading": true,
+            "writing": true
+        }
+    }
+}

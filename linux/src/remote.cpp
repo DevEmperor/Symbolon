@@ -2,6 +2,8 @@
 
 #include "app.h"
 #include "commands.h"
+#include "dolphin.h"
+#include "phonefiles.h"
 #include "share.h"
 #include "transfers.h"
 
@@ -45,6 +47,45 @@ int Remote::ask(const QStringList &arguments, const QString &phone, QString &ans
         return -1;
     answer = reply.arguments().at(1).toString();
     return reply.arguments().at(0).toInt();
+}
+
+Phone *Remote::find(const QString &nameOrHost) const
+{
+    for (QObject *object : m_app->phones()) {
+        auto *phone = static_cast<Phone *>(object);
+        if (Dolphin::host(phone) == nameOrHost || phone->name().compare(nameOrHost, Qt::CaseInsensitive) == 0)
+            return phone;
+    }
+    return nullptr;
+}
+
+QVariantMap Remote::connectedPhones()
+{
+    QVariantMap phones;
+    for (QObject *object : m_app->phones()) {
+        if (const auto *phone = static_cast<Phone *>(object); phone->connected())
+            phones[Dolphin::host(phone)] = phone->name();
+    }
+    return phones;
+}
+
+void Remote::storage(const QString &nameOrHost, QString &address, QString &name, QString &problem)
+{
+    Phone *phone = find(nameOrHost);
+    if (!phone) {
+        problem = QStringLiteral("This phone is not paired any more.");
+        return;
+    }
+    name = phone->name();
+    const QString can = phone->can().value(QStringLiteral("files"), QStringLiteral("yes")).toString();
+    if (!phone->connected())
+        problem = QStringLiteral("%1 is not connected.").arg(name);
+    else if (can != QLatin1String("yes"))
+        problem = QStringLiteral("%1 does not allow access to its files. You can change that in the settings of Symbolon on the phone.").arg(name);
+    else if (const QUrl url = phone->files()->serve({}); url.isValid())
+        address = url.toString(QUrl::FullyEncoded);
+    else
+        problem = QStringLiteral("The files of %1 could not be reached.").arg(name);
 }
 
 // Tests press the buttons of the window this way: test-call messages open 4, test-read files entries
@@ -128,11 +169,7 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
     if (phoneName.isEmpty()) {
         phone = m_app->current();
     } else {
-        for (QObject *object : m_app->phones()) {
-            auto *candidate = static_cast<Phone *>(object);
-            if (candidate->name().compare(phoneName, Qt::CaseInsensitive) == 0)
-                phone = candidate;
-        }
+        phone = find(phoneName);
         if (!phone) {
             answer = QStringLiteral("There is no phone called “%1”.\n").arg(phoneName);
             return 1;

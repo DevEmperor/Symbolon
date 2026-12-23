@@ -146,7 +146,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `text`, `link` | text, url: shared from another app |
 | `ping`, `ring-pc`, `ringing` | on |
 | `notifications` | keys of all that are there |
-| `notification` | key, package, app, time, title, text, clearable, actions, reply, silent, known, and a PNG |
+| `notification` | key, package, app, time, title, text, clearable, actions, reply (what the empty field says), replyLabel, silent, known, and a PNG |
 | `notification-gone` | key |
 | `call` | state (ringing, talking, missed, over), number, name, time, and a picture |
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below |
@@ -185,4 +185,5 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
   `read`, `write`, `mkdir`, `delete`, `move`, `copy`, `thumb`. The phone asks the PC only for `list`, and only sees the
   home folder without hidden files.
 * "Open in the file manager" starts a small WebDAV server on the PC. It listens on localhost only, and its address
-  contains a secret that changes with every start.
+  contains a secret that changes with every start. For KDE programs, the plugin in `linux/kde/worker` shows the same folders as
+  `symbolon://phone-ID/`. It asks the running program for the address over D-Bus.

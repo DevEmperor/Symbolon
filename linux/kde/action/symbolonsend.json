@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "DevEmperor", "Email": "contact@devemperor.net" }],
+        "Description": "Send files to the phone with Symbolon",
+        "Icon": "net.devemperor.Symbolon",
+        "License": "GPL-3.0-or-later",
+        "MimeTypes": ["application/octet-stream", "inode/directory"],
+        "Name": "Send to the phone"
+    }
+}

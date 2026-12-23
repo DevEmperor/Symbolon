@@ -102,7 +102,7 @@ Item {
                         visible: entry.modelData.reply.length > 0
                         implicitHeight: 32
                         flat: true
-                        text: "Reply"
+                        text: entry.modelData.replyLabel.length > 0 ? entry.modelData.replyLabel : "Reply"
                         iconName: "reply"
                         onClicked: {
                             entry.replying = true

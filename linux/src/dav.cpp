@@ -215,7 +215,7 @@ private:
         if (const qint64 time = entry[QStringLiteral("time")].toInteger(); time > 0)
             text += "<D:getlastmodified>" + httpTime(time) + "</D:getlastmodified>";
         if (folder) {
-            text += "<D:resourcetype><D:collection/></D:resourcetype>";
+            text += "<D:resourcetype><D:collection/></D:resourcetype><D:getcontenttype>httpd/unix-directory</D:getcontenttype>";
         } else {
             text += "<D:resourcetype/><D:getcontentlength>" + QByteArray::number(entry[QStringLiteral("size")].toInteger()) + "</D:getcontentlength><D:getcontenttype>"
                 + kind(parts.last()) + "</D:getcontenttype>";

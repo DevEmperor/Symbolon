@@ -51,7 +51,8 @@ the phone is locked.
 
 **Files:** share them from any app to a PC. The PC shows where they arrived, and "Save to…" puts them somewhere else.
 In the other direction, drop files on the window or use "Send to phone" in Dolphin, GNOME Files, Nemo or Thunar. The PC
-can look through the phone, with pictures, and the phone through the home folder of the PC.
+can look through the phone, with pictures, and the phone through the home folder of the PC. In Dolphin, the phone is in
+the sidebar while it is connected, and its files work like any other folder.
 
 **Clipboard:** text and pictures. From the PC to the phone it happens by itself. Android lets an app read the clipboard
 only while it is on the screen, so the other direction needs a tap on the notification or the tile in the quick settings.
@@ -70,6 +71,7 @@ From the command line: `symbolon send FILE`, `symbolon ring`, `symbolon --help`.
 
 - `docs/PROTOCOL.md`: what goes over the network, and how it is encrypted
 - `linux/build.sh`: build the PC program (Qt 6, libxkbcommon, wayland, openssl, libpulse, dbus)
+- `linux/kde`: two small plugins for Dolphin (KDE Frameworks 6), built as well if KIO is installed
 - `linux/tests/run.sh`: all tests of the PC program, with an independent phone in Python and a desktop of their own
 - `cd android && ./gradlew testDebugUnitTest`: gestures and simulated hands, prints the measurements
 - `linux/build/symbolon --log FILE --store FILE --port 47999 --accept-all`: writes down what it would do and leaves the

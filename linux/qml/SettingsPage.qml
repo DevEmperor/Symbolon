@@ -58,6 +58,7 @@ Page {
     Switch { key: "openLinks"; text: "Open links from the phone at once" }
     Switch { key: "clipboardToPhone"; text: "Copy to the phone's clipboard as well"; detail: "Passwords from password managers are left out." }
     Switch { key: "clipboardFromPhone"; text: "Take over the clipboard of the phone" }
+    Switch { visible: app.dolphin; key: "showInDolphin"; text: "Show the phone in the sidebar of Dolphin"; detail: "While it is connected and allows access to its files." }
 
     Heading { text: "Shown on this PC" }
     Switch { key: "showNotifications"; text: "Notifications of the phone" }
