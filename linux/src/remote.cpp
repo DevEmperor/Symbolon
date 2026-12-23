@@ -73,19 +73,19 @@ void Remote::storage(const QString &nameOrHost, QString &address, QString &name,
 {
     Phone *phone = find(nameOrHost);
     if (!phone) {
-        problem = QStringLiteral("This phone is not paired any more.");
+        problem = QStringLiteral("This phone is not paired any more");
         return;
     }
     name = phone->name();
     const QString can = phone->can().value(QStringLiteral("files"), QStringLiteral("yes")).toString();
     if (!phone->connected())
-        problem = QStringLiteral("%1 is not connected.").arg(name);
+        problem = QStringLiteral("%1 is not connected").arg(name);
     else if (can != QLatin1String("yes"))
-        problem = QStringLiteral("%1 does not allow access to its files. You can change that in the settings of Symbolon on the phone.").arg(name);
+        problem = QStringLiteral("%1 does not allow access to its files. You can change that in the settings of Symbolon on the phone").arg(name);
     else if (const QUrl url = phone->files()->serve({}); url.isValid())
         address = url.toString(QUrl::FullyEncoded);
     else
-        problem = QStringLiteral("The files of %1 could not be reached.").arg(name);
+        problem = QStringLiteral("The files of %1 could not be reached").arg(name);
 }
 
 // Tests press the buttons of the window this way: test-call messages open 4, test-read files entries

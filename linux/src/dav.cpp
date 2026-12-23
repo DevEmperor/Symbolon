@@ -236,7 +236,7 @@ private:
             return answer(200, "OK", {}, {{"Allow", "OPTIONS, PROPFIND, GET, HEAD, PUT, MKCOL, DELETE, MOVE, COPY"}, {"MS-Author-Via", "DAV"}});
         const std::optional<Place> place = find(m_target);
         if (!place)
-            return m_roots.isEmpty() && m_target.startsWith('/' + m_server->m_secret.toLatin1()) ? refuse(503, "Service Unavailable", QStringLiteral("The phone is not connected."))
+            return m_roots.isEmpty() && m_target.startsWith('/' + m_server->m_secret.toLatin1()) ? refuse(503, "Service Unavailable", QStringLiteral("The phone is not connected"))
                                                                                                 : refuse(404, "Not Found");
         if (m_method == "PROPFIND")
             return list(*place);
@@ -272,7 +272,7 @@ private:
         if (place.parts.isEmpty()) {
             text += describe({}, {{QStringLiteral("folder"), true}});
             if (roots().isEmpty())
-                return refuse(503, "Service Unavailable", QStringLiteral("The phone is not connected."));
+                return refuse(503, "Service Unavailable", QStringLiteral("The phone is not connected"));
             for (const QJsonValue root : roots()) {
                 if (below)
                     text += describe({root[QStringLiteral("name")].toString()}, root.toObject());
@@ -305,7 +305,7 @@ private:
         if (!entry)
             return refuse(404, "Not Found");
         if ((*entry)[QStringLiteral("folder")].toBool())
-            return refuse(405, "Method Not Allowed", QStringLiteral("This is a folder."));
+            return refuse(405, "Method Not Allowed", QStringLiteral("This is a folder"));
         const qint64 size = (*entry)[QStringLiteral("size")].toInteger();
         qint64 first = 0;
         qint64 last = size - 1;
@@ -341,7 +341,7 @@ private:
     {
         const std::optional<QJsonObject> there = look(place.path);
         if (there && (*there)[QStringLiteral("folder")].toBool())
-            return refuse(405, "Method Not Allowed", QStringLiteral("This is a folder."));
+            return refuse(405, "Method Not Allowed", QStringLiteral("This is a folder"));
         QString error;
         if (m_chunked) {
             // the phone wants to know the size in advance

@@ -72,7 +72,7 @@ private:
         connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
             const QDBusPendingReply<int, QString> reply = *watcher;
             if (reply.isError())
-                Q_EMIT error(QStringLiteral("Symbolon is not running any more."));
+                Q_EMIT error(QStringLiteral("Symbolon is not running any more"));
             else if (reply.argumentAt<0>() != 0)
                 Q_EMIT error(reply.argumentAt<1>().trimmed());
             watcher->deleteLater();

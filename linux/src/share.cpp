@@ -125,7 +125,7 @@ void Share::received(Phone *phone, const Message &message)
     } else if (type == QLatin1String("text")) {
         clipboardArrived(message);
         m_services.notifier->show({.id = QStringLiteral("text-") + phone->hexId(), .title = tr("Text from %1").arg(phone->name()),
-                                   .body = message.text("text").left(400) + tr("\nIt is on the clipboard.")});
+                                   .body = message.text("text").left(400) + tr("\nIt is on the clipboard")});
     } else if (type == QLatin1String("link")) {
         const QUrl url(message.text("url"), QUrl::StrictMode);
         static const QStringList allowed = {QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("mailto"), QStringLiteral("geo")};

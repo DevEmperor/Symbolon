@@ -178,7 +178,7 @@ void PcStatus::ring(bool on, const QString &phoneName)
         m_ringLimit.start();
         m_services.notifier->show({.id = QStringLiteral("ring"),
                                    .title = tr("Here I am"),
-                                   .body = tr("%1 is looking for this PC.").arg(phoneName),
+                                   .body = tr("%1 is looking for this PC").arg(phoneName),
                                    .actions = {{QStringLiteral("stop"), tr("Stop the sound")}, {QStringLiteral("default"), tr("Stop the sound")}},
                                    .urgent = true,
                                    .stays = true,

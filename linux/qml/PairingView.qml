@@ -32,8 +32,8 @@ Item {
         }
         Note {
             width: parent.width
-            text: app.pairingAccepted ? "Now confirm on the phone as well."
-                                      : "If so, this phone may control this PC and exchange files with it from now on."
+            text: app.pairingAccepted ? "Now confirm on the phone as well"
+                                      : "If so, this phone may control this PC and exchange files with it from now on"
             font.pixelSize: 14
             horizontalAlignment: Text.AlignHCenter
         }

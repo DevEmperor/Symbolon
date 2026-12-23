@@ -29,7 +29,7 @@ Item {
         visible: !missing.blocked && page.list.length === 0
         y: page.height * 0.36
         title: "No notifications"
-        text: "What appears on " + page.phone.name + " is shown here as well."
+        text: "What appears on " + page.phone.name + " is shown here as well"
     }
 
     ListView {

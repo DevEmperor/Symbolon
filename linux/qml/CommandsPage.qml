@@ -26,7 +26,7 @@ Page {
     Empty {
         visible: page.list.length === 0
         title: "No commands yet"
-        text: "A command that you add here appears on the phone with its name. One tap there runs it on this PC and shows what it answers."
+        text: "A command that you add here appears on the phone with its name. One tap there runs it on this PC and shows what it answers"
         action: "Add command"
         onClicked: page.edit(null)
     }
@@ -57,7 +57,7 @@ Page {
         visible: page.list.length > 0
         topPadding: 14
         width: parent.width
-        text: "The phone can only run what is written here."
+        text: "The phone can only run what is written here"
     }
 
     PopupMenu {

@@ -138,7 +138,7 @@ protected:
     }
 
 private:
-    static WorkerResult notRunning() { return WorkerResult::fail(ERR_WORKER_DEFINED, QStringLiteral("Symbolon is not running on this PC.")); }
+    static WorkerResult notRunning() { return WorkerResult::fail(ERR_WORKER_DEFINED, QStringLiteral("Symbolon is not running on this PC")); }
 
     // Runs `what` if the phone is there, and says otherwise what is wrong with it.
     template <typename What>

@@ -12,7 +12,7 @@ Page {
         visible: !page.phone.connected
         width: parent.width
         bottomPadding: 8
-        text: page.phone.name + " is not connected. It connects by itself as soon as it is in the same Wi-Fi and Symbolon is allowed to run in the background there."
+        text: page.phone.name + " is not connected. It connects by itself as soon as it is in the same Wi-Fi and Symbolon is allowed to run in the background there"
     }
 
     // --- a call ---------------------------------------------------------------------------------------------
@@ -108,7 +108,7 @@ Page {
         width: parent.width
         topPadding: 8
         visible: page.phone.connected
-        text: "You can also drop files anywhere on this window."
+        text: "You can also drop files anywhere on this window"
     }
 
     // --- what the phone plays -------------------------------------------------------------------------------

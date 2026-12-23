@@ -483,7 +483,7 @@ void Transfers::store(Transfer *transfer, const QString &target)
                 self->show(transfer, true);
             else
                 self->m_services.notifier->show({.id = noteOf(transfer), .title = tr("%1 could not be saved there").arg(failed),
-                                                 .body = tr("The folder %1 cannot be written. The file is still where it was.").arg(folder)});
+                                                 .body = tr("The folder %1 cannot be written. The file is still where it was").arg(folder)});
         });
     });
 }

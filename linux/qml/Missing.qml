@@ -13,10 +13,10 @@ Empty {
 
     visible: blocked
     title: condition === "away" ? phone.name + " is not connected" : condition === "off" ? "Switched off on the phone" : asked ? "Look at the phone" : "The phone has to allow it"
-    text: condition === "away" ? "It connects by itself as soon as it is in the same Wi-Fi."
-        : condition === "off" ? "You can switch it on in the settings of Symbolon on " + phone.name + "."
-        : asked ? "The question is waiting there."
-                : "Symbolon needs the permission " + permission + "."
+    text: condition === "away" ? "It connects by itself as soon as it is in the same Wi-Fi"
+        : condition === "off" ? "You can switch it on in the settings of Symbolon on " + phone.name
+        : asked ? "The question is waiting there"
+                : "Symbolon needs the permission " + permission
     action: condition === "permission" && !asked ? "Ask on the phone" : ""
     onClicked: {
         asked = true

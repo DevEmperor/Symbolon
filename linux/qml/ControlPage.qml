@@ -121,9 +121,9 @@ Item {
                 Text { id: what; width: parent.width; color: Theme.text; font.pixelSize: 14; wrapMode: Text.WordWrap }
                 Note { id: how; width: parent.width }
             }
-            Hint { title: "Click to tap"; text: "Hold the button for a long press. Move while holding to swipe or drag." }
-            Hint { title: "Turn the wheel to scroll"; text: "The right button goes back, and so does Escape." }
-            Hint { title: "Just type"; text: "Tap into a text field first. Ctrl+V pastes what you have copied here." }
+            Hint { title: "Click to tap"; text: "Hold the button for a long press. Move while holding to swipe or drag" }
+            Hint { title: "Turn the wheel to scroll"; text: "The right button goes back, and so does Escape" }
+            Hint { title: "Just type"; text: "Tap into a text field first. Ctrl+V pastes what you have copied here" }
         }
     }
 

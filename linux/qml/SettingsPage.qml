@@ -54,18 +54,18 @@ Page {
             onClicked: app.chooseDownloadFolder()
         }
     }
-    Switch { key: "askWhereToSave"; text: "Ask every time where to save"; detail: "The notification about a new file always offers another folder as well." }
+    Switch { key: "askWhereToSave"; text: "Ask every time where to save"; detail: "The notification about a new file always offers another folder as well" }
     Switch { key: "openLinks"; text: "Open links from the phone at once" }
-    Switch { key: "clipboardToPhone"; text: "Copy to the phone's clipboard as well"; detail: "Passwords from password managers are left out." }
+    Switch { key: "clipboardToPhone"; text: "Copy to the phone's clipboard as well"; detail: "Passwords from password managers are left out" }
     Switch { key: "clipboardFromPhone"; text: "Take over the clipboard of the phone" }
-    Switch { visible: app.dolphin; key: "showInDolphin"; text: "Show the phone in the sidebar of Dolphin"; detail: "While it is connected and allows access to its files." }
+    Switch { visible: app.dolphin; key: "showInDolphin"; text: "Show the phone in the sidebar of Dolphin"; detail: "While it is connected and allows access to its files" }
 
     Heading { text: "Shown on this PC" }
     Switch { key: "showNotifications"; text: "Notifications of the phone" }
     Names { visible: settings.showNotifications && entries.length > 0; key: "quietApps"; title: "No pop-ups" }
     Switch { key: "showCalls"; text: "Incoming calls" }
     Switch { key: "pauseOnCall"; text: "Pause music during a call" }
-    Switch { key: "phoneMedia"; text: "Music of the phone in the media controls"; detail: "Media keys and the player of the panel work with it." }
+    Switch { key: "phoneMedia"; text: "Music of the phone in the media controls"; detail: "Media keys and the player of the panel work with it" }
     Switch { key: "lowBattery"; text: "Tell me when the battery of the phone is nearly empty" }
 
     Heading { text: "Shown on the phone" }
@@ -89,9 +89,9 @@ Page {
         checked: !app.paused
         onClicked: app.paused = !checked
     }
-    Switch { key: "allowBrowsing"; text: "Look through my home folder"; detail: "Hidden files and everything outside of it stay invisible." }
-    Switch { key: "allowPower"; text: "Restart, shut down, put to sleep"; detail: "Locking the screen always works." }
-    Switch { key: "allowUnlock"; text: "Unlock the screen"; detail: "Whoever can open Symbolon on the phone can then unlock this PC without its password." }
+    Switch { key: "allowBrowsing"; text: "Look through my home folder"; detail: "Hidden files and everything outside of it stay invisible" }
+    Switch { key: "allowPower"; text: "Restart, shut down, put to sleep"; detail: "Locking the screen always works" }
+    Switch { key: "allowUnlock"; text: "Unlock the screen"; detail: "Whoever can open Symbolon on the phone can then unlock this PC without its password" }
 
     Heading { text: "This program" }
     Toggle {
@@ -138,7 +138,7 @@ Page {
     Dialog {
         id: remove
         property string phone
-        text: "To use it again, you have to pair it once more."
+        text: "To use it again, you have to pair it once more"
         accept: "Remove"
         onAccepted: app.forget(phone)
     }

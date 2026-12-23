@@ -133,7 +133,7 @@ Item {
         visible: page.ready && page.files.entries.length === 0 && !page.files.loading
         y: page.height * 0.4
         title: page.files.error ? "This folder cannot be shown" : page.files.photos ? "No photos" : "This folder is empty"
-        text: page.files.error ? page.files.error : page.files.photos ? "Photos and videos on the phone appear here." : "Drop files here to copy them to the phone."
+        text: page.files.error ? page.files.error : page.files.photos ? "Photos and videos on the phone appear here" : "Drop files here to copy them to the phone"
     }
 
     // --- a folder -------------------------------------------------------------------------------------------
@@ -364,7 +364,7 @@ Item {
     Dialog {
         id: remove
         property var paths: []
-        text: "This cannot be undone."
+        text: "This cannot be undone"
         accept: "Delete"
         onAccepted: {
             page.files.remove(paths)

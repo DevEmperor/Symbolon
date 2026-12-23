@@ -152,7 +152,7 @@ Item {
         visible: right.visible && page.messages.thread === 0
         y: right.height * 0.36
         title: "Choose a conversation"
-        text: "To write to somebody new, enter a name or a number on the left."
+        text: "To write to somebody new, enter a name or a number on the left"
     }
     Item {
         id: right
