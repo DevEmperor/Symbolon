@@ -37,6 +37,7 @@ somebody in between has one guess in a million and cannot search for matching co
 * mac of PAIR_REVEAL: `HMAC(pairKey, "phone" ‖ phoneId ‖ confirmed)`; mac of PAIR_STATE: `HMAC(pairKey, "pc" ‖ phoneId ‖ state)`
 * Both people-facing sides confirm the code. The PC keeps the key once both have; the phone once it receives state 1.
 * The phone repeats its packets; the PC only answers.
+* After five attempts that lead to nothing, the PC closes pairing until it is opened there again.
 
 ## Session (every connection)
 
@@ -141,7 +142,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `phone-screen` | width, height |
 | `battery` | level (-1 = not shown on the PC), charging |
 | `signal` | network, bars |
-| `clipboard` | text, or a PNG. asked = sent on purpose |
+| `clipboard` | text, or a PNG. asked = somebody pressed a button for it, otherwise it follows the switch. secret = marked as such by the app it comes from (a password) |
 | `clipboard-wanted` | |
 | `text`, `link` | text, url: shared from another app |
 | `ping`, `ring-pc`, `ringing` | on |

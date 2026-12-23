@@ -228,8 +228,11 @@ Laser::Laser(const Services &services, Phones *phones, std::function<void(double
     m_silence.setSingleShot(true);
     m_silence.setInterval(4000);
     connect(&m_silence, &QTimer::timeout, this, &Laser::off);
-    connect(phones, &Phones::disconnected, this, &Laser::off);
-    connect(phones, &Phones::received, this, [this](Phone *, const Message &message) {
+    connect(phones, &Phones::disconnected, this, [this](Phone *phone) {
+        if (phone == m_phone)
+            off();
+    });
+    connect(phones, &Phones::received, this, [this](Phone *phone, const Message &message) {
         if (message.type() == QLatin1String("slide"))
             return m_turnSlide(message.body[QStringLiteral("next")].toBool());
         if (message.type() != QLatin1String("laser"))
@@ -238,6 +241,7 @@ Laser::Laser(const Services &services, Phones *phones, std::function<void(double
             return off();
         if (!m_on)
             on();
+        m_phone = phone;
         m_silence.start();
         const double dx = message.body[QStringLiteral("dx")].toDouble();
         const double dy = message.body[QStringLiteral("dy")].toDouble();

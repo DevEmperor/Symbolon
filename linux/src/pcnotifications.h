@@ -3,6 +3,8 @@
 
 #include "phones.h"
 
+#include <QElapsedTimer>
+#include <QHash>
 #include <QImage>
 
 #include <atomic>
@@ -26,6 +28,7 @@ public:
         QString title;
         QString text;
         QImage image;
+        quint32 replaces = 0;  // the number of the one that it changes
     };
 
 private:
@@ -41,7 +44,10 @@ private:
     std::thread m_thread;
     std::atomic<bool> m_running = false;
     int m_number = 0;
+    QHash<QString, int> m_newest;                       // by program
+    QHash<std::pair<QString, quint32>, int> m_numbers;  // by program and the number it has on this PC
     QStringList m_last;  // several in a row with the same words
+    QElapsedTimer m_lastTime;
 };
 
 }  // namespace symbolon

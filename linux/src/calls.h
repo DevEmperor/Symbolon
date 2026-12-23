@@ -14,6 +14,7 @@ class Calls : public Feature {
 
 public:
     explicit Calls(Phone *phone);
+    ~Calls() override;
 
     QString state() const { return m_state; }
     QString who() const { return m_who; }

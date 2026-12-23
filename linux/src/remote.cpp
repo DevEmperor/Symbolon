@@ -92,7 +92,9 @@ void Remote::storage(const QString &nameOrHost, QString &address, QString &name,
 bool Remote::poke(const QStringList &words, bool call, QString &answer)
 {
     QObject *object = nullptr;
-    if (words[0] == QLatin1String("phone"))
+    if (words[0] == QLatin1String("app"))
+        object = m_app;
+    else if (words[0] == QLatin1String("phone"))
         object = m_app->current();
     else if (words[0] == QLatin1String("commands"))
         object = m_app->commands();

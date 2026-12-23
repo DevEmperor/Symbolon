@@ -21,8 +21,11 @@ QVariantList PhoneNotifications::list() const
         entries.append(&entry);
     std::ranges::sort(entries, std::greater(), &Entry::time);
     QVariantList list;
-    for (const Entry *entry : std::as_const(entries))
-        list.append(entry->shown);
+    for (const Entry *entry : std::as_const(entries)) {
+        QVariantMap shown = entry->shown;
+        shown[QStringLiteral("time")] = timeText(entry->time);  // today becomes yesterday
+        list.append(shown);
+    }
     return list;
 }
 
@@ -68,7 +71,7 @@ void PhoneNotifications::arrived(const Message &message)
     entry.time = message.body[QStringLiteral("time")].toInteger();
     entry.shown = {
         {QStringLiteral("key"), key}, {QStringLiteral("app"), app}, {QStringLiteral("title"), title}, {QStringLiteral("text"), text},
-        {QStringLiteral("time"), timeText(entry.time)}, {QStringLiteral("clearable"), message.body[QStringLiteral("clearable")].toBool()},
+        {QStringLiteral("clearable"), message.body[QStringLiteral("clearable")].toBool()},
         {QStringLiteral("reply"), message.text("reply")}, {QStringLiteral("replyLabel"), message.text("replyLabel")}, {QStringLiteral("actions"), message.body[QStringLiteral("actions")].toArray().toVariantList()},
         {QStringLiteral("icon"), dataUrl(message.blob)}, {QStringLiteral("code"), code},
     };

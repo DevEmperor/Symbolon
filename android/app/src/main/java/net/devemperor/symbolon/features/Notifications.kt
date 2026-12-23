@@ -224,6 +224,8 @@ class Notifications(hub: Hub) : Feature(hub) {
             .setSubText(listOf(message.text("app"), pc.pc.name).filter { it.isNotEmpty() && it != title }.joinToString())
             .setLargeIcon(icon)
             .setAutoCancel(true)
+            // one that only changes, such as the progress of a download, does not sound again
+            .setOnlyAlertOnce(true)
             .build())
     }
 

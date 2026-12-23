@@ -57,6 +57,7 @@ private:
         bool faded = false;    // has left the screen without the user having done anything
         QElapsedTimer since;   // the last time it asked for attention
     };
+    void askWhatItCan();
     void send(const QString &id);
     void withdraw(uint number);
     QString idOf(uint number) const;

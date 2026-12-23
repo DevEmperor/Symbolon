@@ -30,7 +30,9 @@ Share::Share(const Services &services, Phones *phones, Desktop *desktop, QObject
     m_settle.setSingleShot(true);
     m_settle.setInterval(200);
     connect(&m_settle, &QTimer::timeout, this, &Share::clipboardChanged);
-    connect(desktop->clipboard(), &Clipboard::changed, this, [this] {
+    connect(desktop->clipboard(), &Clipboard::changed, this, [this, desktop] {
+        // a program that is closed takes its content with it; the clipboard history then puts the same there again
+        m_emptied |= desktop->clipboard()->formats().isEmpty();
         m_changedAt = QDateTime::currentDateTime();
         m_settle.start();
     });
@@ -39,9 +41,14 @@ Share::Share(const Services &services, Phones *phones, Desktop *desktop, QObject
         // copied shortly before the phone came into reach
         if (!m_services.settings->on("clipboardToPhone") || !m_changedAt.isValid() || m_changedAt.secsTo(QDateTime::currentDateTime()) > 600 || m_desktop->clipboard()->holdsSecret())
             return;
-        readClipboard([phone = QPointer(phone)](const QJsonObject &body, const QByteArray &blob) {
-            if (phone && !body.isEmpty())
-                phone->send(QStringLiteral("clipboard"), body, blob);
+        // it has got it already, and may have copied something else since then
+        if (m_sentAt.value(phone->hexId()) >= m_changedAt)
+            return;
+        readClipboard([this, phone = QPointer(phone)](const QJsonObject &body, const QByteArray &blob) {
+            if (!phone || body.isEmpty())
+                return;
+            m_sentAt[phone->hexId()] = QDateTime::currentDateTime();
+            phone->send(QStringLiteral("clipboard"), body, blob);
         });
     });
 }
@@ -73,8 +80,15 @@ void Share::clipboardChanged()
         if (body.isEmpty())
             return;
         const QByteArray hash = hashOf(body[QStringLiteral("text")].toString().toUtf8() + blob);
-        if (hash == std::exchange(m_last, hash))
+        // copied once more on purpose, it goes over the line again
+        const bool again = !std::exchange(m_emptied, false) && m_lastTime.isValid() && m_lastTime.hasExpired(2000);
+        if (hash == std::exchange(m_last, hash) && !again)
             return;
+        m_lastTime.start();
+        for (const Phone *phone : m_phones->all()) {
+            if (phone->connected())
+                m_sentAt[phone->hexId()] = QDateTime::currentDateTime();
+        }
         m_phones->broadcast(QStringLiteral("clipboard"), body, blob);
     });
 }
@@ -147,6 +161,8 @@ void Share::clipboardArrived(const Message &message)
 {
     const QByteArray text = message.text("text").toUtf8();
     m_last = hashOf(text + message.blob);
+    m_lastTime.start();
+    m_changedAt = {};  // what was copied on this PC before is gone
     if (!text.isEmpty())
         copy({{QStringLiteral("text/plain"), text}});
     else if (!message.blob.isEmpty() && !QImage::fromData(message.blob).isNull())

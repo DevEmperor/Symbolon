@@ -5,6 +5,7 @@
 #include "phones.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QUrl>
 
@@ -33,7 +34,10 @@ private:
     Desktop *const m_desktop;
     QTimer m_settle;       // some programs set the clipboard several times in a row
     QByteArray m_last;     // hash of what went over the line last, in either direction
+    QElapsedTimer m_lastTime;
+    bool m_emptied = false;
     QDateTime m_changedAt;
+    QHash<QString, QDateTime> m_sentAt;  // by phone
 };
 
 }  // namespace symbolon

@@ -170,6 +170,20 @@ void Desktop::performAction(int action)
     });
 }
 
+// Many programs offer a picture in twenty formats and only make each of them when it is asked for. One is enough.
+static QStringList worthSaving(const QStringList &formats)
+{
+    QStringList few;
+    QString picture;
+    for (const QString &format : formats) {
+        if (!format.startsWith(QLatin1String("image/")) && format != QLatin1String("application/x-qt-image"))
+            few += format;
+        else if (picture.isEmpty() || format == QLatin1String("image/png"))
+            picture = format;
+    }
+    return picture.isEmpty() ? few : few << picture;
+}
+
 void Desktop::performTask(int token, int task, int number, const QString &text)
 {
     switch (task) {
@@ -195,7 +209,10 @@ void Desktop::performTask(int token, int task, int number, const QString &text)
             break;
         }
         // The engine waits until the old content is safe and the text is in its place.
-        m_clipboard->read(m_clipboard->formats(), [this, token, text](const Clipboard::Content &content) {
+        m_pasting = token;
+        m_clipboard->read(worthSaving(m_clipboard->formats()), [this, token, text](const Clipboard::Content &content) {
+            if (m_pasting != token)
+                return;  // it took so long that nobody waits for it any more
             m_saved = content;
             m_borrowed = true;
             m_clipboard->setText(text, true);
@@ -204,6 +221,7 @@ void Desktop::performTask(int token, int task, int number, const QString &text)
         return;
     }
     case Engine::RestoreClipboard:
+        m_pasting = 0;
         m_restoreTimer.start();
         break;
     default:

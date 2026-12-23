@@ -6,6 +6,7 @@
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 
 #include <utility>
 
@@ -48,7 +49,23 @@ Notifier::Notifier(QObject *parent) : QObject(parent)
     bus.connect(kService, kPath, kService, QStringLiteral("NotificationReplied"), this, SLOT(replied(uint, QString)));
     bus.connect(kService, kPath, kService, QStringLiteral("NotificationClosed"), this, SLOT(closed(uint, uint)));
     bus.connect(kService, kPath, kService, QStringLiteral("ActivationToken"), this, SLOT(activationToken(uint, QString)));
-    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call(QStringLiteral("GetCapabilities")), 5000), this);
+    askWhatItCan();
+    // the desktop may start later than this program, or start again
+    auto *service = new QDBusServiceWatcher(kService, bus, QDBusServiceWatcher::WatchForRegistration, this);
+    connect(service, &QDBusServiceWatcher::serviceRegistered, this, [this] {
+        askWhatItCan();
+        // its numbers begin anew, and what was on the screen is gone
+        const auto before = std::exchange(m_shown, {});
+        for (auto it = before.begin(); it != before.end(); ++it) {
+            if (it->note.stays)
+                show(it->note);
+        }
+    });
+}
+
+void Notifier::askWhatItCan()
+{
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call(QStringLiteral("GetCapabilities")), 5000), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
         const QDBusPendingReply<QStringList> reply = *watcher;
         if (reply.isValid())

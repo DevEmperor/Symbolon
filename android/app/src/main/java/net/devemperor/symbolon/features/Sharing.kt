@@ -180,7 +180,13 @@ class Sharing(hub: Hub) : Feature(hub) {
                         while (left > 0) {
                             val n = fill(input, buffer, left)
                             if (n <= 0) throw IOException(context.getString(R.string.files_unreadable))
-                            stream.write(buffer, n)
+                            try {
+                                stream.write(buffer, n)
+                            } catch (e: IOException) {
+                                // a PC that does not want any more says why before it hangs up
+                                val reason = runCatching { stream.readMessage().text("error") }.getOrDefault("")
+                                throw if (reason.isEmpty()) e else Refused(reason)
+                            }
                             left -= n
                             advance(transfer.id, n)
                         }
@@ -273,7 +279,11 @@ class Sharing(hub: Hub) : Feature(hub) {
                 while (left > 0) {
                     val piece = stream.read()
                     if (piece.isEmpty() || piece.size > left) throw IOException("Strange piece")
-                    output.write(piece)
+                    try {
+                        output.write(piece)
+                    } catch (_: IOException) {
+                        throw Refused(context.getString(R.string.phone_full))
+                    }
                     left -= piece.size
                     advance(transfer, piece.size)
                 }
@@ -366,7 +376,7 @@ class Sharing(hub: Hub) : Feature(hub) {
         }
     }
 
-    /** The PC has said why it does not take the files. */
+    /** Carries a sentence that the user can read, from this phone or from the PC. */
     private class Refused(reason: String) : IOException(reason)
 
     /** From now on, the transfer can be cancelled. Perhaps it already was while the connection was being made. */

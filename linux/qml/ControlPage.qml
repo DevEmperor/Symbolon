@@ -8,8 +8,20 @@ Item {
     readonly property bool ready: !missing.blocked
     readonly property size screen: phone.screen.width > 0 ? phone.screen : Qt.size(1080, 2340)
 
-    onReadyChanged: if (ready) phone.input("begin")
-    Component.onDestruction: if (phone) phone.input("end")
+    // the phone that is being controlled; another one can be chosen at any time
+    property var held: null
+    function hold(which) {
+        if (held === which)
+            return
+        if (held)
+            held.input("end")
+        held = which
+        if (held)
+            held.input("begin")
+    }
+    onReadyChanged: hold(ready ? phone : null)
+    onPhoneChanged: hold(ready ? phone : null)
+    Component.onDestruction: if (held) held.input("end")
 
     PageTitle {
         id: head
@@ -84,6 +96,7 @@ Item {
                     tell()
                     page.phone.input("up")
                 }
+                onCanceled: page.phone.input("up")
                 onWheel: event => {
                     tell()
                     page.phone.input("scroll", { dx: event.angleDelta.x * 0.8, dy: event.angleDelta.y * 0.8 })

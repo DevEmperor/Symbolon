@@ -262,10 +262,16 @@ def main():
         phone.send()
         expect(phone.receive() is not None, "a replayed greeting changes nothing")
 
+        # a long text, and the app is left at once
+        start = len(read_log(log))
+        phone.event(3, b"a" * 300)
         phone.send(2)
         time.sleep(0.1)
         while phone.wait(0x30, 0.05):  # answers that nobody has read yet
             pass
+        time.sleep(1.2)
+        typed = [l for l in read_log(log)[start:] if l[1:] == ["key", "30", "1"]]
+        expect(len(typed) == 300, f"what was sent before is still typed to its end: {len(typed)}")
         phone.send()
         expect(phone.receive(0.2) is None, "after the goodbye the session is over")
         expect(phone.connect(), "and a new one starts at once")

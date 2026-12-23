@@ -46,6 +46,7 @@ private:
     std::unique_ptr<Clipboard> m_clipboard;
     Clipboard::Content m_saved;
     bool m_borrowed = false;
+    int m_pasting = 0;  // the task that is waiting for the old content
     QTimer m_restoreTimer;
 };
 

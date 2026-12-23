@@ -11,10 +11,12 @@ import hashlib
 import http.client
 import json
 import os
+import shutil
 import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -81,6 +83,24 @@ def saving(pc, phone, desktop):
     until(lambda: notes.find("note.txt"))
     pc.command("test-save", os.path.join(target, "shopping.txt"))
     expect(until(lambda: os.path.exists(os.path.join(target, "shopping.txt"))), "a single file can get a new name")
+    upload(phone, [("list.txt", b"another")])
+    until(lambda: notes.find("list.txt"))
+    pc.command("test-save", os.path.join(target, "shopping.txt"))
+    expect(until(lambda: os.path.exists(os.path.join(target, "shopping (2).txt"))) and open(os.path.join(target, "shopping.txt")).read() == "text",
+           "a name that is taken does not replace what is there")
+    os.makedirs(os.path.join(pc.folder, "empty"))
+    pc.command("send", os.path.join(pc.folder, "empty"))
+    expect(until(lambda: notes.find("Nothing was sent")), "sending an empty folder says that there is nothing in it")
+    # to another disk, which the memory of the PC is
+    memory = tempfile.mkdtemp(prefix="symbolon-", dir="/dev/shm")
+    try:
+        upload(phone, [("album/one.txt", b"1"), ("album/more/two.txt", b"2")])
+        until(lambda: notes.find("2 files received"))
+        pc.command("test-save", memory)
+        expect(until(lambda: os.path.exists(os.path.join(memory, "album/more/two.txt"))) and until(lambda: not os.path.exists(os.path.join(pc.downloads, "album"))),
+               "a folder also moves to another disk")
+    finally:
+        shutil.rmtree(memory)
 
     upload(phone, [("stuck.txt", b"text")])
     until(lambda: notes.find("stuck.txt"))
@@ -201,8 +221,18 @@ def messages(pc, phone, desktop):
     pc.call("messages", "sendText", "Hello Anna")
     sent = phone.wait("sms-send")[0]
     expect(sent and sent["to"] == ["+49 30 1234567"] and sent["text"] == "Hello Anna" and pc.read("messages", "sending"), "a message is sent")
+    pc.call("messages", "setDraft", "And another thing")
     phone.say("sms-sent", ok=False, error="No signal")
     expect(until(lambda: pc.read("messages", "error") == "No signal") and not pc.read("messages", "sending"), "a problem is shown")
+    expect(pc.read("messages", "draft") == "Hello Anna\nAnd another thing", "what did not go out comes back, before what has been typed since")
+    pc.call("messages", "sendText", "Hello again")
+    pc.call("messages", "setDraft", "typed while sending")
+    phone.say("sms-sent", ok=True, error="")
+    expect(until(lambda: pc.read("messages", "sending") is False) and pc.read("messages", "draft") == "typed while sending", "what is typed while sending stays")
+    pc.call("messages", "open", 8)
+    expect(pc.read("messages", "draft") == "", "another conversation has a draft of its own")
+    pc.call("messages", "open", 7)
+    expect(pc.read("messages", "draft") == "typed while sending", "and the first one keeps it")
 
     pc.call("messages", "searchContacts", "da")
     expect(phone.wait("contacts", query="da")[0], "looking for somebody")
@@ -677,6 +707,12 @@ def commands(pc, phone, desktop):
     expect(len(phone.wait("commands")[0]["commands"]) == 2, "one less")
     phone.say("run-command", id="rm -rf /")
     expect(not phone.wait("command-output", 0.5)[0], "anything else is not run")
+    left = os.path.join(pc.folder, "left")
+    pc.call("commands", "save", "", "Behind", f"(sleep 0.5; echo later; echo again; touch {left}) & echo now", False)
+    behind = phone.wait("commands")[0]["commands"][-1]["id"]
+    phone.say("run-command", id=behind)
+    expect(output(behind) == ("now\n", 0), "a command that leaves something running is over at once")
+    expect(until(lambda: os.path.exists(left)), "and what it has left may go on talking")
 
 
 def power(pc, phone, desktop):
@@ -728,10 +764,10 @@ def pen(pc, phone, desktop):
 
 
 def pc_notifications(pc, phone, desktop):
-    def show(app, title, text, hints=None):
+    def show(app, title, text, hints=None, replaces=0):
         # as any other program would do it
-        bus().call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
-                        GLib.Variant("(susssasa{sv}i)", (app, 0, "", title, text, [], hints or {}, -1)), None, 0, 2000, None)
+        return bus().call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+                               GLib.Variant("(susssasa{sv}i)", (app, replaces, "", title, text, [], hints or {}, -1)), None, 0, 2000, None).unpack()[0]
 
     show("Mail", "Not yet", "")
     expect(not phone.wait("pc-notification", 0.6)[0], "nothing is sent unless it is wanted")
@@ -746,6 +782,16 @@ def pc_notifications(pc, phone, desktop):
     show("Mail", "New message", "From <b>Anna</b> &amp; Ben")
     show("Music", "Next song", "")
     expect(phone.wait("pc-notification")[0]["app"] == "Music", "the same one twice is sent once")
+    number = show("Copy", "10 %", "")
+    show("Copy", "20 %", "", replaces=number)
+    show("Copy", "30 %", "", replaces=number)
+    numbers = {(phone.wait("pc-notification", app="Copy")[0] or {}).get("id") for _ in range(3)}
+    expect(len(numbers) == 1 and None not in numbers, f"one that changes stays one: {numbers}")
+    show("Timer", "Time is up", "")
+    phone.wait("pc-notification", app="Timer")
+    time.sleep(3.2)
+    show("Timer", "Time is up", "")
+    expect(phone.wait("pc-notification", app="Timer")[0], "the same words later are a new one")
     phone.say("notification", key="9", app="Chat", package="c", time=0, clearable=True, title="From the phone", text="")
     until(lambda: desktop.notifications.find("From the phone"))
     expect(not phone.wait("pc-notification", 0.6)[0], "what comes from the phone does not go back")
@@ -831,6 +877,20 @@ def switches(pc, phone, desktop):
     expect(until(lambda: list(saver.held.values()) == ["Symbolon"]), "or stays on while the phone steers")
     switch("keepAwake", "false")
     expect(until(lambda: not saver.held), "until it is switched off")
+
+    # somebody tries one code after the other
+    pc.call("app", "openPairing")
+    guesser = pointer.Phone()
+
+    def attempt():
+        answer = guesser.ask(pointer.packet(0x10, guesser.id, os.urandom(32), pointer.string("Guesser")), 0x11)
+        return answer[16] if answer else None
+
+    tries = [attempt() for _ in range(6)]
+    expect(tries == [0, 0, 0, 0, 0, 1], f"after five attempts pairing is closed: {tries}")
+    expect(until(lambda: pc.read("app", "pairingOpen") is False), "the window knows it, too")
+    pc.call("app", "openPairing")
+    expect(attempt() == 0, "and it can be opened again")
 
 
 def main():

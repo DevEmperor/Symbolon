@@ -137,7 +137,9 @@ void PcStatus::screenLocked(bool locked)
 
 void PcStatus::prepareForSleep(bool sleeping)
 {
-    if (!sleeping)
+    if (sleeping)
+        emit fallsAsleep();
+    else
         emit woke();
 }
 

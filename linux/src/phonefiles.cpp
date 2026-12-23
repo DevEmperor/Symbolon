@@ -15,6 +15,7 @@
 #include <QPointer>
 #include <QQuickTextureFactory>
 #include <QStandardPaths>
+#include <QStorageInfo>
 
 #include <algorithm>
 
@@ -34,8 +35,10 @@ struct Remote {
 };
 
 // Everything in a folder of the phone. Returns the reason if something cannot be read.
-QString collect(PhoneDisk &disk, const QJsonObject &entry, const QString &name, QList<Remote> &files, int depth = 0)
+QString collect(PhoneDisk &disk, const QJsonObject &entry, const QString &name, QList<Remote> &files, const TransferJob &job, int depth = 0)
 {
+    if (job.state != TransferJob::Running)
+        return {};
     const QString path = entry[QStringLiteral("path")].toString();
     if (!entry[QStringLiteral("folder")].toBool()) {
         files.append({path, name, entry[QStringLiteral("size")].toInteger(), entry[QStringLiteral("time")].toInteger()});
@@ -49,7 +52,7 @@ QString collect(PhoneDisk &disk, const QJsonObject &entry, const QString &name, 
     if (!answer[QStringLiteral("ok")].toBool())
         return answer[QStringLiteral("error")].toString();
     for (const QJsonValue child : answer[QStringLiteral("entries")].toArray()) {
-        if (const QString error = collect(disk, child.toObject(), name + u'/' + child[QStringLiteral("name")].toString(), files, depth + 1); !error.isEmpty())
+        if (const QString error = collect(disk, child.toObject(), name + u'/' + child[QStringLiteral("name")].toString(), files, job, depth + 1); !error.isEmpty())
             return error;
     }
     return {};
@@ -59,8 +62,12 @@ void download(PhoneDisk &disk, const QList<Remote> &files, const QString &folder
 {
     if (!QDir().mkpath(folder))
         return job.finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The folder %1 cannot be written").arg(folder));
+    if (QStorageInfo(folder).bytesAvailable() < job.total)
+        return job.finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "There is not enough space on the PC"));
     QHash<QString, QString> tops;
     for (const Remote &entry : files) {
+        if (job.state != TransferJob::Running)
+            return;
         const QString wanted = harmless(entry.name);
         const QString top = wanted.section(u'/', 0, 0);
         if (!tops.contains(top) || !wanted.contains(u'/'))
@@ -76,9 +83,8 @@ void download(PhoneDisk &disk, const QList<Remote> &files, const QString &folder
             job.done += static_cast<qint64>(piece.size());
             return written && job.state == TransferJob::Running;
         });
-        if (!written)
+        if (!written || !file.flush())
             error = QCoreApplication::translate("Transfer", "There is not enough space on the PC");
-        file.flush();
         if (entry.time > 0)
             file.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.time), QFileDevice::FileModificationTime);
         file.close();
@@ -96,6 +102,9 @@ void download(PhoneDisk &disk, const QList<Remote> &files, const QString &folder
 
 void uploadTo(PhoneDisk &disk, const QList<LocalFile> &files, const QString &folder, TransferJob &job)
 {
+    // cancelled while it was waiting for its turn
+    if (job.state != TransferJob::Running)
+        return;
     const QJsonObject there = disk.ask({{QStringLiteral("op"), QStringLiteral("list")}, {QStringLiteral("path"), folder}, {QStringLiteral("hidden"), true}});
     if (!there[QStringLiteral("ok")].toBool())
         return job.finish(TransferJob::Failed, there[QStringLiteral("error")].toString());
@@ -106,6 +115,8 @@ void uploadTo(PhoneDisk &disk, const QList<LocalFile> &files, const QString &fol
     QStringList made;
     QByteArray piece(SecureSocket::kPiece, Qt::Uninitialized);
     for (const LocalFile &entry : files) {
+        if (job.state != TransferJob::Running)
+            return;
         const QString top = entry.name.section(u'/', 0, 0);
         if (!tops.contains(top) || !entry.name.contains(u'/')) {
             tops[top] = freeName(top, [&names](const QString &name) { return names.contains(name, Qt::CaseInsensitive); });
@@ -344,44 +355,53 @@ void PhoneFiles::fetch(const QStringList &paths) { get(paths, m_services.setting
 void PhoneFiles::openFile(const QString &path)
 {
     // a folder of its own for every file, so that names do not get in each other's way
-    const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/opened/") + QString::number(QDateTime::currentMSecsSinceEpoch());
-    get({path}, folder, true);
+    const QDir opened(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/opened"));
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (const QString &old : opened.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (now - old.toLongLong() > 24 * 3600 * 1000)
+            QDir(opened.filePath(old)).removeRecursively();
+    }
+    get({path}, opened.filePath(QString::number(now)), true);
 }
 
 void PhoneFiles::get(const QStringList &paths, const QString &folder, bool openAfterwards)
 {
-    if (paths.isEmpty() || !m_phone->connected())
+    if (paths.isEmpty())
         return;
+    if (!m_phone->connected())
+        return m_services.warn(tr("That did not work"), tr("%1 is not connected").arg(m_phone->name()));
     const auto disk = std::make_shared<PhoneDisk>(m_services.channel, m_phone->id());
-    m_transferPool.start([this, disk, paths, folder, openAfterwards] {
-        const auto job = std::make_shared<TransferJob>();
-        job->incoming = true;
-        job->quiet = openAfterwards;
-        job->stop = [disk] { disk->close(); };
+    const auto job = std::make_shared<TransferJob>();
+    job->incoming = true;
+    job->quiet = openAfterwards;
+    job->stop = [disk] { disk->close(); };
+    for (const QString &path : paths)
+        job->names += path.section(u'/', -1);
+    const Transfer *transfer = m_phone->transfers()->add(job);
+    if (openAfterwards) {
+        connect(transfer, &Transfer::ended, this, [transfer] {
+            if (transfer->state() == QLatin1String("done"))
+                transfer->open();
+        });
+    }
+    m_transferPool.start([disk, job, paths, folder, openAfterwards] {
         QList<Remote> files;
         QString error;
         for (const QString &path : paths) {
+            if (job->state != TransferJob::Running)
+                return;
             const QJsonObject answer = disk->ask(question("stat", path));
-            error = answer[QStringLiteral("ok")].toBool() ? collect(*disk, answer[QStringLiteral("entry")].toObject(), path.section(u'/', -1), files)
+            error = answer[QStringLiteral("ok")].toBool() ? collect(*disk, answer[QStringLiteral("entry")].toObject(), path.section(u'/', -1), files, *job)
                                                           : answer[QStringLiteral("error")].toString();
             if (!error.isEmpty())
                 break;
         }
-        for (const Remote &file : std::as_const(files)) {
-            job->names += file.name;
-            job->total += file.size;
-        }
-        if (job->names.isEmpty())
-            job->names += paths.first().section(u'/', -1);
-        QMetaObject::invokeMethod(this, [this, job, openAfterwards] {
-            const Transfer *transfer = m_phone->transfers()->add(job);
-            if (openAfterwards) {
-                connect(transfer, &Transfer::ended, this, [transfer] {
-                    if (transfer->state() == QLatin1String("done"))
-                        transfer->open();
-                });
-            }
-        });
+        qint64 total = 0;
+        for (const Remote &file : std::as_const(files))
+            total += file.size;
+        job->total = total;
+        if (error.isEmpty() && files.isEmpty())
+            error = QCoreApplication::translate("Transfer", "There are no files in it");
         if (error.isEmpty())
             download(*disk, files, folder, *job);
         else
@@ -400,7 +420,8 @@ void PhoneFiles::chooseUpload()
     auto *dialog = new QFileDialog(nullptr, tr("Copy files to %1").arg(m_path.section(u'/', -1)), QDir::homePath());
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::ExistingFiles);
-    connect(dialog, &QFileDialog::accepted, this, [this, dialog] { upload(dialog->selectedUrls()); });
+    // the folder may be another one by the time the files are chosen
+    connect(dialog, &QFileDialog::accepted, this, [this, dialog, folder = m_path] { uploadInto(dialog->selectedUrls(), folder); });
     dialog->open();
 }
 
@@ -436,11 +457,17 @@ void PhoneFiles::showInFileManager()
         openInFileManager(address);
 }
 
-void PhoneFiles::upload(const QList<QUrl> &urls)
+void PhoneFiles::upload(const QList<QUrl> &urls) { uploadInto(urls, m_path); }
+
+void PhoneFiles::uploadInto(const QList<QUrl> &urls, const QString &folder)
 {
     const QList<LocalFile> files = localFiles(urls);
-    if (files.isEmpty() || m_path.isEmpty() || !m_phone->connected())
+    if (urls.isEmpty() || folder.isEmpty())
         return;
+    if (files.isEmpty())
+        return m_services.warn(tr("Nothing was copied"), tr("There are no files in it"));
+    if (!m_phone->connected())
+        return m_services.warn(tr("Nothing was copied"), tr("%1 is not connected").arg(m_phone->name()));
     const auto disk = std::make_shared<PhoneDisk>(m_services.channel, m_phone->id());
     const auto job = std::make_shared<TransferJob>();
     job->stop = [disk] { disk->close(); };
@@ -450,11 +477,11 @@ void PhoneFiles::upload(const QList<QUrl> &urls)
         job->total += file.size;
     }
     const Transfer *transfer = m_phone->transfers()->add(job);
-    connect(transfer, &Transfer::ended, this, [this, folder = m_path] {
+    connect(transfer, &Transfer::ended, this, [this, folder] {
         if (m_path == folder)
             refresh();
     });
-    m_transferPool.start([disk, files, folder = m_path, job] { uploadTo(*disk, files, folder, *job); });
+    m_transferPool.start([disk, files, folder, job] { uploadTo(*disk, files, folder, *job); });
 }
 
 // --- small pictures ---------------------------------------------------------------------------------------

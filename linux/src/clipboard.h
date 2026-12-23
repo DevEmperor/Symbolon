@@ -39,6 +39,8 @@ signals:
 
 private:
     class Wayland;
+    void connectAgain(int attempt = 0);
+
     std::unique_ptr<Wayland> m_wayland;
     bool m_own = false;
 };

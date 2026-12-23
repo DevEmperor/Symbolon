@@ -5,10 +5,13 @@
 #include <QPointer>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QSocketNotifier>
 #include <QTimer>
 
 #include <csignal>
 
+#include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 
 namespace symbolon {
@@ -22,6 +25,78 @@ qsizetype indexOf(const QVariantList &commands, const QString &id)
     }
     return -1;
 }
+
+// What a command says, as long as somebody wants to know. A program that is still running afterwards would end with its next
+// word if nobody read it any more, so a small helper goes on reading.
+class Output : public QObject {
+public:
+    explicit Output(QObject *parent) : QObject(parent)
+    {
+        if (::pipe2(m_ends, O_CLOEXEC) != 0)
+            return;
+        m_notifier = new QSocketNotifier(m_ends[0], QSocketNotifier::Read, this);
+        connect(m_notifier, &QSocketNotifier::activated, this, [this] {
+            read();
+            if (m_over)
+                m_notifier->setEnabled(false);
+            if (!m_text.isEmpty())
+                arrived();
+        });
+    }
+
+    ~Output() override
+    {
+        delete m_notifier;
+        closeWriter();
+        if (m_ends[0] < 0)
+            return;
+        if (!m_over) {
+            QProcess reader;
+            reader.setProgram(QStringLiteral("cat"));
+            reader.setStandardOutputFile(QProcess::nullDevice());
+            reader.setStandardErrorFile(QProcess::nullDevice());
+            reader.setChildProcessModifier([from = m_ends[0]] { ::dup2(from, STDIN_FILENO); });
+            reader.startDetached();
+        }
+        ::close(m_ends[0]);
+    }
+
+    std::function<void()> arrived = [] {};
+
+    int writer() const { return m_ends[1]; }
+    void closeWriter()
+    {
+        if (m_ends[1] >= 0)
+            ::close(std::exchange(m_ends[1], -1));
+    }
+
+    QByteArray take()
+    {
+        read();
+        return std::exchange(m_text, {});
+    }
+
+private:
+    void read()
+    {
+        pollfd wait{m_ends[0], POLLIN, 0};
+        // not more at once than fits into the pipe, or a program that never stops would keep everything else waiting
+        for (int i = 0; i < 4 && !m_over && ::poll(&wait, 1, 0) > 0; ++i) {
+            char buffer[65536];
+            const ssize_t n = ::read(m_ends[0], buffer, sizeof buffer);
+            if (n > 0)
+                m_text = (m_text + QByteArrayView(buffer, n)).right(kMostOutput);
+            else
+                m_over = true;
+        }
+    }
+
+    static constexpr qsizetype kMostOutput = 60'000;
+    int m_ends[2] = {-1, -1};
+    QSocketNotifier *m_notifier = nullptr;
+    QByteArray m_text;
+    bool m_over = false;
+};
 }  // namespace
 
 Commands::Commands(const Services &services, Phones *phones, QObject *parent) : QObject(parent), m_services(services), m_phones(phones)
@@ -41,6 +116,7 @@ Commands::~Commands()
     // object is left alone.
     for (QProcess *process : std::as_const(m_running)) {
         process->disconnect();
+        qDeleteAll(process->children());  // the timer and the output
         process->setParent(nullptr);
     }
 }
@@ -108,12 +184,18 @@ void Commands::run(Phone *phone, const QString &id)
     auto *process = new QProcess(this);
     m_running[key] = process;
     process->setWorkingDirectory(QDir::homePath());
-    process->setProcessChannelMode(QProcess::MergedChannels);
     process->setStandardInputFile(QProcess::nullDevice());
+    process->setStandardOutputFile(QProcess::nullDevice());
+    process->setStandardErrorFile(QProcess::nullDevice());
+    auto *output = new Output(process);
     // a group of its own, so that stopping reaches everything the command has started
-    process->setChildProcessModifier([] { ::setpgid(0, 0); });
-    const auto tellOutput = [phone = QPointer(phone), process, id](bool over, int code) {
-        const QString text = QString::fromUtf8(process->readAll().right(60'000));
+    process->setChildProcessModifier([to = output->writer()] {
+        ::setpgid(0, 0);
+        ::dup2(to, STDOUT_FILENO);
+        ::dup2(to, STDERR_FILENO);
+    });
+    const auto tellOutput = [phone = QPointer(phone), output, id](bool over, int code) {
+        const QString text = QString::fromUtf8(output->take());
         if (phone && (over || !text.isEmpty()))
             phone->send(QStringLiteral("command-output"), {{QStringLiteral("id"), id}, {QStringLiteral("text"), text}, {QStringLiteral("over"), over}, {QStringLiteral("code"), code}});
     };
@@ -122,10 +204,10 @@ void Commands::run(Phone *phone, const QString &id)
     collect->setSingleShot(true);
     collect->setInterval(100);
     connect(collect, &QTimer::timeout, process, [tellOutput] { tellOutput(false, 0); });
-    connect(process, &QProcess::readyRead, collect, [collect] {
+    output->arrived = [collect] {
         if (!collect->isActive())
             collect->start();
-    });
+    };
     const auto end = [this, process, key, tellOutput](int code) {
         if (m_running.value(key) != process)
             return;
@@ -139,6 +221,7 @@ void Commands::run(Phone *phone, const QString &id)
             end(127);
     });
     process->start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), commands[at].toMap()[QStringLiteral("command")].toString()});
+    output->closeWriter();
 }
 
 void Commands::stop(const QString &key)

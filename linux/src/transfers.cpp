@@ -33,8 +33,14 @@ void sendAll(const QList<LocalFile> &files, SecureSocket &socket, TransferJob &j
     QJsonArray list;
     for (const LocalFile &file : files)
         list.append(QJsonObject{{QStringLiteral("name"), file.name}, {QStringLiteral("size"), file.size}, {QStringLiteral("time"), file.time}});
+    // a phone that does not want them any more says why before it hangs up
+    const auto lost = [&] {
+        const auto answer = socket.readMessage();
+        const QString reason = answer ? answer->text("error") : QString();
+        job.finish(TransferJob::Failed, reason.isEmpty() ? QCoreApplication::translate("Transfer", "The connection was lost") : reason);
+    };
     if (!socket.writeMessage({{{QStringLiteral("kind"), QStringLiteral("files")}, {QStringLiteral("files"), list}}, {}}))
-        return job.finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The connection was lost"));
+        return lost();
     QByteArray piece(SecureSocket::kPiece, Qt::Uninitialized);
     for (const LocalFile &entry : files) {
         QFile file(entry.path);
@@ -46,7 +52,7 @@ void sendAll(const QList<LocalFile> &files, SecureSocket &socket, TransferJob &j
             if (n <= 0)
                 return job.finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "%1 cannot be read").arg(entry.name));
             if (!socket.write(viewOf(piece, n)))
-                return job.finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The connection was lost"));
+                return lost();
             left -= n;
             job.done += n;
         }
@@ -58,34 +64,42 @@ void sendAll(const QList<LocalFile> &files, SecureSocket &socket, TransferJob &j
         job.finish(TransferJob::Failed, answer ? answer->text("error") : QCoreApplication::translate("Transfer", "The connection was lost"));
 }
 
-// Also to another disk; the date stays the same.
+namespace fs = std::filesystem;
+
+// The dates stay the same. Nothing that is there already is replaced.
+bool copyEntry(const fs::path &source, const fs::path &target)
+{
+    std::error_code error;
+    if (fs::is_directory(source, error)) {
+        if (!fs::create_directory(target, error) || error)
+            return false;
+        for (auto child = fs::directory_iterator(source, error); !error && child != fs::directory_iterator(); child.increment(error)) {
+            if (!copyEntry(child->path(), target / child->path().filename()))
+                return false;
+        }
+        return !error;
+    }
+    const auto time = fs::last_write_time(source, error);
+    if (error || !fs::copy_file(source, target, error))
+        return false;
+    fs::last_write_time(target, time, error);  // some sticks cannot keep it
+    return true;
+}
+
+// Also to another disk. If that fails, everything is still where it was. `to` is a name that is free.
 bool moveEntry(const QString &from, const QString &to)
 {
-    namespace fs = std::filesystem;
     const fs::path source = from.toStdString();
     const fs::path target = to.toStdString();
     std::error_code error;
+    if (fs::exists(fs::symlink_status(target, error)))
+        return false;
     fs::rename(source, target, error);
     if (!error)
         return true;
-    if (fs::is_directory(source)) {
-        fs::create_directories(target, error);
-        for (const auto &child : fs::directory_iterator(source, error)) {
-            if (!moveEntry(QString::fromStdString(child.path().string()), QString::fromStdString((target / child.path().filename()).string())))
-                return false;
-        }
-        return !error && fs::remove(source, error);
-    }
-    const auto time = fs::last_write_time(source, error);
-    if (error || !fs::copy_file(source, target, fs::copy_options::overwrite_existing, error)) {
-        std::error_code ignored;
-        if (fs::exists(source, ignored))
-            fs::remove(target, ignored);
-        return false;
-    }
-    fs::last_write_time(target, time, error);
-    fs::remove(source, error);
-    return true;
+    const bool copied = copyEntry(source, target);
+    fs::remove_all(copied ? source : target, error);
+    return copied;
 }
 
 QString noteOf(const Transfer *transfer) { return QStringLiteral("transfer-%1").arg(quintptr(transfer)); }
@@ -160,6 +174,8 @@ QString Transfer::detail() const
     default:
         break;
     }
+    if (m_job->total == 0)
+        return tr("Waiting");
     QString text = tr("%1 of %2").arg(sizeText(m_done), sizeText(m_job->total));
     if (m_speed > 0) {
         const qint64 left = qRound64(double(m_job->total - m_done) / m_speed);
@@ -248,8 +264,12 @@ bool Transfers::running() const
 void Transfers::sendFiles(const QList<QUrl> &urls)
 {
     const QList<LocalFile> files = localFiles(urls);
-    if (files.isEmpty() || !m_phone->connected())
+    if (urls.isEmpty())
         return;
+    if (files.isEmpty())
+        return m_services.warn(tr("Nothing was sent"), tr("There are no files in it"));
+    if (!m_phone->connected())
+        return m_services.warn(tr("Nothing was sent"), tr("%1 is not connected").arg(m_phone->name()));
     const auto job = std::make_shared<TransferJob>();
     for (const LocalFile &file : files) {
         job->names += file.name;
@@ -317,23 +337,28 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
         if (!file.open(QIODevice::WriteOnly))
             return refuse(QCoreApplication::translate("Transfer", "The folder %1 cannot be written").arg(folder));
         qint64 left = entry[QStringLiteral("size")].toInteger();
-        bool good = true;
-        while (good && left > 0) {
+        bool arrived = true;
+        bool written = true;
+        while (arrived && written && left > 0) {
             const auto piece = socket.read();
-            good = piece && !piece->empty() && static_cast<qint64>(piece->size()) <= left
-                && file.write(reinterpret_cast<const char *>(piece->data()), static_cast<qint64>(piece->size())) == static_cast<qint64>(piece->size());
-            if (good) {
-                left -= static_cast<qint64>(piece->size());
-                job->done += static_cast<qint64>(piece->size());
+            const auto size = piece ? static_cast<qint64>(piece->size()) : 0;
+            arrived = size > 0 && size <= left;
+            written = !arrived || file.write(reinterpret_cast<const char *>(piece->data()), size) == size;
+            if (arrived && written) {
+                left -= size;
+                job->done += size;
             }
         }
-        const qint64 time = entry[QStringLiteral("time")].toInteger();
-        if (good && file.flush() && time > 0)
+        written = written && file.flush();
+        if (const qint64 time = entry[QStringLiteral("time")].toInteger(); time > 0)
             file.setFileTime(QDateTime::fromMSecsSinceEpoch(time), QFileDevice::FileModificationTime);
         file.close();
-        if (!good || !file.rename(path)) {
+        if (!arrived || !written || !file.rename(path)) {
             file.remove();
-            return job->finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The connection was lost"));
+            if (!arrived)
+                return job->finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The connection was lost"));
+            return refuse(written ? QCoreApplication::translate("Transfer", "The folder %1 cannot be written").arg(folder)
+                                  : QCoreApplication::translate("Transfer", "There is not enough space on the PC"));
         }
         const std::scoped_lock lock(job->mutex);
         job->paths += path;
@@ -457,13 +482,14 @@ void Transfers::store(Transfer *transfer, const QString &target)
     remember(folder);
     if (target == entries.first() || (!renamed && QFileInfo(entries.first()).path() == folder))
         return;
+    const QString name = renamed ? QFileInfo(target).fileName() : QString();
     // to another disk this takes a while
-    QThreadPool::globalInstance()->start([self = QPointer(this), transfer = QPointer(transfer), entries, paths = transfer->paths(), folder, target, renamed] {
+    QThreadPool::globalInstance()->start([self = QPointer(this), transfer = QPointer(transfer), entries, paths = transfer->paths(), folder, name] {
         QStringList newEntries;
         QStringList newPaths = paths;
         QString failed;
         for (const QString &entry : entries) {
-            const QString place = renamed ? target : folder + u'/' + freeName(folder, QFileInfo(entry).fileName());
+            const QString place = folder + u'/' + freeName(folder, name.isEmpty() ? QFileInfo(entry).fileName() : name);
             if (!moveEntry(entry, place)) {
                 failed = QFileInfo(entry).fileName();
                 newEntries += entry;

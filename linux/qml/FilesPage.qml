@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic as Controls
+import Symbolon
 
 // Folders and photos on the phone
 Item {
@@ -143,7 +144,7 @@ Item {
         anchors { fill: parent; topMargin: head.height + 42; bottomMargin: bar.visible ? bar.height : 0 }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: visible ? page.files.entries : []
+        model: SyncedList { key: "path"; list: list.visible ? page.files.entries : [] }
         bottomMargin: 16
         Controls.ScrollBar.vertical: Bar {}
         delegate: Item {
@@ -202,7 +203,7 @@ Item {
         cellWidth: Math.floor((width - 10) / columns)
         cellHeight: cellWidth
         cacheBuffer: 400
-        model: visible ? page.files.entries : []
+        model: SyncedList { key: "path"; list: grid.visible ? page.files.entries : [] }
         Controls.ScrollBar.vertical: Bar {}
         delegate: Controls.AbstractButton {
             id: photo

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import Symbolon
 
 // Text messages: conversations on the left, the one that is open on the right
 Item {
@@ -9,9 +10,19 @@ Item {
     readonly property string wanted: search.text.trim()
     readonly property bool isNumber: /^[+\d][\d\s\/()-]{2,}$/.test(wanted)
 
-    onMessagesChanged: messages.watch(true)
-    Component.onCompleted: messages.watch(true)
-    Component.onDestruction: messages.watch(false)
+    // the phone that is asked to tell about new messages; it can be another one from one moment to the next
+    property var watched: null
+    function watch(which) {
+        if (watched)
+            watched.watch(false)
+        watched = which
+        if (watched)
+            watched.watch(true)
+        input.text = which ? which.draft : ""
+    }
+    onMessagesChanged: if (watched) watch(messages)
+    Component.onCompleted: watch(messages)
+    Component.onDestruction: if (watched) watched.watch(false)
 
     function choose(thread, person) {
         if (thread)
@@ -25,7 +36,7 @@ Item {
     // conversations first, then people without one
     readonly property var found: {
         const word = wanted.toLowerCase()
-        let lines = messages.threads.filter(t => !word || t.name.toLowerCase().includes(word) || t.to.some(n => n.includes(word))).map(t => ({ thread: t }))
+        let lines = messages.threads.filter(t => !word || t.name.toLowerCase().includes(word) || t.to.some(n => n.includes(word))).map(t => ({ key: "t" + t.id, thread: t }))
         if (!word)
             return lines
         // somebody with a conversation is not shown a second time; numbers are compared without the country code
@@ -33,8 +44,8 @@ Item {
         const known = lines.filter(l => l.thread.to.length === 1).map(l => short_(l.thread.to[0]))
         const people = messages.contacts.filter(p => known.indexOf(short_(p.number)) < 0)
         if (isNumber)
-            lines.push({ person: { name: "Write to " + wanted, number: wanted, kind: "" } })
-        return lines.concat(people.map(p => ({ person: p })))
+            lines.push({ key: "new", person: { name: "Write to " + wanted, number: wanted, kind: "" } })
+        return lines.concat(people.map(p => ({ key: "p" + p.number + p.name, person: p })))
     }
 
     Missing {
@@ -76,7 +87,7 @@ Item {
             anchors { fill: parent; topMargin: 58; leftMargin: 8; rightMargin: 4 }
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: page.found
+            model: SyncedList { list: page.found }
             bottomMargin: 10
             ScrollBar.vertical: Bar {}
             delegate: AbstractButton {
@@ -177,7 +188,12 @@ Item {
         Connections {
             target: page.messages
             function onMessagesChanged() { right.sync() }
-            function onSent() { input.clear() }
+            function onDraftChanged() {
+                if (input.text === page.messages.draft)
+                    return
+                input.text = page.messages.draft
+                input.cursorPosition = input.length
+            }
         }
         Component.onCompleted: sync()
 
@@ -296,6 +312,7 @@ Item {
                     TextArea {
                         id: input
                         color: Theme.text
+                        onTextChanged: page.messages.draft = text
                         placeholderText: "Text message"
                         placeholderTextColor: Theme.textFaint
                         selectionColor: Theme.accentStrong

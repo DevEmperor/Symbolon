@@ -22,6 +22,8 @@ class Messages : public Feature {
     Q_PROPERTY(QVariantList contacts READ contacts NOTIFY contactsChanged)
     Q_PROPERTY(bool sending READ sending NOTIFY sendingChanged)
     Q_PROPERTY(QString error READ error NOTIFY sendingChanged)
+    // What has been typed for the open conversation. Each keeps its own until it is sent
+    Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
 
 public:
     explicit Messages(Phone *phone);
@@ -36,6 +38,8 @@ public:
     QVariantList contacts() const { return m_contacts; }
     bool sending() const { return m_sending; }
     QString error() const { return m_error; }
+    QString draft() const { return m_drafts.value(m_to.join(u';')); }
+    Q_INVOKABLE void setDraft(const QString &text);
 
     // The page is there: loads the conversations and keeps them fresh until watch(false).
     Q_INVOKABLE void watch(bool on);
@@ -59,11 +63,13 @@ signals:
     void picturesChanged();
     void contactsChanged();
     void sendingChanged();
-    void sent();
+    void draftChanged();
 
 private:
     void show(qint64 thread, const QString &name, const QStringList &to);
     void messagesArrived(const Message &message);
+    // It did not go out: the text comes back into the field, before what has been typed since then.
+    void giveBack();
     // The conversation a number belongs to, or nothing.
     QVariantMap threadWith(const QString &number) const;
 
@@ -79,6 +85,9 @@ private:
     QVariantMap m_pictures;       // by the number of the part, as text
     QVariantList m_contacts;
     bool m_sending = false;
+    QString m_sentTo;             // as in m_drafts
+    QString m_sentText;
+    QHash<QString, QString> m_drafts;  // by the numbers
     QString m_error;
 };
 

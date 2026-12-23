@@ -5,6 +5,7 @@
 #include <QMimeData>
 #include <QPointer>
 #include <QSocketNotifier>
+#include <QTimer>
 
 #include <cerrno>
 #include <cstring>
@@ -176,8 +177,10 @@ private:
     void dispatch()
     {
         if (wl_display_dispatch(m_display) < 0) {
-            m_notifier->setEnabled(false);  // the compositor has gone
+            m_notifier->setEnabled(false);  // the compositor has gone, perhaps only to start again
             m_device = nullptr;
+            QTimer::singleShot(2000, m_owner, [owner = m_owner] { owner->connectAgain(); });
+            return;
         }
         wl_display_flush(m_display);
     }
@@ -230,6 +233,13 @@ Clipboard::Clipboard(QObject *parent) : QObject(parent)
 }
 
 Clipboard::~Clipboard() = default;
+
+void Clipboard::connectAgain(int attempt)
+{
+    m_wayland = std::make_unique<Wayland>(this);
+    if (!m_wayland->ready() && attempt < 20)
+        QTimer::singleShot(2000, this, [this, attempt] { connectAgain(attempt + 1); });
+}
 
 bool Clipboard::waylandOffersIt()
 {

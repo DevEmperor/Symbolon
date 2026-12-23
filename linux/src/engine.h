@@ -87,6 +87,8 @@ signals:
     void outputFailed(const QString &error);
     void pairingRequested(const QString &name, const QString &code);
     void pairingEnded();
+    // Too many different codes in a row: nobody shall be able to try until one happens to match.
+    void pairingExhausted();
     void devicePaired(const symbolon::Device &device);
     void deviceSeen(const symbolon::Id &id);
     void actionRequested(int action);
@@ -167,7 +169,8 @@ private:
     void handleData(View packet, const sockaddr_in &from, int64_t now);
     void handleEvent(uint8_t type, View payload, double x, double y);
     void endPairing();
-    void endSession(bool sayGoodbye);
+    void endSession(bool sayGoodbye, bool finishTyping = false);
+    void dropOps();
 
     void queueText(std::u32string text);
     void queueStroke(const Stroke &stroke);
@@ -201,12 +204,16 @@ private:
     std::optional<Session> m_nextSession;
     std::optional<Pairing> m_pairing;
     bool m_pairingOpen = false;
+    int m_pairingAttempts = 0;        // since pairing was opened
     bool m_paused = false;
     Playback m_playback;
     double m_unitsPerPixel = 1;
     int64_t m_sent[5] = {};           // running totals already given to the output, in its units
     KeyMapper m_keymap;
-    int m_activeLayout = 0;
+    int m_activeLayout = 0;           // the one of the user, also while something is typed in another
+    bool m_layoutAway = false;
+    bool m_clipboardAway = false;
+    bool m_finishing = false;         // the phone has gone, but its text is still being typed
     int m_screenWidth = 1920;
     int m_screenHeight = 1080;
     std::deque<Op> m_ops;

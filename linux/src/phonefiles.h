@@ -71,6 +71,7 @@ private:
     void show(const QString &path, bool photos);
     void change(const QJsonObject &question);
     void get(const QStringList &paths, const QString &folder, bool openAfterwards);
+    void uploadInto(const QList<QUrl> &urls, const QString &folder);
     void work(std::function<void()> task);
 
     QVariantList m_places;

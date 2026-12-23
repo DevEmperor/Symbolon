@@ -19,7 +19,7 @@ struct TransferJob {
     enum State { Running, Done, Failed, Cancelled };
 
     bool incoming = false;
-    qint64 total = 0;           // bytes
+    std::atomic<qint64> total = 0;  // bytes
     QStringList names;          // as they are shown
     std::atomic<qint64> done = 0;
     std::atomic<int> state = Running;

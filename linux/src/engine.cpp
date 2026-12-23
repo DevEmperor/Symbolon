@@ -25,6 +25,7 @@ constexpr int64_t kTick = 2 * kMs;             // while something moves
 constexpr int64_t kLetGoAfter = 1500 * kMs;    // silence with a held button
 constexpr int64_t kGoneAfter = 6000 * kMs;
 constexpr int64_t kPairingGoneAfter = 10'000 * kMs;
+constexpr int kPairingAttempts = 5;
 constexpr int64_t kKeyPause = 1500;            // between two key presses while typing
 
 int64_t clockUs()
@@ -121,6 +122,7 @@ void Engine::setPairingOpen(bool open)
 {
     post([this, open] {
         m_pairingOpen = open;
+        m_pairingAttempts = 0;
         if (!open && m_pairing && !m_pairing->stored)
             endPairing();
     });
@@ -149,7 +151,7 @@ void Engine::setPaused(bool paused)
     post([this, paused] {
         m_paused = paused;
         if (paused) {
-            m_ops.clear();
+            dropOps();
             releaseAll();
         }
         if (m_session)
@@ -181,7 +183,11 @@ void Engine::setKeymapNames(const std::string &model, const std::string &layouts
 
 void Engine::setActiveLayout(int index)
 {
-    post([this, index] { m_activeLayout = index; });
+    post([this, index] {
+        // while something is typed in another layout, the desktop reports that one; it does not stay
+        if (!m_layoutAway)
+            m_activeLayout = index;
+    });
 }
 
 void Engine::setScreen(int width, int height)
@@ -207,7 +213,10 @@ void Engine::pressKeys(const std::vector<uint16_t> &codes)
     post([this, codes] {
         if (m_paused)
             return;
+        const bool fresh = !m_outputOpen;
         openOutput();  // slides can also be turned while nobody steers
+        if (fresh)
+            m_nextOp = clockUs() + 400 * kMs;  // the desktop has to notice the new keyboard first
         for (const uint16_t code : codes)
             queueKey(code, true, 4 * kMs);
         for (auto it = codes.rbegin(); it != codes.rend(); ++it)
@@ -320,12 +329,16 @@ void Engine::run()
 
         if (m_session) {
             const int64_t silence = now - m_session->lastHeard;
-            if (silence > kLetGoAfter && (!m_keysDown.empty() || !m_buttonsDown.empty()))
+            if (silence > kLetGoAfter && (!m_keysDown.empty() || !m_buttonsDown.empty() || m_penNear))
                 releaseAll();
             if (silence > kGoneAfter)
                 endSession(false);
             else if (!m_session->unconfirmed.empty() && now - m_session->unconfirmed.front().sentAt > 40 * kMs)
                 sendData(now);
+        }
+        if (m_finishing && m_ops.empty() && !m_waitingFor) {
+            m_finishing = false;
+            releaseAll();
         }
         if (m_pairing && now - m_pairing->lastHeard > kPairingGoneAfter)
             endPairing();
@@ -387,6 +400,11 @@ void Engine::handlePairStart(Reader &reader, const sockaddr_in &from, int64_t no
     if (!reader.ok)
         return;
 
+    const bool known = m_pairing && m_pairing->phoneId == phoneId && m_pairing->commit == commit;
+    if (m_pairingOpen && !known && m_pairingAttempts >= kPairingAttempts) {
+        m_pairingOpen = false;
+        emit pairingExhausted();
+    }
     uint8_t status = 0;
     if (!m_pairingOpen)
         status = 1;
@@ -396,9 +414,10 @@ void Engine::handlePairStart(Reader &reader, const sockaddr_in &from, int64_t no
         sendTo(Writer::packet(PairAnswer).raw(phoneId).u8(status).raw(m_setup.pcId).raw(PublicKey{}).raw(Nonce{}).string(m_setup.name).data, from);
         return;
     }
-    if (!m_pairing || m_pairing->phoneId != phoneId || m_pairing->commit != commit) {
+    if (!known) {
         if (m_pairing)
             endPairing();
+        ++m_pairingAttempts;
         m_pairing.emplace();
         m_pairing->phoneId = phoneId;
         m_pairing->phoneName = name;
@@ -622,26 +641,40 @@ void Engine::handleData(View packet, const sockaddr_in &from, int64_t now)
     }
 
     if (flags & FlagGoodbye) {
-        endSession(false);
+        endSession(false, true);
         return;
     }
     if (news || !session->unconfirmed.empty() || now - session->lastSent >= 40 * kMs)
         sendData(now);
 }
 
-void Engine::endSession(bool sayGoodbye)
+void Engine::endSession(bool sayGoodbye, bool finishTyping)
 {
     if (!m_session)
         return;
     if (sayGoodbye)
         sendData(clockUs(), FlagGoodbye);
     m_session.reset();
-    m_ops.clear();
-    m_waitingFor = 0;
+    // a long text goes on after the app has been left; clicks do not, their place belongs to the session
+    std::erase_if(m_ops, [](const Op &op) { return op.kind == Op::ButtonOp; });
+    m_finishing = finishTyping && !m_ops.empty();
+    if (!m_finishing) {
+        dropOps();
+        releaseAll();
+    }
     m_playback.reset();
     std::ranges::fill(m_sent, 0);
-    releaseAll();
     emit disconnected();
+}
+
+// Throws away what has not been typed yet, but the layout and the clipboard still get back to what they were.
+void Engine::dropOps()
+{
+    m_ops.clear();
+    if (m_layoutAway)
+        queueTask(SwitchLayout, m_activeLayout);
+    if (m_clipboardAway)
+        queueTask(RestoreClipboard, 0);
 }
 
 void Engine::handleEvent(uint8_t type, View payload, double x, double y)
@@ -780,8 +813,14 @@ void Engine::queueText(std::u32string text)
 
 void Engine::runOps(int64_t now)
 {
-    if (m_waitingFor && now > m_waitUntil)
+    if (m_waitingFor && now > m_waitUntil) {
         m_waitingFor = 0;
+        // the text has not reached the clipboard: do not paste what is there instead
+        if (m_clipboardAway) {
+            while (!m_ops.empty() && m_ops.front().kind != Op::Task)
+                m_ops.pop_front();
+        }
+    }
     while (!m_ops.empty() && !m_waitingFor && now >= m_nextOp) {
         const Op op = std::move(m_ops.front());
         m_ops.pop_front();
@@ -796,7 +835,12 @@ void Engine::runOps(int64_t now)
             break;
         case Op::Task:
             m_waitingFor = ++m_lastToken;
-            m_waitUntil = now + 600 * kMs;
+            // what is on the clipboard has to be saved first, and a program may take its time to hand over a picture
+            m_waitUntil = now + (op.task == PasteText ? 2500 : 600) * kMs;
+            if (op.task == SwitchLayout)
+                m_layoutAway = op.number != m_activeLayout;
+            else
+                m_clipboardAway = op.task == PasteText;
             emit deskTask(m_waitingFor, op.task, op.number, QString::fromStdU32String(op.text));
             break;
         }

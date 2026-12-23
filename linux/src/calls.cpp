@@ -10,6 +10,12 @@ namespace symbolon {
 
 Calls::Calls(Phone *phone) : Feature(phone) {}
 
+Calls::~Calls()
+{
+    // its buttons need this phone
+    m_services.notifier->close(note() + QStringLiteral("-missed"));
+}
+
 void Calls::disconnected() { over(); }
 
 void Calls::over()
@@ -18,7 +24,7 @@ void Calls::over()
         return;
     m_state.clear();
     m_services.notifier->close(note());
-    m_services.holdMusic(false);
+    m_services.holdMusic(m_phone->hexId(), false);
     emit changed();
 }
 
@@ -26,9 +32,13 @@ bool Calls::received(const Message &message)
 {
     if (message.type() != QLatin1String("call"))
         return false;
-    if (!m_services.settings->on("showCalls"))
-        return true;
     const QString state = message.text("state");
+    if (!m_services.settings->on("showCalls")) {
+        // switched off during a call: it still ends
+        if (state != QLatin1String("ringing") && state != QLatin1String("talking"))
+            over();
+        return true;
+    }
     m_number = message.text("number");
     m_who = message.text("name");
     if (m_who.isEmpty())
@@ -39,7 +49,7 @@ bool Calls::received(const Message &message)
     if (state == QLatin1String("ringing") || state == QLatin1String("talking")) {
         m_state = state;
         if (m_services.settings->on("pauseOnCall"))
-            m_services.holdMusic(true);
+            m_services.holdMusic(m_phone->hexId(), true);
     }
     if (state == QLatin1String("ringing")) {
         m_services.notifier->show({.id = note(),
@@ -68,7 +78,9 @@ bool Calls::received(const Message &message)
             if (!m_number.isEmpty()) {
                 missed.actions = {{QStringLiteral("call"), tr("Call back")}, {QStringLiteral("write"), tr("Write a message")}};
                 missed.activated = [this, number = m_number, who = m_who](const QString &action, const QString &) {
-                    if (action == QLatin1String("call")) {
+                    if (!m_phone->connected()) {
+                        m_services.warn(tr("That did not work"), tr("%1 is not connected").arg(m_phone->name()));
+                    } else if (action == QLatin1String("call")) {
                         send(QStringLiteral("link"), {{QStringLiteral("url"), QStringLiteral("tel:") + number}});
                     } else if (action == QLatin1String("write")) {
                         m_phone->messages()->write(number, who);

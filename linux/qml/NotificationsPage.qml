@@ -1,11 +1,14 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import Symbolon
 
 // The notifications that are on the phone at the moment
 Item {
     id: page
     readonly property var phone: app.current
     readonly property var list: phone.notifications.list
+    // answers that are being written, by key: an entry that is scrolled away does not exist for a while
+    readonly property var answers: ({})
 
     PageTitle {
         id: head
@@ -37,7 +40,7 @@ Item {
         visible: !missing.blocked
         anchors { fill: parent; topMargin: head.height; leftMargin: 26 }
         clip: true
-        model: page.list
+        model: SyncedList { list: page.list }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: Bar {}
         bottomMargin: 20
@@ -137,8 +140,16 @@ Item {
                         id: answer
                         width: parent.width - send.width - 6
                         placeholderText: entry.modelData.reply
+                        Component.onCompleted: {
+                            text = page.answers[entry.modelData.key] ?? ""
+                            entry.replying = text.length > 0
+                        }
+                        onTextChanged: if (entry.replying) page.answers[entry.modelData.key] = text
                         Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
-                        Keys.onEscapePressed: entry.replying = false
+                        Keys.onEscapePressed: {
+                            clear()
+                            entry.replying = false
+                        }
                         onAccepted: send.clicked()
                     }
                     IconButton {

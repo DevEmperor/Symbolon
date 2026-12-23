@@ -30,7 +30,7 @@ struct Services {
     std::function<void(const QString &)> note;        // tests: what would have happened
     std::function<void(const QString &)> copy;        // puts a text on the clipboard of this PC
     std::function<void(Phone *, const QString &)> showPage;  // opens the window
-    std::function<void(bool)> holdMusic;              // pauses what is playing, and goes on with it
+    std::function<void(const QString &, bool)> holdMusic;    // pauses what is playing while this phone is in a call, and goes on with it
     void warn(const QString &title, const QString &text) const;
 };
 

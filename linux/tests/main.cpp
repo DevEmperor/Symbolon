@@ -2,8 +2,10 @@
 #include "../src/crypto.h"
 #include "../src/keymap.h"
 #include "../src/playback.h"
+#include "../src/syncedlist.h"
 #include "../src/texts.h"
 
+#include <QAbstractItemModelTester>
 #include <QString>
 #include <QStringList>
 
@@ -181,6 +183,41 @@ void testCodes()
     for (const auto &[message, code] : messages)
         expect(findCode(QString::fromUtf8(message)) == QLatin1String(code), QStringLiteral("code in “%1”: %2").arg(QString::fromUtf8(message), findCode(QString::fromUtf8(message))));
 }
+
+// Whatever happens to the list, a row stays with its entry.
+void testSyncedList()
+{
+    SyncedList model;
+    QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::Fatal);
+    std::mt19937 random(3);
+    bool same = true;
+    bool stays = true;
+    for (int round = 0; round < 400; ++round) {
+        QList<int> numbers;
+        for (int i = 0; i < 12; ++i) {
+            if (random() % 3)
+                numbers.append(i);
+        }
+        if (round % 2)
+            std::ranges::shuffle(numbers, random);
+        QVariantList list;
+        for (const int number : std::as_const(numbers))
+            list.append(QVariantMap{{QStringLiteral("key"), number}, {QStringLiteral("text"), round / 5}});
+        QHash<int, QPersistentModelIndex> before;
+        for (int row = 0; row < model.rowCount(); ++row)
+            before[model.data(model.index(row), Qt::UserRole).toMap()[QStringLiteral("key")].toInt()] = model.index(row);
+        model.setList(list);
+        same = same && model.list() == list;
+        for (auto it = before.cbegin(); it != before.cend(); ++it)
+            stays = stays && (numbers.contains(it.key()) ? it->data(Qt::UserRole).toMap()[QStringLiteral("key")].toInt() == it.key() : !it->isValid());
+    }
+    expect(same, "a followed list has the same entries in the same order");
+    expect(stays, "and every entry keeps its row while others come and go");
+    model.setList({QVariantMap{{QStringLiteral("key"), 1}}, QVariantMap{{QStringLiteral("key"), 1}}});
+    expect(model.rowCount() == 2, "two entries with one key do no harm");
+    model.setList({});
+    expect(model.rowCount() == 0, "and it can become empty");
+}
 }  // namespace
 
 int main()
@@ -192,6 +229,7 @@ int main()
     testPlayback("busy Wi-Fi", 4.0, 2, 2.5, 28);
     testClickPlace();
     testCodes();
+    testSyncedList();
     std::printf("%s\n", failures ? "THERE ARE FAILURES" : "all fine");
     return failures ? 1 : 0;
 }

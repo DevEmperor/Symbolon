@@ -68,7 +68,7 @@ Item {
         }
         Text {
             width: parent.width
-            text: "Open Symbolon on the phone and tap “" + app.pcName + "”"
+            text: app.pairingOpen ? "Open Symbolon on the phone and tap “" + app.pcName + "”" : "No new phone can connect at the moment"
             textFormat: Text.PlainText
             color: Theme.text
             font.pixelSize: 20
@@ -78,9 +78,17 @@ Item {
         }
         Note {
             width: parent.width
-            text: "Phone and PC have to be in the same Wi-Fi. If the PC does not show up there, enter its address: " + app.address
+            text: app.pairingOpen ? "Phone and PC have to be in the same Wi-Fi. If the PC does not show up there, enter its address: " + app.address
+                                  : "After ten minutes, or after several attempts in a row, this PC stops waiting for a phone"
             font.pixelSize: 14
             horizontalAlignment: Text.AlignHCenter
+        }
+        TextButton {
+            visible: !app.pairingOpen
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Connect a phone"
+            emphasized: true
+            onClicked: app.openPairing()
         }
         TextButton {
             visible: app.phones.length > 0

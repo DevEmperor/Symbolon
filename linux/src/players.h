@@ -18,8 +18,8 @@ public:
     Players(const Services &services, Phones *phones, QObject *parent = nullptr);
 
     void begin();
-    // Pauses what is playing during a call, and goes on afterwards with what was paused.
-    void hold(bool on);
+    // Pauses what is playing during a call of this phone, and goes on with it when no phone is in a call any more.
+    void hold(const QString &phone, bool on);
 
 private slots:
     void ownerChanged(const QString &name, const QString &before, const QString &now);
@@ -54,6 +54,7 @@ private:
     QHash<QString, Player> m_players;      // by service
     QHash<QString, QByteArray> m_covers;   // by name; the ones of the current pieces
     QStringList m_held;
+    QSet<QString> m_calling;               // the phones that are in a call
     QTimer m_soon;                         // several changes in a row become one message
     QNetworkAccessManager *m_network = nullptr;
 };

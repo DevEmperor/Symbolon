@@ -25,6 +25,7 @@ public:
 
 signals:
     void lockedChanged(bool locked);
+    void fallsAsleep();
     void woke();  // after standby
 
 private slots:

@@ -14,6 +14,7 @@
 #include "power.h"
 #include "share.h"
 #include "sound.h"
+#include "syncedlist.h"
 #include "transfers.h"
 
 #include <QAction>
@@ -128,7 +129,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         setCurrent(phone);
         showPage(page);
     };
-    m_services.holdMusic = [this](bool on) { m_players->hold(on); };
+    m_services.holdMusic = [this](const QString &phone, bool on) { m_players->hold(phone, on); };
 
     m_phones = std::make_unique<Phones>(m_services);
     connect(m_phones.get(), &Phones::added, this, [this](Phone *phone) {
@@ -172,7 +173,18 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     });
     m_power = std::make_unique<Power>(m_services, m_phones.get());
     m_pcStatus = std::make_unique<PcStatus>(m_services, m_phones.get(), m_power.get());
-    connect(m_pcStatus.get(), &PcStatus::woke, this, &App::knock);
+    // the connections do not survive standby, but both sides would only notice after a while
+    const auto hangUp = [this] {
+        for (const Device &device : m_store.devices)
+            m_channel->disconnectPhone(device.id);
+    };
+    connect(m_pcStatus.get(), &PcStatus::fallsAsleep, this, hangUp);
+    connect(m_pcStatus.get(), &PcStatus::woke, this, [this, hangUp] {
+        hangUp();
+        // the Wi-Fi needs a moment, sometimes a longer one
+        for (const int delay : {1000, 3000, 6000, 10'000})
+            QTimer::singleShot(delay, this, &App::knock);
+    });
     m_share = std::make_unique<Share>(m_services, m_phones.get(), m_desktop.get());
     m_players = std::make_unique<Players>(m_services, m_phones.get());
     m_sound = std::make_unique<Sound>(m_services, m_phones.get());
@@ -279,6 +291,7 @@ void App::connectEngine()
         else
             showWindow();
     });
+    connect(m_engine.get(), &Engine::pairingExhausted, this, &App::closePairing);
     connect(m_engine.get(), &Engine::pairingEnded, this, [this] {
         m_pairingName.clear();
         m_pairingCode.clear();
@@ -572,6 +585,7 @@ void App::updateTray()
 
 void App::loadWindow()
 {
+    qmlRegisterType<SyncedList>("Symbolon", 1, 0, "SyncedList");
     m_window = std::make_unique<QQmlApplicationEngine>();
     m_window->rootContext()->setContextProperty(QStringLiteral("app"), this);
     m_window->rootContext()->setContextProperty(QStringLiteral("settings"), m_settings.get());
@@ -600,8 +614,15 @@ void App::showWindow()
         loadWindow();
     if (m_window->rootObjects().isEmpty())
         return;
+    // without a phone, there is nothing else to do here
+    if (m_store.devices.empty() && !m_pairingOpen)
+        openPairing();
     auto *window = qobject_cast<QQuickWindow *>(m_window->rootObjects().constFirst());
-    window->show();
+    // show() would make a window small again that fills the screen
+    if (!window->isVisible())
+        window->show();
+    else if (window->windowStates() & Qt::WindowMinimized)
+        window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
     window->raise();
     window->requestActivate();
 }

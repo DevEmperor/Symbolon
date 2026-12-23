@@ -67,6 +67,8 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
     private var nextEvent = 1
     private var confirmed = 0                    // last event of the PC that arrived
     private val held = HashSet<Int>()
+    private var leaving = false                  // nothing new is added any more
+    private var leaveUntil = 0L
     private var scale = 1.0                      // screen width of the PC / 1920
 
     fun connect(pc: Pc) {
@@ -96,10 +98,12 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         }
     }
 
-    /** Tells the PC goodbye. It lets go of everything that is held. */
+    /** Tells the PC goodbye, as soon as it has got what was typed until now. It lets go of everything that is held. */
     fun disconnect() {
         lock.withLock {
             generation++
+            leaving = session != null
+            leaveUntil = now() + 1_500_000
             work.signalAll()
         }
         runner = null
@@ -171,7 +175,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
     private inline fun motion(time: Long, change: () -> Unit) = lock.withLock {
         change()
-        if (session != null) {
+        if (session != null && !leaving) {
             sampleTime = max(time, sampleTime + 1)
             motionWaiting = true
             lastUse = time
@@ -182,7 +186,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
     private fun event(type: Int, payload: ByteArray) {
         lock.withLock {
             // what is pressed without a connection must not happen seconds later
-            if (session == null) return
+            if (session == null || leaving) return
             val time = now()
             events.addLast(Event(nextEvent++, time, wrap(totals[0]), wrap(totals[1]), type, payload))
             eventsWaiting = true
@@ -290,6 +294,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         // meanwhile somebody else may be connecting; then this one only says goodbye
         if (generation != mine) return@withLock
         this.session = session
+        leaving = false
         totals.fill(0.0)
         events.clear()
         held.clear()
@@ -310,11 +315,11 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
             var goodbye = false
             val plain = lock.withLock {
                 while (true) {
-                    if (generation != mine) {
+                    val time = now()
+                    if (generation != mine && (this.session !== session || events.isEmpty() || time > leaveUntil)) {
                         goodbye = true
                         break
                     }
-                    val time = now()
                     if (session.over || time - session.lastHeard > GONE_AFTER) {
                         if (this.session === session) this.session = null
                         return

@@ -39,6 +39,7 @@ private:
     const std::function<void(bool)> m_turnSlide;  // true = the next one
     std::unique_ptr<Overlay> m_overlay;
     bool m_on = false;
+    const Phone *m_phone = nullptr;  // that holds the button
     QPointF m_position;  // of the middle, in the coordinates of all screens
     QTimer m_silence;    // the phone has gone while the button was held
 };

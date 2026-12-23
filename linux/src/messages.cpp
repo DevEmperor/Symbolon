@@ -46,6 +46,11 @@ void Messages::connected()
     send(QStringLiteral("sms-threads"));
     if (m_thread > 0)
         send(QStringLiteral("sms-messages"), {{QStringLiteral("thread"), m_thread}});
+    // the ones that were still on their way when the connection was lost
+    for (auto it = m_pictures.cbegin(); it != m_pictures.cend(); ++it) {
+        if (it.value().toString().isEmpty())
+            send(QStringLiteral("sms-picture"), {{QStringLiteral("part"), it.key().toLongLong()}});
+    }
 }
 
 void Messages::disconnected()
@@ -53,7 +58,8 @@ void Messages::disconnected()
     m_loadingOlder = false;
     if (m_sending) {
         m_sending = false;
-        m_error = tr("The connection was lost");
+        m_error = tr("The connection was lost. The phone may have sent the message all the same");
+        giveBack();
         emit sendingChanged();
     }
 }
@@ -69,6 +75,7 @@ void Messages::show(qint64 thread, const QString &name, const QStringList &to)
     m_loadingOlder = false;
     m_error.clear();
     emit threadChanged();
+    emit draftChanged();
     emit messagesChanged();
     emit picturesChanged();
     emit sendingChanged();
@@ -132,8 +139,30 @@ void Messages::sendText(const QString &text)
     m_sending = m_phone->connected();
     m_error = m_sending ? QString() : tr("The phone is not connected");
     emit sendingChanged();
-    if (m_sending)
-        send(QStringLiteral("sms-send"), {{QStringLiteral("to"), QJsonArray::fromStringList(m_to)}, {QStringLiteral("text"), text}});
+    if (!m_sending)
+        return;
+    send(QStringLiteral("sms-send"), {{QStringLiteral("to"), QJsonArray::fromStringList(m_to)}, {QStringLiteral("text"), text}});
+    m_sentTo = m_to.join(u';');
+    m_sentText = text;
+    setDraft({});
+}
+
+void Messages::setDraft(const QString &text)
+{
+    if (text == draft() || m_to.isEmpty())
+        return;
+    if (text.isEmpty())
+        m_drafts.remove(m_to.join(u';'));
+    else
+        m_drafts[m_to.join(u';')] = text;
+    emit draftChanged();
+}
+
+void Messages::giveBack()
+{
+    QString &draft = m_drafts[m_sentTo];
+    draft = draft.isEmpty() ? m_sentText : m_sentText + u'\n' + draft;
+    emit draftChanged();
 }
 
 bool Messages::received(const Message &message)
@@ -150,8 +179,13 @@ bool Messages::received(const Message &message)
         emit threadsChanged();
         // the new conversation has got its number
         if (m_thread == -1 && !m_to.isEmpty()) {
-            if (const QVariantMap known = threadWith(m_to.first()); !known.isEmpty())
+            if (const QVariantMap known = threadWith(m_to.first()); !known.isEmpty()) {
+                const QString written = draft();
+                setDraft({});
                 open(known[QStringLiteral("id")].toDouble());
+                if (!written.isEmpty())
+                    setDraft(written);
+            }
         }
     } else if (type == QLatin1String("sms-messages")) {
         messagesArrived(message);
@@ -164,9 +198,9 @@ bool Messages::received(const Message &message)
         m_sending = false;
         const bool ok = message.body[QStringLiteral("ok")].toBool();
         m_error = ok ? QString() : message.text("error");
+        if (!ok)
+            giveBack();
         emit sendingChanged();
-        if (ok)
-            emit sent();
     } else if (type == QLatin1String("contacts")) {
         m_contacts = message.body[QStringLiteral("contacts")].toArray().toVariantList();
         emit contactsChanged();

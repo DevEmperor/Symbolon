@@ -69,7 +69,8 @@ std::optional<PcNotifications::Note> parse(DBusMessage *message)
     dbus_message_iter_init(message, &at);
     note.app = text(&at);
     dbus_message_iter_next(&at);
-    dbus_message_iter_next(&at);  // the number of the one that is replaced
+    dbus_message_iter_get_basic(&at, &note.replaces);
+    dbus_message_iter_next(&at);
     note.icon = text(&at);
     dbus_message_iter_next(&at);
     note.title = text(&at);
@@ -171,8 +172,18 @@ void PcNotifications::arrived(const Note &note)
         return;
     const QString words = QTextDocumentFragment::fromHtml(QString(note.text).replace(u'\n', QLatin1String("<br>"))).toPlainText().trimmed();
     const QStringList now{app, note.title, words};
-    if (std::exchange(m_last, now) == now)
+    // the same words later are a new notification, such as the next timer that has run out
+    const bool soon = m_lastTime.isValid() && !m_lastTime.hasExpired(3000);
+    m_lastTime.start();
+    if (std::exchange(m_last, now) == now && soon)
         return;
+    // One that is changed again and again, such as a download, stays one on the phone as well. Its number is only known from
+    // the first change on; until then it is the last one of this program.
+    int &number = note.replaces ? m_numbers[{app, note.replaces}] : m_newest[app];
+    if (note.replaces && !number)
+        number = m_newest.value(app);
+    if (!note.replaces || !number)
+        number = ++m_number;
     QImage image = note.image;
     if (image.isNull() && !note.icon.isEmpty()) {
         const QString path = note.icon.startsWith(QLatin1String("file:")) ? QUrl(note.icon).toLocalFile() : note.icon;
@@ -184,7 +195,7 @@ void PcNotifications::arrived(const Note &note)
         buffer.open(QIODevice::WriteOnly);
         image.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(&buffer, "PNG");
     }
-    m_phones->broadcast(QStringLiteral("pc-notification"), {{QStringLiteral("id"), QString::number(++m_number % 50)}, {QStringLiteral("app"), app},
+    m_phones->broadcast(QStringLiteral("pc-notification"), {{QStringLiteral("id"), QString::number(number % 50)}, {QStringLiteral("app"), app},
                                                             {QStringLiteral("title"), note.title}, {QStringLiteral("text"), words.left(2000)}}, png);
 }
 
