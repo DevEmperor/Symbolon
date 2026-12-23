@@ -14,46 +14,29 @@
 #include <QImageReader>
 #include <QJsonArray>
 #include <QLocale>
+#include <QPointer>
 #include <QStorageInfo>
+#include <QThreadPool>
+
+#include <filesystem>
 
 namespace symbolon {
 
 namespace {
-struct Outgoing {
-    QString path;
-    QString name;  // with the folders below the one that was chosen
-    qint64 size;
-    qint64 time;
-};
-
 View viewOf(const QByteArray &bytes, qint64 length)
 {
     return {reinterpret_cast<const uint8_t *>(bytes.constData()), static_cast<size_t>(length)};
 }
 
-// Whatever the phone says, the file ends up below the folder.
-QString harmless(const QString &name)
-{
-    QStringList parts;
-    for (QString part : name.split(u'/', Qt::SkipEmptyParts)) {
-        part.remove(QChar(0));
-        while (part.toUtf8().size() > 240)
-            part.remove(part.size() / 2, 1);
-        if (part != QLatin1String(".") && part != QLatin1String(".."))
-            parts += part;
-    }
-    return parts.isEmpty() ? QStringLiteral("file") : parts.join(u'/');
-}
-
-void sendAll(const QList<Outgoing> &files, SecureSocket &socket, TransferJob &job)
+void sendAll(const QList<LocalFile> &files, SecureSocket &socket, TransferJob &job)
 {
     QJsonArray list;
-    for (const Outgoing &file : files)
+    for (const LocalFile &file : files)
         list.append(QJsonObject{{QStringLiteral("name"), file.name}, {QStringLiteral("size"), file.size}, {QStringLiteral("time"), file.time}});
     if (!socket.writeMessage({{{QStringLiteral("kind"), QStringLiteral("files")}, {QStringLiteral("files"), list}}, {}}))
         return job.finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The connection was lost"));
     QByteArray piece(SecureSocket::kPiece, Qt::Uninitialized);
-    for (const Outgoing &entry : files) {
+    for (const LocalFile &entry : files) {
         QFile file(entry.path);
         if (!file.open(QIODevice::ReadOnly))
             return job.finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "%1 cannot be read").arg(entry.name));
@@ -74,6 +57,38 @@ void sendAll(const QList<Outgoing> &files, SecureSocket &socket, TransferJob &jo
     else
         job.finish(TransferJob::Failed, answer ? answer->text("error") : QCoreApplication::translate("Transfer", "The connection was lost"));
 }
+
+// Also to another disk; the date stays the same.
+bool moveEntry(const QString &from, const QString &to)
+{
+    namespace fs = std::filesystem;
+    const fs::path source = from.toStdString();
+    const fs::path target = to.toStdString();
+    std::error_code error;
+    fs::rename(source, target, error);
+    if (!error)
+        return true;
+    if (fs::is_directory(source)) {
+        fs::create_directories(target, error);
+        for (const auto &child : fs::directory_iterator(source, error)) {
+            if (!moveEntry(QString::fromStdString(child.path().string()), QString::fromStdString((target / child.path().filename()).string())))
+                return false;
+        }
+        return !error && fs::remove(source, error);
+    }
+    const auto time = fs::last_write_time(source, error);
+    if (error || !fs::copy_file(source, target, fs::copy_options::overwrite_existing, error)) {
+        std::error_code ignored;
+        if (fs::exists(source, ignored))
+            fs::remove(target, ignored);
+        return false;
+    }
+    fs::last_write_time(target, time, error);
+    fs::remove(source, error);
+    return true;
+}
+
+QString noteOf(const Transfer *transfer) { return QStringLiteral("transfer-%1").arg(quintptr(transfer)); }
 }  // namespace
 
 // --- the shared part --------------------------------------------------------------------------------------
@@ -82,14 +97,19 @@ void TransferJob::cancel()
 {
     const std::scoped_lock lock(mutex);
     int expected = Running;
-    if (state.compare_exchange_strong(expected, Cancelled) && socket)
+    if (!state.compare_exchange_strong(expected, Cancelled))
+        return;
+    if (socket)
         socket->shutdown();
+    if (stop)
+        stop();
 }
 
 void TransferJob::finish(State end, const QString &reason)
 {
     const std::scoped_lock lock(mutex);
     socket = nullptr;
+    stop = nullptr;
     int expected = Running;
     if (state.compare_exchange_strong(expected, end))
         error = reason;
@@ -154,6 +174,25 @@ QStringList Transfer::paths() const
     return m_job->paths;
 }
 
+QStringList Transfer::entries() const
+{
+    const std::scoped_lock lock(m_job->mutex);
+    return m_job->entries;
+}
+
+bool Transfer::single() const
+{
+    const std::scoped_lock lock(m_job->mutex);
+    return m_job->paths.size() == 1 && m_job->paths == m_job->entries;
+}
+
+void Transfer::moved(const QStringList &paths, const QStringList &entries)
+{
+    const std::scoped_lock lock(m_job->mutex);
+    m_job->paths = paths;
+    m_job->entries = entries;
+}
+
 void Transfer::refresh()
 {
     if (!running())
@@ -184,7 +223,7 @@ void Transfer::open() const
         openWithDesktop(QUrl::fromLocalFile(QFileInfo(files.first()).absolutePath()));
 }
 
-void Transfer::showInFolder() const { showInFileManager(paths()); }
+void Transfer::showInFolder() const { showInFileManager(incoming() ? entries() : paths()); }
 
 // --- all transfers of a phone -----------------------------------------------------------------------------
 
@@ -208,29 +247,15 @@ bool Transfers::running() const
 
 void Transfers::sendFiles(const QList<QUrl> &urls)
 {
-    QList<Outgoing> files;
-    const auto job = std::make_shared<TransferJob>();
-    const auto take = [&](const QFileInfo &info, const QString &name) {
-        files.append({info.absoluteFilePath(), name, info.size(), info.lastModified().toMSecsSinceEpoch()});
-        job->names += name;
-        job->paths += info.absoluteFilePath();
-        job->total += info.size();
-    };
-    for (const QUrl &url : urls) {
-        const QFileInfo info(url.toLocalFile());
-        if (info.isFile()) {
-            take(info, info.fileName());
-        } else if (info.isDir()) {
-            const QDir above = info.dir();
-            QDirIterator below(info.absoluteFilePath(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-            while (below.hasNext()) {
-                below.next();
-                take(below.fileInfo(), above.relativeFilePath(below.filePath()));
-            }
-        }
-    }
+    const QList<LocalFile> files = localFiles(urls);
     if (files.isEmpty() || !m_phone->connected())
         return;
+    const auto job = std::make_shared<TransferJob>();
+    for (const LocalFile &file : files) {
+        job->names += file.name;
+        job->paths += file.path;
+        job->total += file.size;
+    }
     m_services.channel->openStream(
         m_phone->id(),
         [files, job](SecureSocket &socket) {
@@ -312,12 +337,14 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
         }
         const std::scoped_lock lock(job->mutex);
         job->paths += path;
+        if (const QString entry = folder + u'/' + name.section(u'/', 0, 0); !job->entries.contains(entry))
+            job->entries += entry;
     }
     socket.writeMessage({{{QStringLiteral("ok"), true}}, {}});
     job->finish(TransferJob::Done);
 }
 
-void Transfers::add(std::shared_ptr<TransferJob> job)
+Transfer *Transfers::add(std::shared_ptr<TransferJob> job)
 {
     auto *transfer = new Transfer(std::move(job), this);
     connect(transfer, &Transfer::ended, this, [this, transfer] { announce(transfer); });
@@ -326,28 +353,56 @@ void Transfers::add(std::shared_ptr<TransferJob> job)
         m_list.takeLast()->deleteLater();
     m_timer.start();
     emit changed();
+    return transfer;
 }
 
-void Transfers::announce(const Transfer *transfer)
+void Transfers::announce(Transfer *transfer)
 {
-    const QString id = QStringLiteral("transfer-%1").arg(quintptr(transfer));
     if (transfer->state() == QLatin1String("failed")) {
-        m_services.notifier->show({.id = id, .title = tr("%1 was not transferred").arg(transfer->title()), .body = transfer->detail()});
+        m_services.notifier->show({.id = noteOf(transfer), .title = tr("%1 was not transferred").arg(transfer->title()), .body = transfer->detail()});
         return;
     }
-    if (!transfer->incoming() || transfer->state() != QLatin1String("done"))
+    if (!transfer->incoming() || transfer->quiet() || transfer->state() != QLatin1String("done"))
         return;
+    show(transfer, false);
+    if (m_services.settings->on("askWhereToSave"))
+        saveAs(transfer);
+}
+
+// Says what has arrived and where it lies. `quiet` after it has been moved.
+void Transfers::show(Transfer *transfer, bool quiet)
+{
     const QStringList paths = transfer->paths();
-    Notifier::Note note{.id = id,
+    const QString folder = QFileInfo(transfer->entries().value(0)).path();
+    Notifier::Note note{.id = noteOf(transfer),
                         .title = paths.size() == 1 ? transfer->title() : tr("%n files received", nullptr, static_cast<int>(paths.size())),
-                        .body = tr("From %1, saved in %2").arg(m_phone->name(), QFileInfo(paths.value(0)).dir().dirName()),
-                        .actions = {{QStringLiteral("default"), tr("Open")}, {QStringLiteral("open"), tr("Open")}, {QStringLiteral("folder"), tr("Show in folder")}},
-                        .activated = [paths](const QString &action, const QString &) {
-                            if (action == QLatin1String("folder") || paths.size() != 1)
-                                showInFileManager(paths);
-                            else
-                                openWithDesktop(QUrl::fromLocalFile(paths.first()));
-                        }};
+                        .body = quiet ? tr("Saved in %1").arg(QDir(folder).dirName()) : tr("From %1, saved in %2").arg(m_phone->name(), QDir(folder).dirName()),
+                        .actions = {{QStringLiteral("default"), tr("Open")}, {QStringLiteral("open"), tr("Open")}},
+                        .transient = quiet};
+    QString recent;
+    if (!quiet) {
+        note.actions.append({QStringLiteral("save"), tr("Save to…")});
+        // the folder that was chosen last, so that a series of files does not need the dialog every time
+        for (const QString &candidate : m_services.settings->list("recentFolders")) {
+            if (recent.isEmpty() && candidate != folder && QFileInfo(candidate).isDir())
+                recent = candidate;
+        }
+        if (!recent.isEmpty())
+            note.actions.append({QStringLiteral("recent"), tr("Save to %1").arg(QDir(recent).dirName())});
+    }
+    note.actions.append({QStringLiteral("folder"), tr("Show in folder")});
+    note.activated = [this, transfer = QPointer(transfer), recent](const QString &action, const QString &) {
+        if (!transfer)
+            return;
+        if (action == QLatin1String("save"))
+            saveAs(transfer);
+        else if (action == QLatin1String("recent"))
+            store(transfer, recent);
+        else if (action == QLatin1String("folder") || !transfer->single())
+            transfer->showInFolder();
+        else
+            transfer->open();
+    };
     if (paths.size() == 1) {
         QImageReader reader(paths.first());
         reader.setAutoTransform(true);
@@ -359,12 +414,124 @@ void Transfers::announce(const Transfer *transfer)
     m_services.notifier->show(note);
 }
 
+void Transfers::saveAs(Transfer *transfer)
+{
+    if (!transfer || transfer->entries().isEmpty())
+        return;
+    const QString now = QFileInfo(transfer->entries().first()).path();
+    const QString start = m_services.settings->list("recentFolders").value(0, now);
+    auto *dialog = new QFileDialog(nullptr, tr("Save %1 to").arg(transfer->title()), QFileInfo(start).isDir() ? start : now);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    if (transfer->single()) {
+        // one file can get another name at the same time
+        dialog->setAcceptMode(QFileDialog::AcceptSave);
+        dialog->setFileMode(QFileDialog::AnyFile);
+        dialog->selectFile(QFileInfo(transfer->entries().first()).fileName());
+    } else {
+        dialog->setFileMode(QFileDialog::Directory);
+    }
+    connect(dialog, &QFileDialog::fileSelected, this, [this, transfer = QPointer(transfer)](const QString &target) {
+        if (transfer)
+            store(transfer, target);
+    });
+    dialog->open();
+}
+
+void Transfers::remember(const QString &folder)
+{
+    QStringList folders = m_services.settings->list("recentFolders");
+    folders.removeAll(folder);
+    folders.prepend(folder);
+    m_services.settings->set(QStringLiteral("recentFolders"), QStringList(folders.mid(0, 4)));
+}
+
+void Transfers::store(Transfer *transfer, const QString &target)
+{
+    const QStringList entries = transfer->entries();
+    if (entries.isEmpty())
+        return;
+    const bool renamed = transfer->single() && !QFileInfo(target).isDir();
+    const QString folder = renamed ? QFileInfo(target).path() : target;
+    remember(folder);
+    if (target == entries.first() || (!renamed && QFileInfo(entries.first()).path() == folder))
+        return;
+    // to another disk this takes a while
+    QThreadPool::globalInstance()->start([self = QPointer(this), transfer = QPointer(transfer), entries, paths = transfer->paths(), folder, target, renamed] {
+        QStringList newEntries;
+        QStringList newPaths = paths;
+        QString failed;
+        for (const QString &entry : entries) {
+            const QString place = renamed ? target : folder + u'/' + freeName(folder, QFileInfo(entry).fileName());
+            if (!moveEntry(entry, place)) {
+                failed = QFileInfo(entry).fileName();
+                newEntries += entry;
+                continue;
+            }
+            newEntries += place;
+            for (QString &path : newPaths) {
+                if (path == entry || path.startsWith(entry + u'/'))
+                    path = place + path.mid(entry.size());
+            }
+        }
+        QMetaObject::invokeMethod(qApp, [self, transfer, newEntries, newPaths, failed, folder] {
+            if (!self || !transfer)
+                return;
+            transfer->moved(newPaths, newEntries);
+            if (failed.isEmpty())
+                self->show(transfer, true);
+            else
+                self->m_services.notifier->show({.id = noteOf(transfer), .title = tr("%1 could not be saved there").arg(failed),
+                                                 .body = tr("The folder %1 cannot be written. The file is still where it was.").arg(folder)});
+        });
+    });
+}
+
 // --- small helpers ----------------------------------------------------------------------------------------
+
+QList<LocalFile> localFiles(const QList<QUrl> &urls)
+{
+    QList<LocalFile> files;
+    const auto take = [&files](const QFileInfo &info, const QString &name) {
+        files.append({info.absoluteFilePath(), name, info.size(), info.lastModified().toMSecsSinceEpoch()});
+    };
+    for (const QUrl &url : urls) {
+        const QFileInfo info(url.toLocalFile());
+        if (info.isFile()) {
+            take(info, info.fileName());
+        } else if (info.isDir()) {
+            const QDir above = info.dir();
+            QDirIterator below(info.absoluteFilePath(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (below.hasNext()) {
+                below.next();
+                take(below.fileInfo(), above.relativeFilePath(below.filePath()));
+            }
+        }
+    }
+    return files;
+}
+
+QString harmless(const QString &name)
+{
+    QStringList parts;
+    for (QString part : name.split(u'/', Qt::SkipEmptyParts)) {
+        part.remove(QChar(0));
+        while (part.toUtf8().size() > 240)
+            part.remove(part.size() / 2, 1);
+        if (part != QLatin1String(".") && part != QLatin1String(".."))
+            parts += part;
+    }
+    return parts.isEmpty() ? QStringLiteral("file") : parts.join(u'/');
+}
 
 QString freeName(const QString &folder, const QString &name)
 {
     const QDir dir(folder);
-    if (!dir.exists(name) && !dir.exists(name + QStringLiteral(".part")))
+    return freeName(name, [&dir](const QString &candidate) { return dir.exists(candidate) || dir.exists(candidate + QStringLiteral(".part")); });
+}
+
+QString freeName(const QString &name, const std::function<bool(const QString &)> &taken)
+{
+    if (!taken(name))
         return name;
     const QFileInfo info(name);
     QString suffix = info.suffix();
@@ -374,17 +541,27 @@ QString freeName(const QString &folder, const QString &name)
     const QString base = name.chopped(end.size());
     for (int i = 2;; ++i) {
         const QString next = QStringLiteral("%1 (%2)%3").arg(base).arg(i).arg(end);
-        if (!dir.exists(next) && !dir.exists(next + QStringLiteral(".part")))
+        if (!taken(next))
             return next;
     }
 }
 
-void openWithDesktop(const QUrl &url) { QDesktopServices::openUrl(url); }
+std::function<void(const QString &)> pretendToOpen;
+
+void openWithDesktop(const QUrl &url)
+{
+    if (pretendToOpen)
+        pretendToOpen(QStringLiteral("open ") + url.toString());
+    else
+        QDesktopServices::openUrl(url);
+}
 
 void showInFileManager(const QStringList &paths)
 {
     if (paths.isEmpty())
         return;
+    if (pretendToOpen)
+        return pretendToOpen(QStringLiteral("show ") + paths.join(u' '));
     QStringList urls;
     for (const QString &path : paths)
         urls += QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);

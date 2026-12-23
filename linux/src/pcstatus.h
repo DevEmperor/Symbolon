@@ -1,5 +1,5 @@
-// What the phone shows about this PC: battery of a notebook and whether the screen is locked. Also plays the sound that
-// helps to find the PC.
+// What the phone shows about this PC: battery of a notebook, whether the screen is locked, and what it allows. Also plays
+// the sound that helps to find the PC.
 #pragma once
 
 #include "phones.h"
@@ -12,10 +12,12 @@
 
 namespace symbolon {
 
+class Power;
+
 class PcStatus : public QObject {
     Q_OBJECT
 public:
-    PcStatus(const Services &services, Phones *phones, QObject *parent = nullptr);
+    PcStatus(const Services &services, Phones *phones, Power *power, QObject *parent = nullptr);
     ~PcStatus() override;
 
     bool locked() const { return m_locked; }
@@ -33,10 +35,12 @@ private slots:
 
 private:
     void send(Phone *phone);
+    void sendAll();
     void ring(bool on, const QString &phoneName);
 
     const Services &m_services;
     Phones *const m_phones;
+    Power *const m_power;
     bool m_hasBattery = false;
     int m_level = 0;
     bool m_charging = false;

@@ -1,0 +1,624 @@
+#!/usr/bin/env python3
+"""Everything the phone and the PC do for each other, against the real program. Each group runs on its own.
+
+    ./tests/features.py build/symbolon saving
+    ./tests/run.sh          runs all groups side by side
+"""
+
+import base64
+import hashlib
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "pc_files", "commands", "power", "pen", "pc_notifications", "volume"]
+if __name__ == "__main__":
+    os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * GROUPS.index(sys.argv[2])))
+
+import channel
+import phone as pointer
+from channel import Connection, Pc, Phone, pair
+from desktop import Desktop, Player, until
+from gi.repository import Gio, GLib
+from phone import expect
+
+# the smallest picture there is
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")
+
+
+def upload(phone, files):
+    stream = Connection(phone.identity)
+    stream.send({"kind": "files", "files": [{"name": n, "size": len(d), "time": 1_700_000_000_000} for n, d in files]})
+    for _, data in files:
+        if data:
+            stream.write(data)
+    return stream.receive()[0]
+
+
+def labels(note):
+    """The buttons as {key: label}."""
+    return dict(zip(note["actions"][::2], note["actions"][1::2]))
+
+
+def saving(pc, phone, desktop):
+    notes = desktop.notifications
+    target = os.path.join(pc.folder, "Pictures")
+    os.makedirs(target)
+
+    upload(phone, [("photo.png", PNG)])
+    note = until(lambda: notes.find("photo.png"))
+    expect(note and "From" in note["body"] and "Downloads" in note["body"], "the notification says what has come and where it lies")
+    expect(note and labels(note).get("save") == "Save to…" and "recent" not in labels(note), "it offers another place")
+    expect(note and "image-data" in note["hints"], "and shows the picture")
+    pc.command("test-save", target)
+    expect(until(lambda: os.path.exists(os.path.join(target, "photo.png"))) and not os.path.exists(os.path.join(pc.downloads, "photo.png")), "the file moves there")
+    expect(int(os.path.getmtime(os.path.join(target, "photo.png"))) == 1_700_000_000, "with its date")
+    expect(until(lambda: "Saved in Pictures" in (notes.find("photo.png") or {}).get("body", "")), "the notification says so")
+
+    upload(phone, [("photo.png", b"second")])
+    note = until(lambda: next((n for n in notes.shown.values() if n["title"] == "photo.png" and "recent" in labels(n)), None))
+    expect(note and labels(note)["recent"] == "Save to Pictures", "the next file offers the same folder")
+    notes.press(note, "recent")
+    expect(until(lambda: os.path.exists(os.path.join(target, "photo (2).png"))), "one press, and nothing is overwritten")
+
+    upload(phone, [("trip/a.txt", b"A"), ("trip/b/c.txt", b"C"), ("alone.txt", b"D")])
+    expect(until(lambda: notes.find("3 files received")), "several files are one notification")
+    pc.command("test-save", target)
+    expect(until(lambda: os.path.exists(os.path.join(target, "trip", "b", "c.txt")) and os.path.exists(os.path.join(target, "alone.txt"))), "folders move as a whole")
+    expect(not os.listdir(pc.downloads), "nothing stays behind")
+
+    upload(phone, [("note.txt", b"text")])
+    until(lambda: notes.find("note.txt"))
+    pc.command("test-save", os.path.join(target, "shopping.txt"))
+    expect(until(lambda: os.path.exists(os.path.join(target, "shopping.txt"))), "a single file can get a new name")
+
+    upload(phone, [("stuck.txt", b"text")])
+    until(lambda: notes.find("stuck.txt"))
+    pc.command("test-save", "/proc/nowhere")
+    expect(until(lambda: notes.find("could not be saved there")) and os.path.exists(os.path.join(pc.downloads, "stuck.txt")), "a folder that cannot be written leaves the file alone")
+
+
+def notifications(pc, phone, desktop):
+    notes = desktop.notifications
+    base = {"package": "org.chat", "app": "Chat", "time": int(time.time() * 1000), "clearable": True}
+    phone.say("notification", PNG, key="1", title="Anna", text="Are you there? <b>", reply="Reply to Anna", actions=[{"index": 0, "label": "Mark as read"}], **base)
+    note = until(lambda: notes.find("Anna"))
+    expect(note and note["app"] == "Chat" and "&lt;b&gt;" in note["body"], "a notification of the phone, with its app")
+    expect(note and labels(note).get("a0") == "Mark as read" and "inline-reply" in labels(note), "with its buttons")
+    notes.press(note, "a0")
+    expect(phone.wait("notification-action", key="1", index=0)[0], "a button is pressed on the phone")
+    notes.reply(note, "On my way")
+    expect(phone.wait("notification-reply", key="1", text="On my way")[0], "an answer goes to the phone")
+    notes.dismiss(note)
+    expect(phone.wait("notification-dismiss", key="1")[0], "closing it here closes it there")
+    expect(until(lambda: pc.read("notifications", "list") == []), "and it leaves the list")
+
+    phone.say("notification", key="2", title="Bank", text="Your code is 482 913.", **base)
+    note = until(lambda: notes.find("Bank"))
+    expect(note and labels(note).get("code") == "Copy 482913", "a code can be copied")
+    notes.press(note, "code")
+    expect(pc.noted("copy text/plain 482913"), "and is on the clipboard")
+
+    phone.say("notification", key="3", title="Old", text="was there before", known=True, **base)
+    phone.say("notification", key="4", title="Quiet", text="no sound", silent=True, **base)
+    entries = until(lambda: len(pc.read("notifications", "list") or []) == 3 and pc.read("notifications", "list"))
+    expect(entries and not notes.find("Old") and not notes.find("Quiet"), "old and silent ones are only in the list")
+    phone.say("notification-gone", key="2")
+    expect(until(lambda: not notes.find("Bank")), "what is read on the phone disappears here")
+    phone.say("notifications", keys=["4"])
+    expect(until(lambda: [e["key"] for e in pc.read("notifications", "list")] == ["4"]), "the list is put right after a new connection")
+
+    # an app that is switched off here; the settings only take texts from the command line
+    pc.command("test-set", "showNotifications", "false")
+    phone.say("notification", key="5", title="Hidden", text="x", **base)
+    until(lambda: len(pc.read("notifications", "list")) == 2)
+    expect(not notes.find("Hidden"), "nothing pops up when it is switched off")
+
+
+def calls(pc, phone, desktop):
+    notes = desktop.notifications
+    music = Player("music", "Music")
+    quiet = Player("other", "Other", playing=False)
+    phone.wait("players")
+    until(lambda: phone.wait("players", 0.3)[0], 2)
+    phone.say("call", PNG, state="ringing", number="+49301234567", name="Anna")
+    note = until(lambda: notes.find("Anna"))
+    expect(note and "Incoming call" in note["body"] and "+49301234567" in note["body"] and note["hints"]["urgency"] == 2, "a call shows who it is")
+    expect(note and {"accept", "decline", "silence", "inline-reply"} <= labels(note).keys(), "with everything that can be done")
+    expect(until(lambda: music.calls == ["Pause"]) and quiet.calls == [], "the music pauses")
+    notes.press(note, "accept")
+    expect(phone.wait("call-action", action="accept")[0], "accepting goes to the phone")
+    phone.say("call", state="talking", number="+49301234567", name="Anna")
+    expect(until(lambda: not notes.find("Anna")) and pc.read("calls", "state") == "talking", "the notification goes when the call begins")
+    phone.say("call", state="over", number="+49301234567", name="Anna")
+    expect(until(lambda: music.calls == ["Pause", "Play"]) and quiet.calls == [], "afterwards the same music goes on")
+
+    phone.say("call", state="ringing", number="0301234567", name="")
+    note = until(lambda: notes.find("0301234567"))
+    notes.reply(note, "I call you back")
+    expect(phone.wait("call-action", action="decline-with-text", text="I call you back")[0], "declining with a message")
+    phone.say("call", state="missed", number="0301234567", name="")
+    missed = until(lambda: notes.find("Missed call from 0301234567"))
+    expect(missed and labels(missed).get("call") == "Call back", "a missed call stays visible")
+    notes.press(missed, "call")
+    expect(phone.wait("link", url="tel:0301234567")[0], "calling back opens the dialer of the phone")
+    phone.say("call", state="ringing", number="", name="")
+    expect(until(lambda: notes.find("Unknown number")), "a hidden number")
+    phone.socket.shutdown(socket.SHUT_RDWR)
+    expect(until(lambda: not notes.find("Unknown number")) and until(lambda: music.calls[-1:] == ["Play"]), "a lost connection ends it here, too")
+
+
+def messages(pc, phone, desktop):
+    now = int(time.time() * 1000)
+    threads = [{"id": 7, "time": now, "text": "See you", "unread": 2, "name": "Anna", "to": ["+49 30 1234567"]},
+               {"id": 8, "time": now - 90_000_000, "text": "Thanks", "unread": 0, "name": "Ben, Cem", "to": ["1", "2"]}]
+    pc.call("messages", "watch", True)
+    expect(phone.wait("sms-threads")[0], "the page asks for the conversations")
+    phone.say("sms-threads", threads=threads)
+    shown = until(lambda: pc.read("messages", "threads"))
+    expect(shown and shown[0]["name"] == "Anna" and shown[1]["time"] == "Yesterday" or shown[1]["time"], f"they are shown: {[t['time'] for t in shown or []]}")
+    pc.call("messages", "open", 7)
+    expect(phone.wait("sms-messages", thread=7)[0], "opening one asks for its messages")
+
+    def message(number, at, **more):
+        return {"id": number, "text": f"message {number}", "mine": number % 2 == 0, "failed": False, "from": "", "time": at, "pictures": [], "others": [], **more}
+
+    phone.say("sms-messages", thread=7, older=False, more=True, messages=[message(3, now - 2000, pictures=[31]), message(4, now - 1000)])
+    listed = until(lambda: pc.read("messages", "messages"))
+    expect(listed and [m["id"] for m in listed] == [4, 3], "the newest comes first")
+    pc.call("messages", "wantPicture", 31)
+    expect(phone.wait("sms-picture", part=31)[0], "a picture is asked for")
+    phone.say("sms-picture", PNG, part=31)
+    expect(until(lambda: (pc.read("messages", "pictures") or {}).get("31", "").startswith("data:image/png")), "and shown")
+    pc.call("messages", "loadOlder")
+    asked = phone.wait("sms-messages", thread=7)[0]
+    expect(asked and asked["before"] == now - 2000, "scrolling up asks for older ones")
+    phone.say("sms-messages", thread=7, older=True, more=False, messages=[message(1, now - 9000), message(2, now - 8000)])
+    expect(until(lambda: [m["id"] for m in pc.read("messages", "messages")] == [4, 3, 2, 1]), "they come behind")
+    phone.say("sms-messages", thread=7, older=False, more=True, messages=[message(3, now - 2000, pictures=[31]), message(4, now - 1000), message(5, now)])
+    expect(until(lambda: [m["id"] for m in pc.read("messages", "messages")] == [5, 4, 3, 2, 1]), "a fresh page keeps the older ones")
+    expect(pc.read("messages", "more") is False, "and knows that there is nothing before them")
+
+    pc.call("messages", "sendText", "Hello Anna")
+    sent = phone.wait("sms-send")[0]
+    expect(sent and sent["to"] == ["+49 30 1234567"] and sent["text"] == "Hello Anna" and pc.read("messages", "sending"), "a message is sent")
+    phone.say("sms-sent", ok=False, error="No signal")
+    expect(until(lambda: pc.read("messages", "error") == "No signal") and not pc.read("messages", "sending"), "a problem is shown")
+
+    pc.call("messages", "searchContacts", "da")
+    expect(phone.wait("contacts", query="da")[0], "looking for somebody")
+    phone.say("contacts", query="da", contacts=[{"name": "Dana", "number": "+49 171 5551234", "kind": "Mobile"}])
+    expect(until(lambda: pc.read("messages", "contacts")), "finds contacts")
+    pc.call("messages", "write", "0301234567", "Anna")
+    expect(until(lambda: pc.read("messages", "thread") == 7), "a known number opens its conversation, whatever way it is written")
+    pc.call("messages", "write", "+49 171 5551234", "Dana")
+    expect(pc.read("messages", "thread") == -1 and pc.read("messages", "name") == "Dana", "a new number begins one")
+    pc.call("messages", "sendText", "Hi Dana")
+    expect(phone.wait("sms-send", text="Hi Dana")[0], "the first message goes out")
+    phone.say("sms-sent", ok=True, error="")
+    phone.arrived.clear()
+    phone.say("sms-changed")
+    expect(phone.wait("sms-threads")[0], "a change on the phone asks again")
+    phone.say("sms-threads", threads=[{"id": 9, "time": now, "text": "Hi Dana", "unread": 0, "name": "Dana", "to": ["+491715551234"]}, *threads])
+    expect(until(lambda: pc.read("messages", "thread") == 9), "and the new conversation has its number")
+    pc.call("messages", "watch", False)
+    phone.arrived.clear()
+    phone.say("sms-changed")
+    expect(not phone.wait("sms-threads", 0.4)[0], "without the page nothing is asked")
+
+
+def bus():
+    return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+
+def mpris(name, method=None, arguments=None, property=None):
+    service, path = "org.mpris.MediaPlayer2." + name, "/org/mpris/MediaPlayer2"
+    if method:
+        return bus().call_sync(service, path, "org.mpris.MediaPlayer2.Player", method, arguments, None, 0, 2000, None)
+    return bus().call_sync(service, path, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", ("org.mpris.MediaPlayer2.Player", property)), None, 0, 2000, None).unpack()[0]
+
+
+def phone_media(pc, phone, desktop):
+    def names():
+        return [n for n in bus().call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", None, None, 0, 2000, None).unpack()[0]
+                if n.startswith("org.mpris.MediaPlayer2.symbolon")]
+
+    phone.say("phone-media", PNG, app="Podcasts", title="Episode 4", artist="Somebody", album="Show", length=600_000, position=60_000, playing=True, next=True, previous=False, seek=True, volume=40)
+    found = until(names)
+    expect(found and len(found) == 1, "what the phone plays is a player of this PC")
+    name = found[0].removeprefix("org.mpris.MediaPlayer2.")
+    data = mpris(name, property="Metadata")
+    expect(data["xesam:title"] == "Episode 4" and data["xesam:artist"] == ["Somebody"] and data["mpris:length"] == 600_000_000, "with title, artist and length")
+    expect(open(data["mpris:artUrl"].removeprefix("file://"), "rb").read() == PNG, "and its cover")
+    expect(mpris(name, property="PlaybackStatus") == "Playing" and mpris(name, property="CanGoNext") and not mpris(name, property="CanGoPrevious"), "it knows what is possible")
+    expect(60_000_000 <= mpris(name, property="Position") < 63_000_000, "and where it is")
+    for method, action in [("PlayPause", "play-pause"), ("Next", "next"), ("Pause", "pause")]:
+        mpris(name, method)
+        expect(phone.wait("phone-media-action", action=action)[0], f"{method} reaches the phone")
+    mpris(name, "SetPosition", GLib.Variant("(ox)", (data["mpris:trackid"], 120_000_000)))
+    expect(phone.wait("phone-media-action", action="position", value=120_000)[0], "jumping to another place")
+    expect(not any(p["name"] == "Test phone" for p in ((phone.wait("players", 0.5)[0] or {}).get("players") or [])), "the phone does not get itself as a player")
+    phone.say("phone-media")
+    expect(until(lambda: not names()), "nothing playing, no player")
+    phone.say("phone-media", app="Podcasts", title="Episode 5", artist="", album="", length=0, position=0, playing=False, next=False, previous=False, seek=False)
+    expect(until(names), "the next one comes back")
+    pc.command("test-set", "phoneMedia", "false")
+    expect(until(lambda: not names()), "switched off in the settings")
+
+
+def players(pc, phone, desktop):
+    def listed(condition):
+        """The list of players once it looks like this; every change sends a new one."""
+        def look():
+            body = phone.wait("players", 0.2)[0]
+            return body and condition(body["players"]) and body["players"]
+        return until(look, 4)
+
+    cover = os.path.join(pc.folder, "cover.png")
+    open(cover, "wb").write(PNG)
+    music = Player("music", "Music", title="Song", artist=["A", "B"], art="file://" + cover, length=200_000_000)
+    found = listed(lambda p: len(p) == 1 and p[0]["title"] == "Song")
+    expect(found and found[0]["artist"] == "A, B" and found[0]["length"] == 200_000 and found[0]["playing"] and found[0]["name"] == "Music", "a player of the PC appears on the phone")
+    body, blob = phone.wait("cover")
+    expect(found and body and body["art"] == found[0].get("art") and blob[:2] == b"\xff\xd8", "with its cover, as a small JPEG")
+
+    video = Player("video", "Video", title="Film", playing=False)
+    found = listed(lambda p: len(p) == 2)
+    expect(found and [p["title"] for p in found] == ["Song", "Film"], "the one that plays comes first")
+    phone.say("player", id="music", action="play-pause")
+    phone.say("player", id="music", action="next")
+    expect(until(lambda: music.calls == ["PlayPause", "Next"]), "buttons of the phone")
+    phone.say("player", id="music", action="position", value=90_000)
+    expect(until(lambda: music.calls[-1] == ("SetPosition", "/track/1", 90_000_000)), "and jumping")
+    phone.say("player", id="nothing", action="next")
+    music.change(PlaybackStatus="Paused")
+    video.change(PlaybackStatus="Playing")
+    expect(listed(lambda p: len(p) == 2 and p[0]["title"] == "Film" and p[0]["playing"] and not p[1]["playing"]), "changes arrive")
+    video.leave()
+    expect(listed(lambda p: len(p) == 1), "a player that ends disappears")
+
+    late = Phone(phone.identity)
+    body = late.wait("players")[0]
+    expect(body and body["players"][0]["title"] == "Song" and late.wait("cover")[0], "a phone that comes later gets everything")
+
+
+class Storage:
+    """The storage of the phone, in a folder of the test. Speaks the protocol of the browse stream."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.questions = []
+
+    def real(self, path):
+        assert path.startswith("/storage/emulated/0")
+        return self.folder + path.removeprefix("/storage/emulated/0")
+
+    def entry(self, path):
+        info = os.stat(self.real(path))
+        folder = os.path.isdir(self.real(path))
+        return {"name": os.path.basename(path), "path": path, "folder": folder, "size": 0 if folder else info.st_size, "time": int(info.st_mtime * 1000)}
+
+    def serve(self, stream):
+        body, _ = stream.receive()
+        assert body["kind"] == "browse"
+        stream.send({"ok": True})
+        stream.socket.settimeout(60)
+        try:
+            while True:
+                question, _ = stream.receive()
+                self.questions.append(question["op"])
+                self.answer(stream, question)
+        except (ConnectionError, OSError):
+            pass
+
+    def answer(self, stream, q):
+        path = q.get("path", "")
+        try:
+            if q["op"] == "roots":
+                stream.send({"ok": True, "entries": [{"name": "Phone", "path": "/storage/emulated/0", "folder": True, "size": 0, "time": 0, "free": 5_000_000_000, "total": 9_000_000_000}]})
+            elif q["op"] == "recent":
+                stream.send({"ok": True, "entries": [self.entry("/storage/emulated/0/DCIM/" + n) for n in sorted(os.listdir(self.folder + "/DCIM"))]})
+            elif q["op"] == "list":
+                stream.send({"ok": True, "entries": [self.entry(f"{path}/{n}") for n in os.listdir(self.real(path)) if q.get("hidden") or not n.startswith(".")]})
+            elif q["op"] == "stat":
+                stream.send({"ok": True, "entry": self.entry(path)})
+            elif q["op"] == "read":
+                data = open(self.real(path), "rb").read()
+                part = data[q["offset"]:q["offset"] + q["length"]] if "length" in q else data[q["offset"]:]
+                stream.send({"ok": True, "size": len(data), "length": len(part)})
+                for at in range(0, len(part), 256 * 1024):
+                    stream.write(part[at:at + 256 * 1024])
+            elif q["op"] == "write":
+                left, data = q["size"], b""
+                while left:
+                    piece = stream.read()
+                    data, left = data + piece, left - len(piece)
+                open(self.real(path), "wb").write(data)
+                if q.get("time"):
+                    os.utime(self.real(path), (q["time"] / 1000,) * 2)
+                stream.send({"ok": True})
+            elif q["op"] == "mkdir":
+                os.mkdir(self.real(path))
+                stream.send({"ok": True})
+            elif q["op"] == "delete":
+                subprocess.run(["rm", "-r", self.real(path)], check=True)
+                stream.send({"ok": True})
+            elif q["op"] == "move":
+                os.rename(self.real(path), self.real(q["to"]))
+                stream.send({"ok": True})
+            elif q["op"] == "thumb":
+                stream.send({"ok": True}, PNG)
+        except OSError as error:
+            stream.send({"ok": False, "error": error.strerror})
+
+
+def storage(pc, phone):
+    folder = os.path.join(pc.folder, "phone")
+    os.makedirs(folder + "/DCIM")
+    os.makedirs(folder + "/Music/Album 10")
+    os.makedirs(folder + "/Music/Album 9")
+    open(folder + "/DCIM/one.png", "wb").write(PNG)
+    open(folder + "/Music/Album 9/song.ogg", "wb").write(b"song" * 200_000)
+    open(folder + "/list.txt", "w").write("milk")
+    open(folder + "/.hidden", "w").write("x")
+    disk = Storage(folder)
+    phone.streams.extend([disk.serve] * 40)
+    return disk, folder
+
+
+def phone_files(pc, phone, desktop):
+    root = "/storage/emulated/0"
+    disk, folder = storage(pc, phone)
+
+    def names():
+        return [e["name"] for e in pc.read("files", "entries") or []]
+
+    pc.call("files", "begin")
+    expect(until(lambda: names() == ["DCIM", "Music", "list.txt"]), f"the storage of the phone, folders first: {names()}")
+    expect(pc.read("files", "places")[0]["free"].endswith("free"), "with the space that is left")
+    pc.call("files", "open", root + "/Music")
+    expect(until(lambda: names() == ["Album 9", "Album 10"]), "numbers are sorted as numbers")
+    expect([t["name"] for t in pc.read("files", "trail")] == ["Phone", "Music"], "the way back")
+    pc.call("files", "openPhotos")
+    expect(until(lambda: names() == ["one.png"]) and pc.read("files", "entries")[0]["thumb"].startswith("image://phone/"), "photos have small pictures")
+    pc.call("files", "open", root + "/Gone")
+    expect(until(lambda: pc.read("files", "error")), "a folder that does not exist says so")
+
+    pc.call("files", "open", root)
+    until(names)
+    pc.call("files", "newFolder", "New")
+    expect(until(lambda: "New" in names()) and os.path.isdir(folder + "/New"), "a new folder")
+    pc.call("files", "rename", root + "/New", "Newer")
+    expect(until(lambda: "Newer" in names() and "New" not in names()), "gets another name")
+    pc.call("files", "remove", [root + "/Newer"])
+    expect(until(lambda: "Newer" not in names()) and not os.path.exists(folder + "/Newer"), "and is deleted")
+
+    pc.call("files", "fetch", [root + "/Music", root + "/list.txt"])
+    expect(until(lambda: os.path.exists(pc.downloads + "/list.txt"), 6), "a folder and a file are fetched")
+    song = pc.downloads + "/Music/Album 9/song.ogg"
+    expect(os.path.exists(song) and open(song, "rb").read() == b"song" * 200_000, "with everything below")
+    expect(until(lambda: desktop.notifications.find("2 files received")), "and announced like files the phone has sent")
+    pc.call("files", "openFile", root + "/list.txt")
+    expect(pc.noted("open file://") and any("list.txt" in line for line in pc.lines()), "a file opens in its program")
+
+    os.makedirs(pc.folder + "/up/deep")
+    open(pc.folder + "/up/deep/x.txt", "w").write("X")
+    open(pc.folder + "/list.txt", "w").write("another")
+    pc.call("files", "open", root)
+    until(lambda: "list.txt" in names())
+    pc.call("files", "upload", [pc.folder + "/up", pc.folder + "/list.txt"])
+    expect(until(lambda: os.path.exists(folder + "/list (2).txt"), 6), "nothing on the phone is overwritten")
+    expect(open(folder + "/list.txt").read() == "milk" and open(folder + "/up/deep/x.txt").read() == "X", "folders are uploaded")
+    expect(until(lambda: "up" in names()), "the page shows them")
+    expect(disk.questions.count("roots") == 1, "the storage is only asked for once")
+
+
+def pc_files(pc, phone, desktop):
+    home = os.path.join(pc.folder, "home")
+    os.makedirs(home + "/Documents")
+    open(home + "/Documents/letter.txt", "w").write("Dear")
+    open(home + "/.secret", "w").write("x")
+    os.symlink("/etc", home + "/outside")
+
+    def ask(stream, path):
+        stream.send({"op": "list", "path": path})
+        return stream.receive()[0]
+
+    stream = Connection(phone.identity)
+    stream.send({"kind": "browse"})
+    expect(stream.receive()[0]["ok"], "the phone may look")
+    top = ask(stream, "")
+    expect(top["ok"] and top["path"] == top["root"] == home and "Documents" in [e["name"] for e in top["entries"]], "it begins in the home folder")
+    expect(".secret" not in [e["name"] for e in top["entries"]], "without hidden files")
+    below = ask(stream, home + "/Documents")
+    expect(below["entries"][0]["name"] == "letter.txt" and below["entries"][0]["size"] == 4, "a folder below")
+    for path in ["/etc", home + "/../..", home + "/outside", "/", pc.folder]:
+        expect(not ask(stream, path)["ok"], f"not allowed: {path.replace(pc.folder, '…')}")
+    result = []
+
+    def take(connection):
+        header, _ = connection.receive()
+        result.append(header["files"][0]["name"])
+        result.append(connection.read())
+        connection.send({"ok": True})
+
+    phone.streams.append(take)
+    phone.say("want-file", path=home + "/Documents/letter.txt")
+    expect(until(lambda: result == ["letter.txt", b"Dear"]), "a file is fetched")
+    phone.say("want-file", path="/etc/hostname")
+    time.sleep(0.4)
+    expect(not any(b["type"] == "stream" and i for i, (b, _) in enumerate(phone.arrived) if False) and len(result) == 2, "but nothing outside")
+    status = phone.wait("pc-status", files=True)[0]
+    expect(status, "the phone knows that it may")
+    pc.command("test-set", "allowBrowsing", "false")
+    expect(phone.wait("pc-status", files=False)[0], "and learns that it may not any more")
+    stream = Connection(phone.identity)
+    stream.send({"kind": "browse"})
+    expect(not stream.receive()[0]["ok"], "then it is refused")
+
+
+def commands(pc, phone, desktop):
+    expect(phone.wait("commands", commands=[])[0], "no commands at first")
+    pc.call("commands", "save", "", "Say hello", "echo hello; echo problem >&2; exit 3", False)
+    listed = phone.wait("commands")[0]["commands"]
+    expect([c["name"] for c in listed] == ["Say hello"] and "command" not in listed[0], "the phone learns the name, not the command")
+    hello = listed[0]["id"]
+
+    def output(number):
+        text = ""
+        while True:
+            body = phone.wait("command-output", 4, id=number)[0]
+            if not body:
+                return text, None
+            text += body["text"]
+            if body["over"]:
+                return text, body["code"]
+
+    phone.say("run-command", id=hello)
+    expect(output(hello) == ("hello\nproblem\n", 3), "it runs, and its output arrives")
+    pc.call("commands", "save", "", "Wait", "echo begin; sleep 30 & wait", True)
+    wait = phone.wait("commands")[0]["commands"][1]
+    expect(wait["ask"], "one that wants to be asked for")
+    phone.say("run-command", id=wait["id"])
+    expect((phone.wait("command-output", id=wait["id"])[0] or {}).get("text") == "begin\n", "a long one tells what it has so far")
+    phone.say("stop-command", id=wait["id"])
+    expect(output(wait["id"])[1] not in (None, 0), "and can be stopped")
+    pc.call("commands", "save", "", "Much", "seq 1 200000", False)
+    much = phone.wait("commands")[0]["commands"][2]["id"]
+    phone.say("run-command", id=much)
+    text, code = output(much)
+    expect(code == 0 and text.endswith("200000\n"), f"a lot of output does not stop it ({len(text)} characters arrive)")
+    pc.call("commands", "move", wait["id"], -1)
+    expect([c["name"] for c in phone.wait("commands")[0]["commands"]] == ["Wait", "Say hello", "Much"], "another order")
+    pc.call("commands", "save", hello, "Say hi", "echo hi", False)
+    expect([c["name"] for c in phone.wait("commands")[0]["commands"]] == ["Wait", "Say hi", "Much"], "another name")
+    pc.call("commands", "remove", much)
+    expect(len(phone.wait("commands")[0]["commands"]) == 2, "one less")
+    phone.say("run-command", id="rm -rf /")
+    expect(not phone.wait("command-output", 0.5)[0], "anything else is not run")
+
+
+def power(pc, phone, desktop):
+    status = phone.wait("pc-status")[0]
+    expect(status["power"].split() == ["sleep", "restart", "shutdown", "screen-off"], f"the phone knows what is possible: {status['power']}")
+    for action in ["lock", "sleep", "restart", "shutdown", "screen-off"]:
+        phone.say("pc-power", action=action)
+        expect(pc.noted(f"power {action}"), action)
+    phone.say("pc-power", action="unlock")
+    phone.say("pc-power", action="format")
+    time.sleep(0.3)
+    expect(not pc.noted("power unlock", 0) and not pc.noted("power format", 0), "unlocking has to be allowed first")
+    pc.command("test-set", "allowUnlock", "true")
+    expect(until(lambda: "unlock" in (phone.wait("pc-status", 0.3)[0] or {}).get("power", "")), "the phone learns that it may")
+    phone.say("pc-power", action="unlock")
+    expect(pc.noted("power unlock"), "unlock")
+    pc.command("test-set", "allowPower", "false")
+    expect(until(lambda: (phone.wait("pc-status", 0.3)[0] or {}).get("power") == "unlock"), "everything else can be switched off")
+    count = len(pc.lines())
+    phone.say("pc-power", action="shutdown")
+    phone.say("pc-power", action="lock")
+    expect(until(lambda: len(pc.lines()) > count) and "power lock" in pc.lines()[-1], "only locking always works")
+
+    phone.say("laser", on=True, dx=0, dy=0)
+    phone.say("laser", on=True, dx=100, dy=-50)
+    expect(pc.noted("laser on") and until(lambda: sum("laser " in line for line in pc.lines()) >= 3), "the light spot moves")
+    spots = [line.split()[-2:] for line in pc.lines() if "laser " in line and "on" not in line]
+    expect(int(spots[1][0]) > int(spots[0][0]) and int(spots[1][1]) < int(spots[0][1]), f"to the right and up: {spots}")
+    phone.say("laser", on=True, dx=99999, dy=0)
+    phone.say("laser", on=False)
+    expect(pc.noted("laser off"), "and goes out")
+    hello = phone.wait("hello")[0]
+    expect(all(len(m) == 17 for m in hello["macs"].split()), f"numbers of the network cards: {len(hello['macs'].split())}")
+
+
+def pen(pc, phone, desktop):
+    identity = phone.identity
+    expect(identity.connect(), "the drawing tablet uses the fast connection")
+    for x, y, pressure, state in [(100, 200, 0, 1), (110, 210, 30000, 3), (120, 220, 65535, 3), (120, 220, 0, 0)]:
+        identity.event(6, struct.pack(">HHHB", x, y, pressure, state))
+        identity.deliver()
+    expect(pc.noted("pen 120 220 0 0"), "all of it arrives")
+    lines = [line.split()[2:] for line in pc.lines() if " pen " in line]
+    expect(lines == [["100", "200", "0", "1"], ["110", "210", "30000", "3"], ["120", "220", "65535", "3"], ["120", "220", "0", "0"]], f"in order: {lines}")
+
+
+def pc_notifications(pc, phone, desktop):
+    def show(app, title, text, hints=None):
+        # as any other program would do it
+        bus().call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+                        GLib.Variant("(susssasa{sv}i)", (app, 0, "", title, text, [], hints or {}, -1)), None, 0, 2000, None)
+
+    show("Mail", "Not yet", "")
+    expect(not phone.wait("pc-notification", 0.6)[0], "nothing is sent unless it is wanted")
+    pc.command("test-set", "notificationsOnlyLocked", "false")
+    pc.command("test-set", "notificationsToPhone", "true")
+    time.sleep(0.5)
+    pixels = bytes([255, 0, 0, 255] * 16)
+    show("Mail", "New message", "From <b>Anna</b> &amp; Ben", {"image-data": GLib.Variant("(iiibiiay)", (4, 4, 16, True, 8, 4, pixels))})
+    body, blob = phone.wait("pc-notification")
+    expect(body and body["app"] == "Mail" and body["title"] == "New message" and body["text"] == "From Anna & Ben", f"a notification goes to the phone: {body}")
+    expect(blob and blob[:4] == b"\x89PNG", "with its picture")
+    show("Mail", "New message", "From <b>Anna</b> &amp; Ben")
+    show("Music", "Next song", "")
+    expect(phone.wait("pc-notification")[0]["app"] == "Music", "the same one twice is sent once")
+    phone.say("notification", key="9", app="Chat", package="c", time=0, clearable=True, title="From the phone", text="")
+    until(lambda: desktop.notifications.find("From the phone"))
+    expect(not phone.wait("pc-notification", 0.6)[0], "what comes from the phone does not go back")
+    pc.command("test-set", "notificationsOnlyLocked", "true")
+    show("Mail", "While unlocked", "")
+    expect(not phone.wait("pc-notification", 0.6)[0], "only while the screen is locked")
+    bus().emit_signal(None, "/ScreenSaver", "org.freedesktop.ScreenSaver", "ActiveChanged", GLib.Variant("(b)", (True,)))
+    expect(phone.wait("pc-status", locked=True)[0], "the phone learns about the lock")
+    show("Mail", "While locked", "")
+    came = phone.wait("pc-notification")[0]
+    expect(came and came["title"] == "While locked", f"then it comes: {came}")
+    pc.command("test-set", "notificationsToPhone", "false")
+    time.sleep(0.6)
+    show("Mail", "Off again", "")
+    expect(not phone.wait("pc-notification", 0.6)[0], "and off again")
+
+
+def volume(pc, phone, desktop):
+    body = phone.wait("volume")[0]
+    expect(body and [o["name"] for o in body["outputs"]] == ["Built-in speakers", "Headphones"] and body["outputs"][0]["default"] and body["microphoneMuted"] is False, "loudspeakers and microphone")
+    phone.say("set-volume", id="speakers", volume=65)
+    expect(phone.wait("volume")[0]["outputs"][0]["volume"] == 65, "louder")
+    phone.say("set-volume", id="speakers", muted=True)
+    expect(phone.wait("volume")[0]["outputs"][0] == {"id": "speakers", "name": "Built-in speakers", "volume": 65, "muted": True, "default": True}, "silent")
+    phone.say("set-volume", id="headphones", default=True)
+    expect([o["default"] for o in phone.wait("volume")[0]["outputs"]] == [False, True], "the other output")
+    phone.say("set-microphone", muted=True)
+    expect(phone.wait("volume")[0]["microphoneMuted"], "the microphone")
+
+
+def main():
+    program, group = os.path.abspath(sys.argv[1]), sys.argv[2]
+    desktop = Desktop()
+    extra = {}
+    pc = Pc(program, extra=extra)
+    if group == "pc_files":
+        # a home of its own
+        pc.stop()
+        os.makedirs(pc.folder + "/home")
+        pc.env["HOME"] = os.path.realpath(pc.folder + "/home")
+        pc.start()
+    try:
+        identity = pair()
+        phone = Phone(identity)
+        if group not in ("power", "commands"):
+            phone.wait("hello")
+        phone.say("hello", name="Test phone", model="Model", version="1")
+        globals()[group](pc, phone, desktop)
+    finally:
+        expect(pc.stop() == 0, "the program ends cleanly")
+    print("THERE ARE FAILURES" if pointer.failures else "all fine")
+    return 1 if pointer.failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

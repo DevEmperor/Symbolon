@@ -25,6 +25,8 @@ public slots:
     int command(const QStringList &arguments, const QString &phone, const QString &folder, QString &answer);
 
 private:
+    bool poke(const QStringList &words, bool call, QString &answer);
+
     App *const m_app;
 };
 

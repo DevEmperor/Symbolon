@@ -1,6 +1,7 @@
 #include "pcstatus.h"
 
 #include "notifier.h"
+#include "power.h"
 
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -52,9 +53,15 @@ void playSignal(std::shared_ptr<std::atomic<bool>> on)
 }
 }  // namespace
 
-PcStatus::PcStatus(const Services &services, Phones *phones, QObject *parent) : QObject(parent), m_services(services), m_phones(phones)
+PcStatus::PcStatus(const Services &services, Phones *phones, Power *power, QObject *parent)
+    : QObject(parent), m_services(services), m_phones(phones), m_power(power)
 {
     connect(phones, &Phones::connected, this, &PcStatus::send);
+    connect(power, &Power::changed, this, &PcStatus::sendAll);
+    connect(services.settings, &Settings::changed, this, [this](const QString &key) {
+        if (key == QLatin1String("allowBrowsing"))
+            sendAll();
+    });
     connect(phones, &Phones::received, this, [this](Phone *phone, const Message &message) {
         if (message.type() == QLatin1String("ring-pc"))
             ring(message.body[QStringLiteral("on")].toBool(), phone->name());
@@ -106,10 +113,8 @@ void PcStatus::batteryChanged(const QString &interface, const QVariantMap &value
         m_level = qRound(level.toDouble());
     if (const QVariant state = values.value(QStringLiteral("State")); state.isValid())
         m_charging = state.toUInt() == 1 || state.toUInt() == 4 || state.toUInt() == 5;
-    if (before != std::tuple(m_hasBattery, m_level, m_charging)) {
-        for (Phone *phone : m_phones->all())
-            send(phone);
-    }
+    if (before != std::tuple(m_hasBattery, m_level, m_charging))
+        sendAll();
 }
 
 void PcStatus::sessionChanged(const QString &interface, const QVariantMap &values, const QStringList &)
@@ -124,8 +129,7 @@ void PcStatus::screenLocked(bool locked)
         return;
     m_locked = locked;
     emit lockedChanged(locked);
-    for (Phone *phone : m_phones->all())
-        send(phone);
+    sendAll();
 }
 
 void PcStatus::prepareForSleep(bool sleeping)
@@ -134,9 +138,16 @@ void PcStatus::prepareForSleep(bool sleeping)
         emit woke();
 }
 
+void PcStatus::sendAll()
+{
+    for (Phone *phone : m_phones->all())
+        send(phone);
+}
+
 void PcStatus::send(Phone *phone)
 {
-    QJsonObject body{{QStringLiteral("locked"), m_locked}};
+    QJsonObject body{{QStringLiteral("locked"), m_locked}, {QStringLiteral("files"), m_services.settings->on("allowBrowsing")},
+                     {QStringLiteral("power"), m_power->abilities()}, {QStringLiteral("awake"), m_power->awake()}};
     if (m_hasBattery) {
         body[QStringLiteral("battery")] = m_level;
         body[QStringLiteral("charging")] = m_charging;

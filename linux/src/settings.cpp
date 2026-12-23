@@ -13,11 +13,13 @@ namespace symbolon {
 namespace {
 const QVariantHash kDefaults = {
     {QStringLiteral("downloadFolder"), QString()},             // empty: the download folder of the user
+    {QStringLiteral("askWhereToSave"), false},
+    {QStringLiteral("recentFolders"), QStringList()},          // where files were moved to, the latest first
     {QStringLiteral("openLinks"), true},
     {QStringLiteral("clipboardToPhone"), true},
     {QStringLiteral("clipboardFromPhone"), true},
     {QStringLiteral("showNotifications"), true},
-    {QStringLiteral("quietApps"), QStringList()},              // packages on the phone that stay silent here
+    {QStringLiteral("quietApps"), QStringList()},              // names of apps on the phone that do not pop up here
     {QStringLiteral("notificationsToPhone"), false},
     {QStringLiteral("notificationsOnlyLocked"), true},
     {QStringLiteral("quietPcApps"), QStringList()},
@@ -28,7 +30,9 @@ const QVariantHash kDefaults = {
     {QStringLiteral("lowBattery"), true},
     {QStringLiteral("allowBrowsing"), true},
     {QStringLiteral("allowPower"), true},
+    {QStringLiteral("allowUnlock"), false},
     {QStringLiteral("keepAwake"), false},
+    {QStringLiteral("commands"), QVariantList()},              // maps with id, name, command and ask
 };
 }  // namespace
 

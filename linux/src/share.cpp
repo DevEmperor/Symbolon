@@ -131,9 +131,7 @@ void Share::received(Phone *phone, const Message &message)
         static const QStringList allowed = {QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("mailto"), QStringLiteral("geo")};
         if (!url.isValid() || !allowed.contains(url.scheme()))
             return;
-        if (m_services.dryRun) {
-            m_services.note(QStringLiteral("open ") + url.toString());
-        } else if (m_services.settings->on("openLinks")) {
+        if (m_services.settings->on("openLinks")) {
             openWithDesktop(url);
         } else {
             m_services.notifier->show({.id = QStringLiteral("link-") + phone->hexId(), .title = tr("Link from %1").arg(phone->name()), .body = url.toString(),

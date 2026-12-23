@@ -26,8 +26,11 @@ struct TransferJob {
 
     std::mutex mutex;           // for everything below
     QStringList paths;          // on this PC, finished files only
+    QStringList entries;        // the same without what lies inside of received folders
     QString error;
     SecureSocket *socket = nullptr;
+    std::function<void()> stop; // instead of the socket, for the storage of the phone
+    bool quiet = false;         // set before it starts: nothing pops up when it is over
 
     void cancel();
     void finish(State state, const QString &error = {});
@@ -47,13 +50,18 @@ public:
 
     QString title() const;
     bool incoming() const { return m_job->incoming; }
+    bool quiet() const { return m_job->quiet; }
     QString state() const;
     double progress() const;
     QString detail() const;
     bool running() const { return m_state == TransferJob::Running; }
     QStringList paths() const;
+    QStringList entries() const;
+    // One file, and not a folder with one file in it.
+    bool single() const;
     int count() const { return static_cast<int>(m_job->names.size()); }
     void refresh();
+    void moved(const QStringList &paths, const QStringList &entries);
 
     Q_INVOKABLE void cancel() { m_job->cancel(); }
     Q_INVOKABLE void open() const;
@@ -87,25 +95,44 @@ public:
     Q_INVOKABLE void sendFiles(const QList<QUrl> &files);
     Q_INVOKABLE void chooseFiles();
     Q_INVOKABLE void clear();
+    // Asks where something that has arrived shall lie, and moves it there.
+    Q_INVOKABLE void saveAs(symbolon::Transfer *transfer);
+    // `target` is a folder, or for a single file its new name with the whole path.
+    void store(Transfer *transfer, const QString &target);
 
     // Thread of the connection: takes the files a phone wants to hand over.
     static void receiveFiles(const Message &request, SecureSocket &socket, const std::shared_ptr<TransferJob> &job, const QString &folder);
-    void add(std::shared_ptr<TransferJob> job);
+    Transfer *add(std::shared_ptr<TransferJob> job);
 
 signals:
     void changed();
 
 private:
-    void announce(const Transfer *transfer);
+    void announce(Transfer *transfer);
+    void show(Transfer *transfer, bool quiet);
+    void remember(const QString &folder);
 
     QObjectList m_list;  // newest first
     QTimer m_timer;
 };
 
+struct LocalFile {
+    QString path;
+    QString name;  // with the folders below the one that was chosen
+    qint64 size;
+    qint64 time;
+};
+// The files themselves and everything in the folders.
+QList<LocalFile> localFiles(const QList<QUrl> &urls);
+// Whatever the phone says, the file ends up below the folder.
+QString harmless(const QString &name);
 // A name that nobody uses yet: "photo.jpg", "photo (2).jpg" …
 QString freeName(const QString &folder, const QString &name);
+QString freeName(const QString &name, const std::function<bool(const QString &)> &taken);
 // Opens files, links and folders with the program the user has chosen for them.
 void openWithDesktop(const QUrl &url);
+// Tests: nothing is opened, this hears about it instead.
+extern std::function<void(const QString &)> pretendToOpen;
 void showInFileManager(const QStringList &paths);
 QString sizeText(qint64 bytes);
 

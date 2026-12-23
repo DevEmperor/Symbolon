@@ -26,7 +26,7 @@ from desktop import Desktop, until
 from phone import agree, expect, hkdf, key_pair, mac, packet
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-pointer.PORT = PORT = 47997
+pointer.PORT = PORT = int(os.environ.get("SYMBOLON_TEST_PORT", 27896))
 
 
 def read_all(sock, size):
@@ -149,6 +149,14 @@ class Pc:
     def command(self, *arguments):
         done = subprocess.run([self.program, *arguments], env=self.env, capture_output=True, text=True, timeout=10, cwd=self.folder)
         return done.returncode, done.stdout + done.stderr
+
+    def call(self, thing, method, *values):
+        """Presses a button of the window."""
+        return self.command("--", "test-call", thing, method, *(json.dumps(v) for v in values))[0] == 0
+
+    def read(self, thing, name):
+        code, text = self.command("test-read", thing, name)
+        return json.loads(text)[0] if code == 0 else None
 
     def lines(self):
         try:

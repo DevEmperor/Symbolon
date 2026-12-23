@@ -43,6 +43,14 @@ enum PhoneEvent : uint8_t {
     EvText = 3,
     EvErase = 4,
     EvAction = 5,
+    EvPen = 6,
+};
+
+enum PenFlag : uint8_t {
+    PenNear = 1,
+    PenDown = 2,
+    PenButton = 4,
+    PenEraser = 8,
 };
 
 enum PcEvent : uint8_t {

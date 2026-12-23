@@ -1,11 +1,18 @@
 #include "phones.h"
 
+#include "calls.h"
+#include "messages.h"
 #include "notifier.h"
+#include "phonefiles.h"
+#include "phonemedia.h"
+#include "phonenotifications.h"
 #include "transfers.h"
 
 #include <QJsonArray>
 
 namespace symbolon {
+
+void Services::warn(const QString &title, const QString &text) const { notifier->show({.id = QStringLiteral("warning"), .title = title, .body = text}); }
 
 QString toHex(const Id &id)
 {
@@ -25,9 +32,25 @@ Phone::Phone(const Services &services, const Id &id, QString name, QObject *pare
     : QObject(parent), m_services(services), m_id(id), m_name(std::move(name))
 {
     m_transfers = new Transfers(this);
+    m_notifications = new PhoneNotifications(this);
+    m_calls = new Calls(this);
+    m_messages = new Messages(this);
+    m_media = new PhoneMedia(this);
+    m_files = new PhoneFiles(this);
+}
+
+Phone::~Phone()
+{
+    // it waits for its threads, which still want to tell the others something
+    delete m_files;
 }
 
 QObject *Phone::transfersObject() const { return m_transfers; }
+QObject *Phone::notificationsObject() const { return m_notifications; }
+QObject *Phone::callsObject() const { return m_calls; }
+QObject *Phone::messagesObject() const { return m_messages; }
+QObject *Phone::mediaObject() const { return m_media; }
+QObject *Phone::filesObject() const { return m_files; }
 
 void Phone::send(const QString &type, QJsonObject body, const QByteArray &blob)
 {
@@ -107,6 +130,13 @@ void Phone::ring(bool on) { send(QStringLiteral("ring"), {{QStringLiteral("on"),
 void Phone::ping(const QString &text) { send(QStringLiteral("ping"), {{QStringLiteral("text"), text}}); }
 
 void Phone::askFor(const QString &permission) { send(QStringLiteral("ask-permission"), {{QStringLiteral("permission"), permission}}); }
+
+void Phone::input(const QString &kind, const QVariantMap &values)
+{
+    QJsonObject body = QJsonObject::fromVariantMap(values);
+    body[QStringLiteral("kind")] = kind;
+    send(QStringLiteral("phone-input"), body);
+}
 
 // --- all of them ------------------------------------------------------------------------------------------
 

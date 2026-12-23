@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-PORT = 47999
+PORT = int(os.environ.get("SYMBOLON_TEST_PORT", 27892))
 failures = 0
 
 

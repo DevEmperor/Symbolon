@@ -1,10 +1,18 @@
 #include "app.h"
 
+#include "commands.h"
 #include "desktop.h"
 #include "engine.h"
+#include "laser.h"
 #include "notifier.h"
+#include "pcfiles.h"
+#include "pcnotifications.h"
 #include "pcstatus.h"
+#include "phonefiles.h"
+#include "players.h"
+#include "power.h"
 #include "share.h"
+#include "sound.h"
 #include "transfers.h"
 
 #include <QAction>
@@ -107,6 +115,14 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_services.notifier = m_notifier.get();
     m_services.dryRun = !m_options.logPath.isEmpty();
     m_services.note = [this](const QString &text) { m_engine->note(text.toStdString()); };
+    if (m_services.dryRun)
+        pretendToOpen = m_services.note;
+    m_services.copy = [this](const QString &text) { copyText(text); };
+    m_services.showPage = [this](Phone *phone, const QString &page) {
+        setCurrent(phone);
+        showPage(page);
+    };
+    m_services.holdMusic = [this](bool on) { m_players->hold(on); };
 
     m_phones = std::make_unique<Phones>(m_services);
     connect(m_phones.get(), &Phones::added, this, [this](Phone *phone) {
@@ -142,14 +158,27 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         updateTray();
     });
     connect(m_phones.get(), &Phones::disconnected, this, &App::updateTray);
-    m_pcStatus = std::make_unique<PcStatus>(m_services, m_phones.get());
+    connect(m_phones.get(), &Phones::received, this, [](Phone *phone, const Message &message) {
+        if (message.type() != QLatin1String("want-file"))
+            return;
+        if (const QString path = insideHome(message.text("path")); !path.isEmpty() && phone->services().settings->on("allowBrowsing"))
+            phone->transfers()->sendFiles({QUrl::fromLocalFile(path)});
+    });
+    m_power = std::make_unique<Power>(m_services, m_phones.get());
+    m_pcStatus = std::make_unique<PcStatus>(m_services, m_phones.get(), m_power.get());
     connect(m_pcStatus.get(), &PcStatus::woke, this, &App::knock);
     m_share = std::make_unique<Share>(m_services, m_phones.get(), m_desktop.get());
+    m_players = std::make_unique<Players>(m_services, m_phones.get());
+    m_sound = std::make_unique<Sound>(m_services, m_phones.get());
+    m_pcNotifications = std::make_unique<PcNotifications>(m_services, m_phones.get(), m_pcStatus.get());
+    m_commands = std::make_unique<Commands>(m_services, m_phones.get());
+    m_laser = std::make_unique<Laser>(m_services, m_phones.get(), [this](double dx, double dy) { m_engine->nudge(dx, dy); });
     for (const Device &device : m_store.devices)
         m_phones->add(device.id, QString::fromStdString(device.name));
     connectEngine();
     connect(m_settings.get(), &Settings::changed, this, &App::settingChanged);
     settingChanged(QStringLiteral("downloadFolder"));
+    settingChanged(QStringLiteral("allowBrowsing"));
     m_channel->setPhoneStreamHandler([this](const Id &phone, const Message &request, SecureSocket &socket) { servePhoneStream(phone, request, socket); });
 
     m_pairingTimeout.setSingleShot(true);
@@ -162,7 +191,17 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
 
 App::~App()
 {
+    // from the outside to the inside: what still waits for an answer of a phone has to let go before the connections end
     m_window.reset();
+    m_laser.reset();
+    m_commands.reset();
+    m_pcNotifications.reset();
+    m_sound.reset();
+    m_players.reset();
+    m_share.reset();
+    m_pcStatus.reset();
+    m_power.reset();
+    m_phones.reset();
     m_channel->stop();
     m_engine->stop();
 }
@@ -191,6 +230,8 @@ void App::servePhoneStream(const Id &id, const Message &request, SecureSocket &s
             folder = m_downloadFolder;
         }
         Transfers::receiveFiles(request, socket, job, folder);
+    } else if (kind == QLatin1String("browse")) {
+        servePcFiles(socket, m_allowBrowsing);
     }
 }
 
@@ -199,19 +240,21 @@ void App::settingChanged(const QString &key)
     if (key == QLatin1String("downloadFolder")) {
         const std::scoped_lock lock(m_folderMutex);
         m_downloadFolder = m_settings->downloadFolder();
+    } else if (key == QLatin1String("allowBrowsing")) {
+        m_allowBrowsing = m_settings->on("allowBrowsing");
     }
 }
 
 void App::connectEngine()
 {
-    connect(m_engine.get(), &Engine::connected, this, [this] {
-        m_steering = true;
+    const auto steer = [this](bool on) {
+        m_steering = on;
+        if (m_power)
+            m_power->setSteering(on);
         emit changed();
-    });
-    connect(m_engine.get(), &Engine::disconnected, this, [this] {
-        m_steering = false;
-        emit changed();
-    });
+    };
+    connect(m_engine.get(), &Engine::connected, this, [steer] { steer(true); });
+    connect(m_engine.get(), &Engine::disconnected, this, [steer] { steer(false); });
     connect(m_engine.get(), &Engine::outputFailed, this, [this](const QString &error) {
         m_error = tr("The virtual mouse could not be created (%1). Installing the package gives Symbolon the permission it needs.").arg(error);
         emit changed();
@@ -251,6 +294,11 @@ void App::begin()
     createTray();
     m_desktop->begin();
     m_pcStatus->begin();
+    m_power->begin();
+    m_players->begin();
+    // files of a phone that were only looked at
+    if (!m_services.dryRun)
+        QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/opened")).removeRecursively();
     const quint16 port = m_options.port ? m_options.port : kPort;
     QString reason;
     if (!m_engine->start(reason) || !m_channel->start(port, reason))
@@ -275,7 +323,13 @@ bool App::eventFilter(QObject *object, QEvent *event)
 
 void App::greet(Phone *phone)
 {
-    phone->send(QStringLiteral("hello"), {{QStringLiteral("name"), pcName()}, {QStringLiteral("version"), version()}});
+    // the phone needs the numbers of the network cards to wake the PC up
+    QStringList macs;
+    for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
+        if (!interface.hardwareAddress().isEmpty() && QFile::exists(QStringLiteral("/sys/class/net/%1/device").arg(interface.name())))
+            macs += interface.hardwareAddress().toLower();
+    }
+    phone->send(QStringLiteral("hello"), {{QStringLiteral("name"), pcName()}, {QStringLiteral("version"), version()}, {QStringLiteral("macs"), macs.join(u' ')}});
 }
 
 void App::knock()
@@ -412,7 +466,13 @@ void App::forget(const QString &id)
         openPairing();
 }
 
-void App::copyText(const QString &text) { m_desktop->copyText(text); }
+void App::copyText(const QString &text)
+{
+    if (m_services.dryRun)
+        m_services.note(QStringLiteral("copy text/plain ") + text);
+    else
+        m_desktop->copyText(text);
+}
 
 QString App::usualFolder() const { return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation); }
 
@@ -496,6 +556,8 @@ void App::loadWindow()
     m_window->rootContext()->setContextProperty(QStringLiteral("app"), this);
     m_window->rootContext()->setContextProperty(QStringLiteral("settings"), m_settings.get());
     m_window->rootContext()->setContextProperty(QStringLiteral("share"), m_share.get());
+    m_window->rootContext()->setContextProperty(QStringLiteral("commands"), m_commands.get());
+    m_window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);
     m_window->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
 }
 

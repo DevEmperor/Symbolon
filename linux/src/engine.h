@@ -57,6 +57,8 @@ public:
     void deskTaskDone(int token);
     // Key presses instead of a desktop function that this desktop does not offer.
     void pressKeys(const std::vector<uint16_t> &codes);
+    // Moves the pointer by this many pixels, apart from what the touchpad does.
+    void nudge(double dx, double dy);
     void note(const std::string &text);  // for tests, see Output::note
 
     // Tells the phone at this address that the PC is there, so that it connects at once and not only at its next try.
@@ -213,6 +215,9 @@ private:
     int m_lastToken = 0;
     std::vector<uint16_t> m_keysDown;
     std::vector<int> m_buttonsDown;
+    bool m_penNear = false;
+    double m_nudgeX = 0;
+    double m_nudgeY = 0;
     bool m_zooming = false;           // Ctrl is held for zooming
     int64_t m_lastZoom = 0;
     int64_t m_eventTime = 0;          // of the event being handled, in the phone's time

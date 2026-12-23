@@ -99,6 +99,52 @@ class Notifications(Service):
         self.emit(self.NAME, "NotificationClosed", "(uu)", note["number"], 2)
 
 
+class Player(Service):
+    """A media player (MPRIS). Remembers what it was told to do."""
+
+    PATH = "/org/mpris/MediaPlayer2"
+    XML = """<interface name="org.mpris.MediaPlayer2"><property name="Identity" type="s" access="read"/></interface>
+    <interface name="org.mpris.MediaPlayer2.Player">
+        <method name="PlayPause"/><method name="Play"/><method name="Pause"/><method name="Next"/><method name="Previous"/><method name="Stop"/>
+        <method name="SetPosition"><arg type="o"/><arg type="x"/></method>
+        <method name="Seek"><arg type="x"/></method>
+        <property name="PlaybackStatus" type="s" access="read"/>
+        <property name="Metadata" type="a{sv}" access="read"/>
+        <property name="Position" type="x" access="read"/>
+        <property name="CanGoNext" type="b" access="read"/>
+        <property name="CanGoPrevious" type="b" access="read"/>
+        <property name="CanSeek" type="b" access="read"/>
+        <signal name="Seeked"><arg type="x"/></signal>
+    </interface>"""
+
+    def __init__(self, name, identity, title="Something", artist=("Somebody",), art="", length=60_000_000, playing=True):
+        self.calls = []
+        data = {"mpris:trackid": GLib.Variant("o", "/track/1"), "xesam:title": GLib.Variant("s", title),
+                "xesam:artist": GLib.Variant("as", list(artist)), "mpris:length": GLib.Variant("x", length)}
+        if art:
+            data["mpris:artUrl"] = GLib.Variant("s", art)
+        self.properties = {"Identity": identity, "PlaybackStatus": "Playing" if playing else "Paused", "Metadata": data, "Position": 0,
+                           "CanGoNext": True, "CanGoPrevious": False, "CanSeek": True}
+        super().__init__("org.mpris.MediaPlayer2." + name)
+
+    def __getattr__(self, name):
+        if name in ("PlayPause", "Play", "Pause", "Next", "Previous", "Stop"):
+            return lambda: self.calls.append(name)
+        raise AttributeError(name)
+
+    def SetPosition(self, track, position):
+        self.calls.append(("SetPosition", track, position))
+        self.properties["Position"] = position
+
+    def Seek(self, offset):
+        self.calls.append(("Seek", offset))
+
+    def change(self, **values):
+        self.properties.update(values)
+        self.connection.emit_signal(None, self.path, "org.freedesktop.DBus.Properties", "PropertiesChanged", GLib.Variant(
+            "(sa{sv}as)", ("org.mpris.MediaPlayer2.Player", {k: GLib.Variant("s", v) for k, v in values.items()}, [])))
+
+
 class Desktop:
     def __init__(self):
         threading.Thread(target=GLib.MainLoop().run, daemon=True).start()

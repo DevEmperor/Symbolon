@@ -1,5 +1,8 @@
 #include "output.h"
 
+#include "wire.h"
+
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <ctime>
@@ -43,12 +46,44 @@ std::string eventNode(int fd)
 
 UinputOutput::~UinputOutput()
 {
-    for (const int fd : {m_mouse, m_keyboard}) {
+    for (const int fd : {m_mouse, m_keyboard, m_tablet}) {
         if (fd >= 0) {
             ioctl(fd, UI_DEV_DESTROY);
             close(fd);
         }
     }
+}
+
+bool UinputOutput::openTablet()
+{
+    if (m_tablet >= 0)
+        return true;
+    m_tablet = ::open("/dev/uinput", O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (m_tablet < 0)
+        return false;
+    ioctl(m_tablet, UI_SET_EVBIT, EV_KEY);
+    for (const int key : {BTN_TOOL_PEN, BTN_TOOL_RUBBER, BTN_TOUCH, BTN_STYLUS, BTN_STYLUS2})
+        ioctl(m_tablet, UI_SET_KEYBIT, key);
+    ioctl(m_tablet, UI_SET_EVBIT, EV_ABS);
+    const auto axis = [this](uint16_t code, int resolution) {
+        uinput_abs_setup setup{};
+        setup.code = code;
+        setup.absinfo.maximum = 65535;
+        setup.absinfo.resolution = resolution;
+        ioctl(m_tablet, UI_SET_ABSBIT, code);
+        ioctl(m_tablet, UI_ABS_SETUP, &setup);
+    };
+    // points per millimetre, as if it were 32 by 18 centimetres large
+    axis(ABS_X, 65535 / 320);
+    axis(ABS_Y, 65535 / 180);
+    axis(ABS_PRESSURE, 0);
+    ioctl(m_tablet, UI_SET_PROPBIT, INPUT_PROP_POINTER);
+    if (!create(m_tablet, "Symbolon Tablet", 3)) {
+        close(m_tablet);
+        m_tablet = -1;
+        return false;
+    }
+    return true;
 }
 
 bool UinputOutput::open(std::string &error)
@@ -154,6 +189,26 @@ void UinputOutput::key(uint16_t code, bool down)
     sync(m_keyboard);
 }
 
+void UinputOutput::pen(uint16_t x, uint16_t y, uint16_t pressure, uint8_t flags)
+{
+    if ((!flags && !m_pen) || !openTablet())
+        return;
+    // the pen has to go away before it can come back as the eraser
+    if (flags && m_pen && (m_pen & PenEraser) != (flags & PenEraser))
+        pen(x, y, 0, 0);
+    const uint16_t tool = (flags ? flags : m_pen) & PenEraser ? BTN_TOOL_RUBBER : BTN_TOOL_PEN;
+    if (flags) {
+        send(m_tablet, EV_ABS, ABS_X, x);
+        send(m_tablet, EV_ABS, ABS_Y, y);
+    }
+    send(m_tablet, EV_ABS, ABS_PRESSURE, flags & PenDown ? std::max<int>(pressure, 1) : 0);
+    send(m_tablet, EV_KEY, tool, flags & PenNear ? 1 : 0);
+    send(m_tablet, EV_KEY, BTN_TOUCH, flags & PenDown ? 1 : 0);
+    send(m_tablet, EV_KEY, BTN_STYLUS, flags & PenButton ? 1 : 0);
+    sync(m_tablet);
+    m_pen = flags;
+}
+
 bool UinputOutput::capsLock()
 {
     // The desktop reports the lights of the keyboard back to the device.
@@ -207,6 +262,7 @@ void LogOutput::wheel(int vertical, int horizontal)
 }
 void LogOutput::button(int index, bool down) { std::fprintf(m_file, "%.6f button %d %d\n", seconds(), index, down); }
 void LogOutput::key(uint16_t code, bool down) { std::fprintf(m_file, "%.6f key %d %d\n", seconds(), code, down); }
+void LogOutput::pen(uint16_t x, uint16_t y, uint16_t pressure, uint8_t flags) { std::fprintf(m_file, "%.6f pen %d %d %d %d\n", seconds(), x, y, pressure, flags); }
 void LogOutput::note(const std::string &text)
 {
     std::string error;

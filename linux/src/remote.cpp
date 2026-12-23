@@ -1,6 +1,7 @@
 #include "remote.h"
 
 #include "app.h"
+#include "commands.h"
 #include "share.h"
 #include "transfers.h"
 
@@ -9,6 +10,9 @@
 #include <QDBusMessage>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QMetaMethod>
 #include <QUrl>
 
 namespace symbolon {
@@ -43,6 +47,45 @@ int Remote::ask(const QStringList &arguments, const QString &phone, QString &ans
     return reply.arguments().at(0).toInt();
 }
 
+// Tests press the buttons of the window this way: test-call messages open 4, test-read files entries
+bool Remote::poke(const QStringList &words, bool call, QString &answer)
+{
+    QObject *object = nullptr;
+    if (words[0] == QLatin1String("phone"))
+        object = m_app->current();
+    else if (words[0] == QLatin1String("commands"))
+        object = m_app->commands();
+    else if (m_app->current())
+        object = m_app->current()->property(words[0].toLatin1().constData()).value<QObject *>();
+    if (!object)
+        return false;
+    if (!call) {
+        const QVariant value = object->property(words[1].toLatin1().constData());
+        answer = QString::fromUtf8(QJsonDocument(QJsonArray{QJsonValue::fromVariant(value)}).toJson(QJsonDocument::Compact));
+        return value.isValid();
+    }
+    QVariantList values = QJsonDocument::fromJson(QStringLiteral("[%1]").arg(words.mid(2).join(u',')).toUtf8()).array().toVariantList();
+    const QMetaObject *meta = object->metaObject();
+    for (int i = 0; i < meta->methodCount(); ++i) {
+        const QMetaMethod method = meta->method(i);
+        if (method.name() != words[1].toLatin1() || method.parameterCount() != values.size() || values.size() > 4)
+            continue;
+        QGenericArgument given[4];
+        QList<QUrl> urls;
+        for (int k = 0; k < values.size(); ++k) {
+            if (method.parameterMetaType(k) == QMetaType::fromType<QList<QUrl>>()) {
+                for (const QString &path : values[k].toStringList())
+                    urls += QUrl::fromLocalFile(path);
+                values[k] = QVariant::fromValue(urls);
+            }
+            values[k].convert(method.parameterMetaType(k));
+            given[k] = QGenericArgument(method.parameterMetaType(k).name(), values[k].constData());
+        }
+        return method.invoke(object, Qt::DirectConnection, given[0], given[1], given[2], given[3]);
+    }
+    return false;
+}
+
 int Remote::command(const QStringList &arguments, const QString &phoneName, const QString &folder, QString &answer)
 {
     const QString name = arguments.value(0);
@@ -69,6 +112,17 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         m_app->settings()->set(rest[0], rest[1] == QLatin1String("true") ? QVariant(true) : rest[1] == QLatin1String("false") ? QVariant(false) : QVariant(rest[1]));
         return 0;
     }
+
+    if (m_app->services().dryRun && name == QLatin1String("test-save") && rest.size() == 1 && m_app->current()) {
+        // what the dialog would have answered for the last file that has arrived
+        Transfers *transfers = m_app->current()->transfers();
+        if (transfers->list().isEmpty())
+            return 1;
+        transfers->store(static_cast<Transfer *>(transfers->list().first()), rest[0]);
+        return 0;
+    }
+    if (m_app->services().dryRun && (name == QLatin1String("test-call") || name == QLatin1String("test-read")) && rest.size() >= 2)
+        return poke(rest, name == QLatin1String("test-call"), answer) ? 0 : 1;
 
     Phone *phone = nullptr;
     if (phoneName.isEmpty()) {

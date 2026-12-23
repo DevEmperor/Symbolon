@@ -1,4 +1,4 @@
-// Where movements, clicks and keys go: two virtual devices of the kernel (uinput), or a log for tests.
+// Where movements, clicks and keys go: virtual devices of the kernel (uinput), or a log for tests.
 #pragma once
 
 #include <cstdint>
@@ -15,6 +15,8 @@ public:
     virtual void wheel(int vertical, int horizontal) = 0;  // 1/120 notches, up and right are positive
     virtual void button(int index, bool down) = 0;       // left, right, middle, back, forward
     virtual void key(uint16_t code, bool down) = 0;
+    // The place on the drawing tablet and the pressure from 0 to 65535; `flags` are PenFlags, 0 takes the pen away.
+    virtual void pen(uint16_t x, uint16_t y, uint16_t pressure, uint8_t flags) = 0;
     virtual bool capsLock() { return false; }
     // Tests only: what the desktop would have been asked to do.
     virtual void note(const std::string &) {}
@@ -30,15 +32,19 @@ public:
     void wheel(int vertical, int horizontal) override;
     void button(int index, bool down) override;
     void key(uint16_t code, bool down) override;
+    void pen(uint16_t x, uint16_t y, uint16_t pressure, uint8_t flags) override;
     bool capsLock() override;
     std::string mouseNode() const override { return m_mouseNode; }
 
 private:
     void send(int fd, uint16_t type, uint16_t code, int32_t value);
     void sync(int fd) { send(fd, 0, 0, 0); }
+    bool openTablet();
 
     int m_mouse = -1;
     int m_keyboard = -1;
+    int m_tablet = -1;  // only once somebody draws
+    uint8_t m_pen = 0;
     int m_restV = 0;
     int m_restH = 0;
     bool m_capsLock = false;
@@ -55,6 +61,7 @@ public:
     void wheel(int vertical, int horizontal) override;
     void button(int index, bool down) override;
     void key(uint16_t code, bool down) override;
+    void pen(uint16_t x, uint16_t y, uint16_t pressure, uint8_t flags) override;
     void note(const std::string &text) override;
 
 private:

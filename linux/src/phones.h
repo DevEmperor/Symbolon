@@ -12,8 +12,13 @@
 
 namespace symbolon {
 
+class Calls;
+class Messages;
 class Notifier;
 class Phone;
+class PhoneFiles;
+class PhoneMedia;
+class PhoneNotifications;
 class Transfers;
 
 struct Services {
@@ -22,6 +27,10 @@ struct Services {
     Notifier *notifier = nullptr;
     bool dryRun = false;                              // tests: nothing outside of the program may change
     std::function<void(const QString &)> note;        // tests: what would have happened
+    std::function<void(const QString &)> copy;        // puts a text on the clipboard of this PC
+    std::function<void(Phone *, const QString &)> showPage;  // opens the window
+    std::function<void(bool)> holdMusic;              // pauses what is playing, and goes on with it
+    void warn(const QString &title, const QString &text) const;
 };
 
 QString toHex(const Id &id);
@@ -53,13 +62,27 @@ class Phone : public QObject {
     Q_PROPERTY(int signalBars READ signalBars NOTIFY changed)
     Q_PROPERTY(bool ringing READ ringing NOTIFY changed)
     Q_PROPERTY(QVariantMap can READ can NOTIFY changed)
+    // One object for each thing the phone can do
     Q_PROPERTY(QObject *transfers READ transfersObject CONSTANT)
+    Q_PROPERTY(QObject *notifications READ notificationsObject CONSTANT)
+    Q_PROPERTY(QObject *calls READ callsObject CONSTANT)
+    Q_PROPERTY(QObject *messages READ messagesObject CONSTANT)
+    Q_PROPERTY(QObject *media READ mediaObject CONSTANT)
+    Q_PROPERTY(QObject *files READ filesObject CONSTANT)
 
 public:
     Phone(const Services &services, const Id &id, QString name, QObject *parent);
+    ~Phone() override;
 
     Transfers *transfers() const { return m_transfers; }
+    Messages *messages() const { return m_messages; }
+    PhoneFiles *files() const { return m_files; }
     QObject *transfersObject() const;
+    QObject *notificationsObject() const;
+    QObject *callsObject() const;
+    QObject *messagesObject() const;
+    QObject *mediaObject() const;
+    QObject *filesObject() const;
 
     const Id &id() const { return m_id; }
     QString hexId() const { return toHex(m_id); }
@@ -87,6 +110,8 @@ public:
     Q_INVOKABLE void ping(const QString &text = {});
     // Opens the page on the phone where the missing permission can be given.
     Q_INVOKABLE void askFor(const QString &permission);
+    // Mouse and keyboard of this PC on the phone, see "phone-input" in docs/PROTOCOL.md.
+    Q_INVOKABLE void input(const QString &kind, const QVariantMap &values = {});
 
 signals:
     void changed();
@@ -110,6 +135,11 @@ private:
     QVariantMap m_can;
     QList<Feature *> m_features;
     Transfers *m_transfers;
+    PhoneNotifications *m_notifications;
+    Calls *m_calls;
+    Messages *m_messages;
+    PhoneMedia *m_media;
+    PhoneFiles *m_files;
 };
 
 class Phones : public QObject {

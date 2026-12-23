@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <QVariantList>
 
+#include <atomic>
 #include <memory>
 
 class QAction;
@@ -20,11 +21,17 @@ class QSystemTrayIcon;
 
 namespace symbolon {
 
+class Commands;
 class Desktop;
 class Engine;
+class Laser;
 class Notifier;
+class PcNotifications;
 class PcStatus;
+class Players;
+class Power;
 class Share;
+class Sound;
 
 struct Options {
     QString storePath;
@@ -86,6 +93,7 @@ public:
     Phones *phoneList() { return m_phones.get(); }
     Settings *settings() { return m_settings.get(); }
     Share *share() { return m_share.get(); }
+    Commands *commands() { return m_commands.get(); }
 
     Q_INVOKABLE void openPairing();
     Q_INVOKABLE void closePairing();
@@ -134,10 +142,17 @@ private:
     std::unique_ptr<Phones> m_phones;
     std::unique_ptr<Engine> m_engine;
     std::unique_ptr<Desktop> m_desktop;
+    std::unique_ptr<Power> m_power;
     std::unique_ptr<PcStatus> m_pcStatus;
     std::unique_ptr<Share> m_share;
+    std::unique_ptr<Players> m_players;
+    std::unique_ptr<Sound> m_sound;
+    std::unique_ptr<PcNotifications> m_pcNotifications;
+    std::unique_ptr<Commands> m_commands;
+    std::unique_ptr<Laser> m_laser;
     std::mutex m_folderMutex;
     QString m_downloadFolder;  // for the threads that receive files
+    std::atomic<bool> m_allowBrowsing = false;
     std::unique_ptr<QQmlApplicationEngine> m_window;
     std::unique_ptr<QMenu> m_menu;
     QSystemTrayIcon *m_tray = nullptr;

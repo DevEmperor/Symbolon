@@ -7,7 +7,7 @@ DEFINES += SYMBOLON_VERSION=\\\"$$VERSION\\\"
 QT += core gui widgets network dbus qml quick quickcontrols2 svg
 CONFIG += c++20 release link_pkgconfig
 CONFIG -= debug_and_release
-PKGCONFIG += xkbcommon wayland-client libcrypto libpulse-simple
+PKGCONFIG += xkbcommon wayland-client libcrypto libpulse libpulse-simple dbus-1
 QMAKE_CXXFLAGS += -Wall -Wextra -Wno-missing-field-initializers
 
 OBJECTS_DIR = obj
@@ -19,8 +19,8 @@ SOURCES += $$files(src/*.cpp)
 RESOURCES += resources.qrc
 OTHER_FILES += $$files(qml/*.qml)
 
-# the clipboard protocol of Wayland
-PROTOCOLS = protocols/ext-data-control-v1.xml
+# Wayland: the clipboard in the background, and the light spot above all windows
+PROTOCOLS = $$files(protocols/*.xml)
 scannerHeader.input = PROTOCOLS
 scannerHeader.output = ${QMAKE_FILE_BASE}-client-protocol.h
 scannerHeader.commands = wayland-scanner client-header ${QMAKE_FILE_IN} ${QMAKE_FILE_OUT}

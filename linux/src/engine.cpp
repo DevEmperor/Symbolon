@@ -212,6 +212,22 @@ void Engine::pressKeys(const std::vector<uint16_t> &codes)
     });
 }
 
+void Engine::nudge(double dx, double dy)
+{
+    post([this, dx, dy] {
+        if (m_paused || !m_outputOpen)
+            return;
+        // what is too small for a step now counts for the next one
+        m_nudgeX += dx * m_unitsPerPixel;
+        m_nudgeY += dy * m_unitsPerPixel;
+        const int x = static_cast<int>(m_nudgeX);
+        const int y = static_cast<int>(m_nudgeY);
+        m_nudgeX -= x;
+        m_nudgeY -= y;
+        m_output->move(x, y);
+    });
+}
+
 void Engine::knock(const std::string &address)
 {
     post([this, address] {
@@ -668,6 +684,17 @@ void Engine::handleEvent(uint8_t type, View payload, double x, double y)
     case EvAction:
         emit actionRequested(r.u8());
         break;
+    case EvPen: {
+        const uint16_t px = r.u16();
+        const uint16_t py = r.u16();
+        const uint16_t pressure = r.u16();
+        const uint8_t flags = r.u8();
+        if (r.ok && m_outputOpen) {
+            m_output->pen(px, py, pressure, flags);
+            m_penNear = flags != 0;
+        }
+        break;
+    }
     default:
         // from a newer app
         break;
@@ -814,6 +841,8 @@ void Engine::releaseAll()
         applyButton(m_buttonsDown.back(), false);
     while (!m_keysDown.empty())
         applyKey(m_keysDown.back(), false);
+    if (std::exchange(m_penNear, false) && m_outputOpen)
+        m_output->pen(0, 0, 0, 0);
 }
 
 void Engine::movePointer(const Motion &to)
