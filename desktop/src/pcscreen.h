@@ -17,6 +17,8 @@ class PcScreen : public Feature {
     Q_PROPERTY(bool wanted READ wanted NOTIFY changed)        // the question is open
     Q_PROPERTY(bool watching READ watching NOTIFY changed)    // the phone sees the screen
     Q_PROPERTY(bool listening READ listening NOTIFY changed)  // the phone plays the sound
+    Q_PROPERTY(bool mayLook READ mayLook NOTIFY changed)      // through the camera of this PC, without a question
+    Q_PROPERTY(bool looking READ looking NOTIFY changed)      // and it does
 public:
     explicit PcScreen(Phone *phone);
     ~PcScreen() override;
@@ -25,15 +27,19 @@ public:
     bool wanted() const;
     bool watching() const;
     bool listening() const;
+    bool mayLook() const { return m_services.mayLook(m_phone->id()); }
+    bool looking() const;
 
     // The phone has opened a connection for it. The thread of the connection waits in ScreenShow::run().
     void serve(const std::shared_ptr<ScreenShow> &show);
     // And has come back from there.
     void ended(const ScreenShow *show);
 
-    Q_INVOKABLE void allow(bool always);
-    Q_INVOKABLE void refuse();
-    Q_INVOKABLE void forbid();  // from now on it has to ask again
+    // The screen and its sound are one question, the camera is another one
+    Q_INVOKABLE void allow(bool camera, bool always);
+    // from now on it has to ask again
+    Q_INVOKABLE void forbid();
+    Q_INVOKABLE void forbidCamera();
     Q_INVOKABLE void stop();
 
 signals:
@@ -46,6 +52,8 @@ private:
         bool allowed = false;
         bool running = false;
     };
+    void question(const ScreenShow &show);
+    void refuse(bool camera);
     void admit(Guest &guest);
     void begin(Guest &guest);
     Guest *find(const ScreenShow *show);

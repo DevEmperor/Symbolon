@@ -56,6 +56,9 @@ Pictures and recordings of the screen are only saved when you press the button f
 Notes that you write in Symbolon are stored on the phone and on every PC that is paired with it, and go to the other phones
 of this PC as well. A note that you delete is deleted everywhere as soon as the devices are connected again.
 
+The phone can also show the screen and the camera of the PC and play its sound. Each phone has to be let in on the PC first,
+and the PC shows as long as somebody looks. Nothing of it is stored.
+
 If you allow the terminal on the PC, the phone sends what you type there and receives what the PC answers. Symbolon keeps
 this in memory only, while the terminal is open. The shell itself may write a history on the PC, as in any terminal.
 

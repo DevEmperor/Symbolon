@@ -139,8 +139,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 * The first message decides what the connection is for:
   * `{"type":"control"}`: the lasting connection with the messages below. One per phone, a new one replaces the old one.
   * ticket ≠ 0: a stream the PC has asked for with `stream{ticket}`.
-  * `{"kind":"files"}`, `{"kind":"browse"}`, `{"kind":"terminal"}`, `{"kind":"speed"}`, `{"kind":"pc-screen"}` or
-    `{"kind":"pc-sound"}` with ticket 0: a stream that the phone wants.
+  * `{"kind":"files"}`, `{"kind":"browse"}`, `{"kind":"terminal"}`, `{"kind":"speed"}`, `{"kind":"pc-screen"}`,
+    `{"kind":"pc-camera"}` or `{"kind":"pc-sound"}` with ticket 0: a stream that the phone wants.
 * Both sides expect a sign of life within 75 s. The PC sends `alive` every 30 s and the phone answers it.
 * Unknown messages and unknown fields are ignored, so that phone and PC may have different versions.
 
@@ -191,7 +191,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | Message | Content |
 |---|---|
 | `hello` | name, version, macs (to wake the PC up) |
-| `pc-status` | battery, charging, locked, awake, files, screen (may be seen), power, width, height |
+| `pc-status` | battery, charging, locked, awake, files, screen (may be seen), camera (there is one, and it may be seen), power, width, height |
 | `control` | what, value: change one of the things from `controls` |
 | `stream` | ticket: the phone opens a connection with it |
 | `clipboard`, `clipboard-wanted`, `text`, `link`, `ping`, `ring`, `pc-ringing` | as above |
@@ -279,9 +279,9 @@ each shell, up to eight shells for each phone, and ends the ones that nobody has
 
 Every picture or sound has a stream of its own, so that nothing else has to wait for it. The PC opens the ones from the phone
 with `{"kind":"screen"}`, `{"kind":"camera"}` or `{"kind":"microphone"}`, the phone the ones from the PC with
-`{"kind":"pc-screen"}` or `{"kind":"pc-sound"}`. What is wanted stands beside it: size (pixels of the longer side), fps, rate
-(bits per second), sound, and for the screen of the PC monitor and second (a monitor that only exists on the phone). For the
-camera: front, zoom, torch, fill (cut off instead of black bars), turn (degrees). For the microphone: muted, clear (Android
+`{"kind":"pc-screen"}`, `{"kind":"pc-camera"}` or `{"kind":"pc-sound"}`. What is wanted stands beside it: size (pixels of the
+longer side), fps, rate (bits per second), sound, and for the screen of the PC monitor and second (a monitor that only exists on
+the phone). The cameras of a PC are chosen like monitors, and have no pointer. For the camera of the phone: front, zoom, torch, fill (cut off instead of black bars), turn (degrees). For the microphone: muted, clear (Android
 takes away noise and echo).
 
 The answer `{"ok":true}` or `{"ok":false,"error"}` may take two minutes, since somebody may have to agree first. Errors that

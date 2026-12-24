@@ -2,6 +2,7 @@
 
 #include "notifier.h"
 #include "power.h"
+#include "screensource.h"
 
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -62,7 +63,7 @@ PcStatus::PcStatus(const Services &services, Phones *phones, Power *power, QObje
     connect(power, &Power::changed, this, &PcStatus::sendAll);
     connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this, &PcStatus::sendAll);
     connect(services.settings, &Settings::changed, this, [this](const QString &key) {
-        if (key == QLatin1String("allowBrowsing") || key == QLatin1String("allowScreen"))
+        if (key == QLatin1String("allowBrowsing") || key == QLatin1String("allowScreen") || key == QLatin1String("allowCamera"))
             sendAll();
     });
     connect(phones, &Phones::received, this, [this](Phone *phone, const Message &message) {
@@ -152,7 +153,9 @@ void PcStatus::sendAll()
 void PcStatus::send(Phone *phone)
 {
     QJsonObject body{{QStringLiteral("locked"), m_locked}, {QStringLiteral("files"), m_services.settings->on("allowBrowsing")},
-                     {QStringLiteral("screen"), m_services.settings->on("allowScreen")}, {QStringLiteral("power"), m_power->abilities()}, {QStringLiteral("awake"), m_power->awake()}};
+                     {QStringLiteral("camera"), m_services.settings->on("allowCamera") && ScreenSource::hasCamera(m_services.dryRun)},
+                     {QStringLiteral("screen"), m_services.settings->on("allowScreen")},
+                     {QStringLiteral("power"), m_power->abilities()}, {QStringLiteral("awake"), m_power->awake()}};
     if (m_hasBattery) {
         body[QStringLiteral("battery")] = m_level;
         body[QStringLiteral("charging")] = m_charging;

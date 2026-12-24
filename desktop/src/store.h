@@ -18,6 +18,7 @@ struct Device {
     std::string address;  // where it was last
     std::string terminalKey;  // hex; empty: it may not open a terminal
     bool mayWatch = false;    // sees the screen without a question
+    bool mayLook = false;     // the same for the camera
 };
 
 struct Store {

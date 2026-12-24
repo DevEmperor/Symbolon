@@ -12,6 +12,7 @@ PcScreen::PcScreen(Phone *phone) : Feature(phone) {}
 PcScreen::~PcScreen()
 {
     m_services.notifier->close(note("ask"));
+    m_services.notifier->close(note("ask-camera"));
     m_services.notifier->close(note("on"));
     for (Guest &guest : m_guests) {
         guest.show->stop(QStringLiteral("off"));
@@ -28,7 +29,11 @@ bool PcScreen::wanted() const
 }
 bool PcScreen::watching() const
 {
-    return std::ranges::any_of(m_guests, [](const Guest &guest) { return guest.running && guest.show->withPicture(); });
+    return std::ranges::any_of(m_guests, [](const Guest &guest) { return guest.running && guest.show->withPicture() && !guest.show->ofCamera(); });
+}
+bool PcScreen::looking() const
+{
+    return std::ranges::any_of(m_guests, [](const Guest &guest) { return guest.running && guest.show->ofCamera(); });
 }
 bool PcScreen::listening() const
 {
@@ -43,7 +48,7 @@ PcScreen::Guest *PcScreen::find(const ScreenShow *show)
 
 void PcScreen::serve(const std::shared_ptr<ScreenShow> &show)
 {
-    if (!m_services.settings->on("allowScreen"))
+    if (!m_services.settings->on(show->ofCamera() ? "allowCamera" : "allowScreen"))
         return show->refuse(QStringLiteral("off"));
     // the phone has started anew, and the old connection may only find out later
     for (Guest &guest : m_guests) {
@@ -51,35 +56,42 @@ void PcScreen::serve(const std::shared_ptr<ScreenShow> &show)
             guest.show->stop(QStringLiteral("replaced"));
     }
     m_guests.push_back({.show = show});
-    if (allowed()) {
+    if (show->ofCamera() ? mayLook() : allowed())
         admit(m_guests.back());
-    } else {
-        const QString title = show->withPicture() ? tr("Show this screen on %1?") : tr("Play the sound of this PC on %1?");
-        m_services.notifier->show({.id = note("ask"), .title = title.arg(m_phone->name()),
-                                   .body = show->withPicture() ? tr("Whoever holds the phone then sees everything on this screen and can use the pointer") : tr("Whoever holds the phone then hears everything this PC plays"),
-                                   .icon = QStringLiteral("video-display"),
-                                   .actions = {{QStringLiteral("always"), tr("Always allow")}, {QStringLiteral("once"), tr("Allow once")}, {QStringLiteral("no"), tr("Refuse")}},
-                                   .urgent = true, .stays = true,
-                                   .activated = [this](const QString &action, const QString &) {
-                                       if (action == QLatin1String("no"))
-                                           refuse();
-                                       else if (action != QLatin1String("default"))
-                                           allow(action == QLatin1String("always"));
-                                   },
-                                   .dismissed = [this] { refuse(); }});
-    }
+    else
+        question(*show);
     emit changed();
 }
 
-void PcScreen::allow(bool always)
+void PcScreen::question(const ScreenShow &show)
+{
+    const bool camera = show.ofCamera();
+    const QString title = camera ? tr("Show the camera of this PC on %1?") : show.withPicture() ? tr("Show this screen on %1?") : tr("Play the sound of this PC on %1?");
+    const QString more = camera ? tr("Whoever holds the phone then sees what is in front of this PC")
+        : show.withPicture()    ? tr("Whoever holds the phone then sees everything on this screen and can use the pointer")
+                                : tr("Whoever holds the phone then hears everything this PC plays");
+    m_services.notifier->show({.id = note(camera ? "ask-camera" : "ask"), .title = title.arg(m_phone->name()), .body = more,
+                               .icon = camera ? QStringLiteral("camera-web") : QStringLiteral("video-display"),
+                               .actions = {{QStringLiteral("always"), tr("Always allow")}, {QStringLiteral("once"), tr("Allow once")}, {QStringLiteral("no"), tr("Refuse")}},
+                               .urgent = true, .stays = true,
+                               .activated = [this, camera](const QString &action, const QString &) {
+                                   if (action == QLatin1String("no"))
+                                       refuse(camera);
+                                   else if (action != QLatin1String("default"))
+                                       allow(camera, action == QLatin1String("always"));
+                               },
+                               .dismissed = [this, camera] { refuse(camera); }});
+}
+
+void PcScreen::allow(bool camera, bool always)
 {
     if (always)
-        m_services.keepMayWatch(m_phone->id(), true);
-    m_services.notifier->close(note("ask"));
+        (camera ? m_services.keepMayLook : m_services.keepMayWatch)(m_phone->id(), true);
+    m_services.notifier->close(note(camera ? "ask-camera" : "ask"));
     // an answer can arrive while the next one is let in
     std::vector<const ScreenShow *> waiting;
     for (const Guest &guest : m_guests) {
-        if (!guest.allowed)
+        if (!guest.allowed && guest.show->ofCamera() == camera)
             waiting.push_back(guest.show.get());
     }
     for (const ScreenShow *show : waiting) {
@@ -89,11 +101,11 @@ void PcScreen::allow(bool always)
     emit changed();
 }
 
-void PcScreen::refuse()
+void PcScreen::refuse(bool camera)
 {
-    m_services.notifier->close(note("ask"));
+    m_services.notifier->close(note(camera ? "ask-camera" : "ask"));
     for (Guest &guest : m_guests) {
-        if (!guest.allowed)
+        if (!guest.allowed && guest.show->ofCamera() == camera)
             guest.show->refuse(QStringLiteral("refused"));
     }
 }
@@ -101,6 +113,13 @@ void PcScreen::refuse()
 void PcScreen::forbid()
 {
     m_services.keepMayWatch(m_phone->id(), false);
+    stop();
+    emit changed();
+}
+
+void PcScreen::forbidCamera()
+{
+    m_services.keepMayLook(m_phone->id(), false);
     stop();
     emit changed();
 }
@@ -117,13 +136,20 @@ void PcScreen::admit(Guest &guest)
     const ScreenShow *show = guest.show.get();
     if (!show->withPicture())
         return begin(guest);
-    guest.source = ScreenSource::make(m_services, show->secondScreen() ? ScreenSource::Wish::SecondScreen : ScreenSource::Wish::Monitors);
+    using Wish = ScreenSource::Wish;
+    guest.source = ScreenSource::make(m_services, show->ofCamera() ? Wish::Camera : show->secondScreen() ? Wish::SecondScreen : Wish::Monitors);
     connect(guest.source.get(), &ScreenSource::ready, this, [this, show] {
         if (Guest *found = find(show))
             begin(*found);
     });
     connect(guest.source.get(), &ScreenSource::failed, this, [this, show](const QString &why) {
-        if (Guest *found = find(show))
+        Guest *found = find(show);
+        if (!found)
+            return;
+        // a camera can also be pulled out later
+        if (found->running)
+            found->show->stop(why);
+        else
             found->show->refuse(why.isEmpty() ? QStringLiteral("refused") : why);
     });
     connect(guest.source.get(), &ScreenSource::over, this, [this, show] {
@@ -137,9 +163,10 @@ void PcScreen::begin(Guest &guest)
 {
     guest.running = true;
     guest.show->begin(guest.source.get());
-    const bool picture = guest.show->withPicture();
-    m_services.notifier->show({.id = note("on"), .title = picture ? tr("%1 sees this screen").arg(m_phone->name()) : tr("%1 plays the sound of this PC").arg(m_phone->name()),
-                               .icon = QStringLiteral("video-display"), .actions = {{QStringLiteral("stop"), tr("Stop")}}, .transient = true,
+    const bool camera = guest.show->ofCamera();
+    const QString title = camera ? tr("%1 sees the camera of this PC") : guest.show->withPicture() ? tr("%1 sees this screen") : tr("%1 plays the sound of this PC");
+    m_services.notifier->show({.id = note("on"), .title = title.arg(m_phone->name()),
+                               .icon = camera ? QStringLiteral("camera-web") : QStringLiteral("video-display"),.actions = {{QStringLiteral("stop"), tr("Stop")}}, .transient = true,
                                .activated = [this](const QString &action, const QString &) {
                                    if (action == QLatin1String("stop"))
                                        stop();
@@ -150,9 +177,12 @@ void PcScreen::begin(Guest &guest)
 void PcScreen::ended(const ScreenShow *show)
 {
     std::erase_if(m_guests, [show](const Guest &guest) { return guest.show.get() == show; });
-    if (!wanted())
+    const auto asks = [this](bool camera) { return std::ranges::any_of(m_guests, [camera](const Guest &guest) { return !guest.allowed && guest.show->ofCamera() == camera; }); };
+    if (!asks(false))
         m_services.notifier->close(note("ask"));
-    if (!watching() && !listening())
+    if (!asks(true))
+        m_services.notifier->close(note("ask-camera"));
+    if (!watching() && !listening() && !looking())
         m_services.notifier->close(note("on"));
     emit changed();
 }

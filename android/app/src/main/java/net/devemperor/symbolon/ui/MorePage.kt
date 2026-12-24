@@ -63,6 +63,7 @@ fun MorePage(model: AppModel, state: UiState) {
                 val connected = state.link == LinkState.CONNECTED
                 val links by model.hub.links.collectAsStateWithLifecycle()
                 val patient by model.hub.settings.collectAsStateWithLifecycle()
+                val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
                 val folder = rememberFolderSending(model, links.find { it.id == state.pc?.id })
                 Cells(listOf(
                     Tool(R.drawable.ic_deck, Hue.PETROL, R.string.commands, R.string.deck_more, Screen.DECK),
@@ -70,6 +71,7 @@ fun MorePage(model: AppModel, state: UiState) {
                     Tool(R.drawable.ic_terminal, Hue.ROSE, R.string.terminal, R.string.terminal_more, Screen.TERMINAL).takeIf { state.pc?.id in shells || !connected },
                     Tool(R.drawable.ic_pen, Hue.BLUE, R.string.tablet, R.string.tablet_more, Screen.TABLET),
                     Tool(R.drawable.ic_game, Hue.MOSS, R.string.gamepad, R.string.gamepad_more, Screen.GAMEPAD),
+                    Tool(R.drawable.ic_webcam, Hue.AMBER, R.string.pc_camera, R.string.pc_camera_more, Screen.PC_CAMERA).takeIf { infos[state.pc?.id]?.camera == true },
                     Tool(R.drawable.ic_scan, Hue.VIOLET, R.string.scan, R.string.scan_more, Screen.SCAN),
                     Tool(R.drawable.ic_mic, Hue.ROSE, R.string.recorder, R.string.recorder_more, Screen.RECORDER, alone = patient.waitFor != 0),
                     Tool(R.drawable.ic_folder, Hue.PETROL, R.string.send_folder, R.string.send_folder_more, null, alone = patient.waitFor != 0),

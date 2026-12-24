@@ -26,10 +26,12 @@ public:
         QString name;
         QSize size;
     };
-    enum class Wish { Monitors, SecondScreen };
+    // The cameras of this PC work like monitors, only without a pointer
+    enum class Wish { Monitors, SecondScreen, Camera };
 
     // What this system offers.
     static std::unique_ptr<ScreenSource> make(const Services &services, Wish wish);
+    static bool hasCamera(bool dryRun);
 
     // Lets the user choose what may be seen, if that has not been settled before. Then comes ready() or failed().
     virtual void begin(int fps) = 0;

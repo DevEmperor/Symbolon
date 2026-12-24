@@ -29,7 +29,7 @@ import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
           "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
-IN_VM = ["device_camera", "device_pad"]  # these need tests/vm.sh
+IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
     os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * (GROUPS + IN_VM).index(sys.argv[2])))
@@ -3019,8 +3019,74 @@ def pc_screen(pc, phone, desktop):
     expect(until(lambda: not notes.find("Show this screen")), "a question that nobody needs any more goes away")
     Watcher(phone, answer=False)
     until(lambda: notes.find("Show this screen"))
-    pc.call("pcScreen", "allow", True)
+    pc.call("pcScreen", "allow", False, True)
     Watcher(phone, size=640)
+
+    # --- the camera of the PC is a question of its own
+    expect(phone.wait("pc-status", camera=True)[0], "the PC says that it has a camera")
+    look = Watcher(phone, answer=False, kind="pc-camera")
+    ask = until(lambda: notes.find("Show the camera"))
+    expect(ask is not None and not pc.read("pcScreen", "looking"), "whoever may see the screen may not see the camera yet")
+    notes.press(ask, "no")
+    expect(look.stream.receive()[0] == {"ok": False, "error": "refused"}, "no is no")
+    look = Watcher(phone, answer=False, kind="pc-camera", size=960)
+    notes.press(until(lambda: notes.find("Show the camera")), "always")
+    expect(look.stream.receive()[0]["ok"] and until(lambda: pc.read("pcScreen", "looking")), "and yes is yes")
+    look.stream.close()
+    look = Watcher(phone, kind="pc-camera", size=960)
+    expect(look.answer["ok"] and until(lambda: len(look.pictures) > 5) and look.formats[0][1]["point"] is False, "it shows pictures, and takes no pointer")
+    expect(until(lambda: notes.find("sees the camera")) and not pc.read("pcScreen", "watching"), "and the PC tells it")
+    expect(pc.call("pcScreen", "forbidCamera") and until(lambda: look.reason == "stopped") and pc.read("pcScreen", "allowed"), "taken back, only for the camera")
+    pc.command("test-set", "allowCamera", "false")
+    expect(phone.wait("pc-status", camera=False)[0] and Watcher(phone, kind="pc-camera").answer == {"ok": False, "error": "off"}, "it can be switched off")
+
+
+def device_webcam(pc, phone, desktop):
+    """Cameras of the kernel: two that give plain pictures, and one that gives a JPEG each. tests/vm.sh python3 tests/features.py build/symbolon device_webcam"""
+    def load(*words):
+        done = subprocess.run(["modprobe", *words], capture_output=True, text=True)
+        expect(done.returncode == 0, f"{words[0]} is there {done.stderr}")
+
+    expect(phone.wait("pc-status")[0]["camera"] is False, "a PC without a camera says so")
+    pc.call("pcScreen", "allow", True, True)
+    none = Watcher(phone, kind="pc-camera")
+    expect(none.answer == {"ok": False, "error": "This PC has no camera"}, f"and tells it to whoever asks: {none.answer}")
+
+    load("vivid", "n_devs=2", "num_inputs=1,1", "input_types=0,0", "node_types=0x1,0x1")
+    load("v4l2loopback", "devices=1", "video_nr=20", "exclusive_caps=1", "card_label=Third")
+    jpeg = subprocess.Popen(["ffmpeg", "-v", "error", "-re", "-f", "lavfi", "-i", "color=0x20a060:s=1280x720:r=30", "-vf", "format=yuvj422p", "-c:v", "mjpeg", "-q:v", "3", "-f", "v4l2", "/dev/video20"])
+    time.sleep(2)
+    eye = Watcher(phone, kind="pc-camera", size=1920)
+    expect(eye.answer["ok"] and until(lambda: len(eye.pictures) > 20), f"pictures of a camera: {eye.answer} {eye.reason}")
+    form = eye.formats[0][1]
+    expect([m["name"] for m in form["monitors"]] == ["vivid", "vivid (2)", "Third"], f"all three can be chosen: {form}")
+    expect(form["width"] >= 640 and not form["point"], f"in a good size: {form['width']}x{form['height']}")
+    colours = {colour_at(eye.picture(pc.folder), x / 8 + 0.06, 0.2) for x in range(8)}
+    expect(len(colours) > 5, f"the bars of the test picture have colours: {colours}")
+    eye.change(monitor=2)
+    expect(until(lambda: len(eye.formats) > 1) and until(lambda: len(eye.pictures) > eye.formats[-1][0] + 5), f"the one with JPEGs {eye.reason}")
+    at, form = eye.formats[-1]
+    expect((form["width"], form["height"]) == (1280, 720) and near(colour_at(eye.picture(pc.folder, at), 0.5, 0.5), (0x20, 0xa0, 0x60)), f"in its colour: {form}")
+    eye.change(monitor=1)
+    expect(until(lambda: len(eye.formats) > 2) and until(lambda: len(eye.pictures) > eye.formats[-1][0] + 5), "and the second")
+
+    # --- two programs, one camera
+    busy = subprocess.Popen(["ffmpeg", "-v", "quiet", "-f", "v4l2", "-i", "/dev/video0", "-f", "null", "-"], stdin=subprocess.DEVNULL)
+    time.sleep(1.5)
+    eye.change(monitor=0)
+    expect(until(lambda: eye.reason == "Another program uses the camera of this PC"), f"one that is in use says so: {eye.reason}")
+    busy.kill()
+    busy.wait()
+    expect(until(lambda: not pc.read("pcScreen", "looking")), "and it is over")
+    eye = Watcher(phone, kind="pc-camera", monitor=0)
+    expect(eye.answer["ok"] and until(lambda: len(eye.pictures) > 5), "free again, it works again")
+    eye.stream.close()
+    until(lambda: not pc.read("pcScreen", "looking"))
+    time.sleep(0.5)
+    held = subprocess.run(["ffmpeg", "-v", "error", "-f", "v4l2", "-i", "/dev/video0", "-frames:v", "2", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    expect(held.returncode == 0, f"afterwards the camera is free for others {held.stderr}")
+    jpeg.kill()
+    jpeg.wait()
 
 
 def main():
@@ -3045,7 +3111,7 @@ def main():
     if group in IN_VM:
         pc.stop()
         subprocess.run(["modprobe", "-a", "uinput", "evdev"], stderr=subprocess.DEVNULL)
-        pc.env["SYMBOLON_TEST_CAMERA" if group == "device_camera" else "SYMBOLON_TEST_INPUT"] = "1"
+        pc.env[{"device_camera": "SYMBOLON_TEST_CAMERA", "device_pad": "SYMBOLON_TEST_INPUT", "device_webcam": "SYMBOLON_TEST_WEBCAM"}[group]] = "1"
         pc.start()
     sound = []
     if group == "virtual_camera":

@@ -84,6 +84,11 @@
     <string name="screen_to_touch">Touch the picture directly</string>
     <string name="screen_touch_how">Tap to click, swipe to scroll, hold and move to drag, two fingers to zoom</string>
     <string name="screen_pointer_how">One finger moves the pointer, two scroll or zoom, hold and move to drag</string>
+    <string name="pc_camera">PC camera</string>
+    <string name="pc_camera_more">See what is in front of the PC</string>
+    <string name="pc_camera_off">%s shows its camera to no phone</string>
+    <string name="pc_camera_which">Choose the camera</string>
+    <string name="pc_camera_close">Close the PC camera</string>
     <string name="feature_casts">Ask for the screen and the camera</string>
     <string name="feature_casts_more">And for the microphone. You agree each time</string>
     <string name="feature_apps">Open apps of this phone from the PC</string>

@@ -368,13 +368,13 @@ Item {
                     spacing: 10
                     Repeater {
                         model: [
-                            { icon: "touchpad", text: "Mouse", on: !app.paused }, { icon: "monitor", text: "Screen", on: settings.allowScreen }, { icon: "folder", text: "Files", on: settings.allowBrowsing }, { icon: "power", text: "Power", on: settings.allowPower },
+                            { icon: "touchpad", text: "Mouse", on: !app.paused }, { icon: "monitor", text: "Screen", on: settings.allowScreen }, { icon: "webcam", text: "Camera", on: settings.allowCamera }, { icon: "folder", text: "Files", on: settings.allowBrowsing }, { icon: "power", text: "Power", on: settings.allowPower },
                             { icon: "unlock", text: "Unlock", on: settings.allowUnlock }, { icon: "terminal", text: "Terminal", on: rights.terminal }
                         ]
                         Rectangle {
                             id: door
                             required property var modelData
-                            width: Math.min(84, (rights.width - 90) / 6)
+                            width: Math.min(84, (rights.width - 100) / 7)
                             height: 100
                             radius: 14
                             color: modelData.on ? Theme.card : "transparent"
@@ -399,6 +399,18 @@ Item {
                         text: modelData.name + " does not have to ask"
                         checked: modelData.pcScreen.allowed
                         onClicked: modelData.pcScreen.forbid()
+                    }
+                }
+                Switch { key: "allowCamera"; text: "See through the camera of this PC"; detail: "Every phone has to be let in here as well" }
+                Repeater {
+                    model: settings.allowCamera ? app.phones : []
+                    Toggle {
+                        required property var modelData
+                        width: parent.width
+                        visible: modelData.pcScreen.mayLook
+                        text: modelData.name + " does not have to ask"
+                        checked: modelData.pcScreen.mayLook
+                        onClicked: modelData.pcScreen.forbidCamera()
                     }
                 }
                 Switch { key: "allowBrowsing"; text: "Look through my home folder"; detail: "Hidden files and everything outside of it stay invisible" }

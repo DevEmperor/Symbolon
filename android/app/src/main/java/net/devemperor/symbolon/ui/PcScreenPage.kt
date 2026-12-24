@@ -67,18 +67,26 @@ import net.devemperor.symbolon.net.LinkState
  * tools stand beside it, where a wide picture leaves room anyway.
  */
 @Composable
-fun PcScreenPage(model: AppModel, state: UiState) {
+fun PcScreenPage(model: AppModel, state: UiState) = Shown(model, state, false)
+
+/** What the camera of the PC sees. Nothing can be pointed at, two fingers only bring it closer. */
+@Composable
+fun PcCameraPage(model: AppModel, state: UiState) = Shown(model, state, true)
+
+@Composable
+private fun Shown(model: AppModel, state: UiState, camera: Boolean) {
     val links by model.hub.links.collectAsStateWithLifecycle()
     val link = links.find { it.id == state.pc?.id } ?: return
     val screen = model.hub.pcScreen
     val shown by screen.shown.collectAsStateWithLifecycle()
-    val view = shown ?: PcView(link.id)
+    val first = if (camera) PcView.What.CAMERA else PcView.What.SCREEN
+    val view = shown ?: PcView(link.id, first)
     val metrics = LocalContext.current.resources.displayMetrics
-    val again = { second: Boolean -> screen.show(link, metrics.widthPixels, second = second) }
+    val again = { what: PcView.What -> screen.show(link, metrics.widthPixels, what = what) }
 
     LifecycleStartEffect(link.id) {
-        val now = screen.shown.value
-        if (now == null || now.pc != link.id || now.phase == PcView.Phase.OVER && now.error == "lost") again(now?.second == true) else screen.pause(false)
+        val now = screen.shown.value?.takeIf { (it.what == PcView.What.CAMERA) == camera }
+        if (now == null || now.pc != link.id || now.phase == PcView.Phase.OVER && now.error == "lost") again(now?.what ?: first) else screen.pause(false)
         onStopOrDispose { screen.pause(true) }
     }
     val activity = LocalActivity.current
@@ -95,11 +103,31 @@ fun PcScreenPage(model: AppModel, state: UiState) {
         val dark = if (colours.dark) null else Palette.terminal
         val content = @Composable { Lying(model, state, link, view, again) { turn() } }
         if (dark == null) content() else SymbolonTheme(dark) { Surface(Modifier.fillMaxSize()) { content() } }
-    } else Upright(model, state, link, view, again) { turn() }
+    } else if (camera) CameraUpright(model, state, link, view, again) { turn() } else Upright(model, state, link, view, again) { turn() }
 }
 
 @Composable
-private fun Upright(model: AppModel, state: UiState, link: PcLink, view: PcView, again: (Boolean) -> Unit, turn: () -> Unit) {
+private fun CameraUpright(model: AppModel, state: UiState, link: PcLink, view: PcView, again: (PcView.What) -> Unit, turn: () -> Unit) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_back, stringResource(R.string.back), onClick = model::back)
+            Text(link.pc.name, Modifier.weight(1f).padding(horizontal = 6.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Picture(model, state, link, view, false, again, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black))
+        if (view.phase == PcView.Phase.RUNNING && view.monitors.size > 1) Column(Modifier.padding(start = 10.dp, top = 8.dp, end = 10.dp)) { Group {
+            view.monitors.forEachIndexed { index, one ->
+                Entry(one.name, icon = R.drawable.ic_webcam, hue = Hue.AMBER, onClick = { model.hub.pcScreen.choose(index) },
+                    trailing = if (index == view.monitor) ({ Ic(R.drawable.ic_check, stringResource(R.string.chosen), size = 20.dp, tint = colours.accent) }) else null)
+            }
+        } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+            ToolButton(R.drawable.ic_fullscreen, stringResource(R.string.screen_large), false, Modifier.weight(1f), turn)
+        }
+    }
+}
+
+@Composable
+private fun Upright(model: AppModel, state: UiState, link: PcLink, view: PcView, again: (PcView.What) -> Unit, turn: () -> Unit) {
     val screen = model.hub.pcScreen
     val shape = view.monitors.getOrNull(view.monitor)?.takeIf { it.height > 0 }?.let { it.width.toFloat() / it.height } ?: (16f / 9)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
@@ -126,15 +154,19 @@ private fun Upright(model: AppModel, state: UiState, link: PcLink, view: PcView,
 }
 
 @Composable
-private fun Lying(model: AppModel, state: UiState, link: PcLink, view: PcView, again: (Boolean) -> Unit, turn: () -> Unit) {
+private fun Lying(model: AppModel, state: UiState, link: PcLink, view: PcView, again: (PcView.What) -> Unit, turn: () -> Unit) {
     val screen = model.hub.pcScreen
-    val pointer = state.settings.screenPointer
+    val camera = view.what == PcView.What.CAMERA
+    val pointer = state.settings.screenPointer && !camera
     Column(Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
             Picture(model, state, link, view, pointer, again, Modifier.weight(1f).fillMaxHeight())
             Column(Modifier.width(56.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 4.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
-                IconAction(R.drawable.ic_close, stringResource(R.string.screen_close), onClick = model::back)
-                if (!state.keyboard) {
+                IconAction(R.drawable.ic_close, stringResource(if (camera) R.string.pc_camera_close else R.string.screen_close), onClick = model::back)
+                if (camera) {
+                    if (view.monitors.size > 1) Monitors(screen, view, again)
+                    IconAction(R.drawable.ic_rotate, stringResource(R.string.screen_upright), onClick = turn)
+                } else if (!state.keyboard) {
                     IconAction(R.drawable.ic_keyboard, stringResource(R.string.tab_keyboard)) { model.setKeyboard(true) }
                     IconAction(if (pointer) R.drawable.ic_finger else R.drawable.ic_pointer, stringResource(if (pointer) R.string.screen_to_touch else R.string.screen_to_pointer)) {
                         model.change { it.copy(screenPointer = !pointer) }
@@ -151,10 +183,11 @@ private fun Lying(model: AppModel, state: UiState, link: PcLink, view: PcView, a
 
 /** Which of the monitors, or one that only exists on this phone. */
 @Composable
-private fun Monitors(screen: PcScreen, view: PcView, again: (Boolean) -> Unit) {
+private fun Monitors(screen: PcScreen, view: PcView, again: (PcView.What) -> Unit) {
+    val camera = view.what == PcView.What.CAMERA
     var menu by remember { mutableStateOf(false) }
     if (view.phase == PcView.Phase.RUNNING) Box {
-        IconAction(R.drawable.ic_monitor, stringResource(R.string.screen_monitors)) { menu = true }
+        IconAction(if (camera) R.drawable.ic_webcam else R.drawable.ic_monitor, stringResource(if (camera) R.string.pc_camera_which else R.string.screen_monitors)) { menu = true }
         Menu(menu, { menu = false }) {
             if (!view.second) view.monitors.forEachIndexed { index, monitor ->
                 MenuItem(monitor.name, chosen = index == view.monitor) {
@@ -162,22 +195,25 @@ private fun Monitors(screen: PcScreen, view: PcView, again: (Boolean) -> Unit) {
                     screen.choose(index)
                 }
             }
-            if (!view.second) HorizontalDivider(color = colours.line)
-            MenuItem(stringResource(if (view.second) R.string.screen_first else R.string.screen_second), R.drawable.ic_plus.takeIf { !view.second }) {
-                menu = false
-                again(!view.second)
+            if (!camera) {
+                if (!view.second) HorizontalDivider(color = colours.line)
+                MenuItem(stringResource(if (view.second) R.string.screen_first else R.string.screen_second), R.drawable.ic_plus.takeIf { !view.second }) {
+                    menu = false
+                    again(if (view.second) PcView.What.SCREEN else PcView.What.SECOND)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Picture(model: AppModel, state: UiState, link: PcLink, view: PcView, pointer: Boolean, again: (Boolean) -> Unit, modifier: Modifier) = Box(modifier, Alignment.Center) {
-    val name = stringResource(R.string.pc_screen)
+private fun Picture(model: AppModel, state: UiState, link: PcLink, view: PcView, pointer: Boolean, again: (PcView.What) -> Unit, modifier: Modifier) = Box(modifier, Alignment.Center) {
+    val camera = view.what == PcView.What.CAMERA
+    val name = stringResource(if (camera) R.string.pc_camera else R.string.pc_screen)
     AndroidView(
         factory = { context -> PictureView(context, model.hub.pcScreen).apply {
             contentDescription = name
-            onClicked = {
+            if (!camera) onClicked = {
                 model.startTypingAfresh()
                 model.releaseOnce()
             }
@@ -185,14 +221,15 @@ private fun Picture(model: AppModel, state: UiState, link: PcLink, view: PcView,
         update = {
             it.shows(view.monitors.getOrNull(view.monitor))
             it.asPointer = pointer
-            it.haptics = state.settings.haptics
-            it.enabledInput = view.phase == PcView.Phase.RUNNING && view.canPoint
+            it.haptics = state.settings.haptics && !camera
+            it.enabledInput = view.phase == PcView.Phase.RUNNING && (view.canPoint || camera)
             it.speeds(state.settings.pointerSpeed, state.settings.scrollSpeed)
         },
         modifier = Modifier.fillMaxSize(),
     )
     when {
-        view.phase == PcView.Phase.OVER -> Over(view, link, again)
+        // the last picture stays, but only faintly
+        view.phase == PcView.Phase.OVER -> Box(Modifier.fillMaxSize().background(Color(0xc0000000)), Alignment.Center) { Over(view, link, again) }
         !view.visible || view.phase == PcView.Phase.ASKING -> Waiting(view, link)
         isLandscape() && view.canPoint -> How(pointer)
     }
@@ -212,10 +249,13 @@ private fun Waiting(view: PcView, link: PcLink) {
 }
 
 @Composable
-private fun Over(view: PcView, link: PcLink, again: (Boolean) -> Unit) =
-    Notice(screenEnd(view.error, link.pc.name), stringResource(R.string.screen_off_more).takeIf { view.error == "off" }, below = {
-        MainButton(stringResource(R.string.screen_again), Modifier.padding(top = 14.dp)) { again(view.second) }
+private fun Over(view: PcView, link: PcLink, again: (PcView.What) -> Unit) {
+    val off = view.error == "off"
+    val why = if (off && view.what == PcView.What.CAMERA) stringResource(R.string.pc_camera_off, link.pc.name) else screenEnd(view.error, link.pc.name)
+    Notice(why, stringResource(R.string.screen_off_more).takeIf { off }, below = {
+        MainButton(stringResource(R.string.screen_again), Modifier.padding(top = 14.dp)) { again(view.what) }
     })
+}
 
 /** Why a screen or a sound is not there any more, in words. */
 @Composable

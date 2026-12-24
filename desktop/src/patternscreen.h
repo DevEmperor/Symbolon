@@ -13,7 +13,7 @@ namespace symbolon {
 class PatternScreen : public ScreenSource {
     Q_OBJECT
 public:
-    explicit PatternScreen(std::function<void(const QString &)> note) : m_note(std::move(note)) {}
+    explicit PatternScreen(std::function<void(const QString &)> note, bool pointer = true) : m_note(std::move(note)), m_pointer(pointer) {}
 
     void begin(int fps) override;
     QList<Monitor> monitors() const override { return {{QStringLiteral("Left"), {1280, 720}}, {QStringLiteral("Right"), {600, 900}}}; }
@@ -21,13 +21,14 @@ public:
     bool take(Frame &frame, std::chrono::milliseconds patience) override;
     void give() override {}
     void wake() override;
-    bool canPoint() const override { return true; }
+    bool canPoint() const override { return m_pointer; }
     void move(double x, double y) override;
     void button(int index, bool down) override;
     void wheel(int vertical, int horizontal) override;
 
 private:
     const std::function<void(const QString &)> m_note;
+    const bool m_pointer;
     std::mutex m_mutex;
     std::condition_variable m_wake;
     bool m_woken = false;

@@ -179,6 +179,17 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         }
         saveDevices();
     };
+    m_services.mayLook = [this](const Id &id) {
+        const auto found = std::ranges::find(m_store.devices, id, &Device::id);
+        return found != m_store.devices.end() && found->mayLook;
+    };
+    m_services.keepMayLook = [this](const Id &id, bool may) {
+        for (Device &device : m_store.devices) {
+            if (device.id == id)
+                device.mayLook = may;
+        }
+        saveDevices();
+    };
     m_services.secret = [this](const QString &name) { return m_store.secrets.value(name).toString(); };
     m_services.keepSecret = [this](const QString &name, const QString &secret) {
         m_store.secrets[name] = secret;
@@ -350,7 +361,7 @@ void App::servePhoneStream(const Id &id, const Message &request, SecureSocket &s
             desk->serve(m_store.pcId, id, request, socket);
     } else if (kind == QLatin1String("speed")) {
         answerSpeed(socket);
-    } else if (kind == QLatin1String("pc-screen") || kind == QLatin1String("pc-sound")) {
+    } else if (kind == QLatin1String("pc-screen") || kind == QLatin1String("pc-camera") || kind == QLatin1String("pc-sound")) {
         const auto show = std::make_shared<ScreenShow>(request.body);
         QMetaObject::invokeMethod(this, [this, id, show] {
             if (Phone *phone = m_phones->find(id))

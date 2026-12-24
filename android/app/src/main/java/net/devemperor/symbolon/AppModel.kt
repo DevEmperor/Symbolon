@@ -56,6 +56,7 @@ enum class Screen(val parent: Screen? = null) {
     TABLET(MAIN),
     GAMEPAD(MAIN),
     PC_SCREEN(MAIN),
+    PC_CAMERA(MAIN),
     /** This phone as the camera of the PC. */
     CAMERA(MAIN),
     NOTES(MAIN),
@@ -104,8 +105,8 @@ data class UiState(
 
     /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
     val steering get() = open && (screen == Screen.TABLET || screen == Screen.GAMEPAD || screen == Screen.DECK || screen == Screen.PC_SCREEN || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
-    val fullScreen get() = steering && !keyboard || open && screen == Screen.DESK
-    val stayOn get() = steering || open && (screen == Screen.MAIN && tab == Tab.REMOTE || screen == Screen.TERMINAL)
+    val fullScreen get() = steering && !keyboard || open && (screen == Screen.DESK || screen == Screen.PC_CAMERA)
+    val stayOn get() = steering || open && (screen == Screen.PC_CAMERA || screen == Screen.MAIN && tab == Tab.REMOTE || screen == Screen.TERMINAL)
     /** Whether there is something to go back to inside the app. */
     val canGoBack get() = open && (keyboard || pc != null && (screen.parent != null || tab != Tab.HOME))
 }

@@ -27,11 +27,11 @@ data class PcMonitor(val name: String, val width: Int, val height: Int)
 data class PcView(
     /** The id of the PC. */
     val pc: String,
-    /** Not one of its monitors, but one that only exists on this phone. */
-    val second: Boolean = false,
+    val what: What = What.SCREEN,
     val phase: Phase = Phase.ASKING,
     /** Why it is over: a word both sides know, or a sentence of the PC. */
     val error: String = "",
+    /** Or cameras. */
     val monitors: List<PcMonitor> = emptyList(),
     val monitor: Int = 0,
     val sound: Boolean = false,
@@ -40,10 +40,13 @@ data class PcView(
     /** Something can be seen. */
     val visible: Boolean = false,
 ) {
+    enum class What { SCREEN, /** Not one of its monitors, but one that only exists on this phone. */ SECOND, CAMERA }
     enum class Phase { /** Somebody may have to agree at the PC. */ ASKING, RUNNING, OVER }
+
+    val second get() = what == What.SECOND
 }
 
-/** The screen and the sound of a PC on this phone. The PC opens nothing by itself: this phone asks for it. */
+/** The screen, the camera and the sound of a PC on this phone. The PC opens nothing by itself: this phone asks for it. */
 class PcScreen(hub: Hub) : Feature(hub) {
     /** What the page shows. */
     val shown = MutableStateFlow<PcView?>(null)
@@ -61,12 +64,14 @@ class PcScreen(hub: Hub) : Feature(hub) {
 
     /** [longest] is how many pixels the longer side should have. */
     @Synchronized
-    fun show(pc: PcLink, longest: Int, monitor: Int = 0, second: Boolean = false) {
+    fun show(pc: PcLink, longest: Int, monitor: Int = 0, what: PcView.What = PcView.What.SCREEN) {
         viewer?.close()
-        val sound = hub.settings.value.screenSound
-        shown.value = PcView(pc.id, second, monitor = monitor, sound = sound)
+        val camera = what == PcView.What.CAMERA
+        val sound = hub.settings.value.screenSound && !camera
+        shown.value = PcView(pc.id, what, monitor = monitor, sound = sound)
         val size = STEPS.firstOrNull { it >= longest } ?: STEPS.last()
-        val request = JSONObject().put("kind", "pc-screen").put("size", size).put("fps", 60).put("rate", 16_000_000).put("sound", sound).put("monitor", monitor).put("second", second)
+        val request = JSONObject().put("kind", if (camera) "pc-camera" else "pc-screen").put("size", size).put("fps", if (camera) 30 else 60).put("rate", 16_000_000).put("sound", sound)
+            .put("monitor", monitor).put("second", what == PcView.What.SECOND)
         viewer = Viewer(pc, request, shown, size).apply { begin() }
     }
 
@@ -108,9 +113,12 @@ class PcScreen(hub: Hub) : Feature(hub) {
 
     /** The pointer goes the same way as the picture comes. */
     val pointer: ScreenSink = object : ScreenSink {
-        override fun move(x: Double, y: Double) { viewer?.input(MOVE, true) { putShort((x * 65535).roundToInt().toShort()).putShort((y * 65535).roundToInt().toShort()) } }
-        override fun button(button: Int, down: Boolean) { viewer?.input(BUTTON) { put(button.toByte()).put(if (down) 1 else 0) } }
-        override fun wheel(vertical: Int, horizontal: Int) { viewer?.input(WHEEL) { putShort(vertical.coerceIn(-32000, 32000).toShort()).putShort(horizontal.coerceIn(-32000, 32000).toShort()) } }
+        /** In front of a camera, the fingers only bring the picture closer. */
+        private val pointed get() = viewer?.takeIf { shown.value?.canPoint == true }
+
+        override fun move(x: Double, y: Double) { pointed?.input(MOVE, true) { putShort((x * 65535).roundToInt().toShort()).putShort((y * 65535).roundToInt().toShort()) } }
+        override fun button(button: Int, down: Boolean) { pointed?.input(BUTTON) { put(button.toByte()).put(if (down) 1 else 0) } }
+        override fun wheel(vertical: Int, horizontal: Int) { pointed?.input(WHEEL) { putShort(vertical.coerceIn(-32000, 32000).toShort()).putShort(horizontal.coerceIn(-32000, 32000).toShort()) } }
         override fun looked() {}
         override fun held() {}
     }
@@ -143,7 +151,7 @@ class PcScreen(hub: Hub) : Feature(hub) {
     override fun connected(pc: PcLink) {
         if (System.nanoTime() - lostAt > 60_000_000_000) return
         val lost = { view: PcView? -> view?.pc == pc.id && view.phase == PcView.Phase.OVER && view.error == "lost" }
-        shown.value?.takeIf { !resting && lost(it) }?.let { show(pc, viewer?.asked ?: 0, it.monitor, it.second) }
+        shown.value?.takeIf { !resting && lost(it) }?.let { show(pc, viewer?.asked ?: 0, it.monitor, it.what) }
         if (lost(heard.value)) listen(pc)
     }
 

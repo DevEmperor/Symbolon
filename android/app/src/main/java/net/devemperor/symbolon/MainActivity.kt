@@ -59,6 +59,7 @@ import net.devemperor.symbolon.ui.NotesScreen
 import net.devemperor.symbolon.ui.NoticesSettings
 import net.devemperor.symbolon.ui.HelloScreen
 import net.devemperor.symbolon.ui.HomeCards
+import net.devemperor.symbolon.ui.PcCameraPage
 import net.devemperor.symbolon.ui.PcScreenPage
 import net.devemperor.symbolon.ui.PermissionsScreen
 import net.devemperor.symbolon.ui.PhotoScreen
@@ -151,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         Screen.TABLET -> TabletScreen(model, state)
                         Screen.GAMEPAD -> GamePadScreen(model, state) { gamepad = it }
                         Screen.PC_SCREEN -> PcScreenPage(model, state)
+                        Screen.PC_CAMERA -> PcCameraPage(model, state)
                         Screen.CAMERA -> CameraPage(model, state)
                         Screen.NOTES -> NotesScreen(model)
                         Screen.NOTE -> NoteScreen(model)

@@ -75,9 +75,10 @@ Item {
                     }
                     Text {
                         id: state
-                        readonly property bool seen: page.phone.pcScreen.watching || page.phone.pcScreen.listening
+                        readonly property var guest: page.phone.pcScreen
+                        readonly property bool seen: guest.watching || guest.listening || guest.looking
                         anchors { left: parent.left; right: unseen.visible ? unseen.left : parent.right; rightMargin: unseen.visible ? 6 : 0; top: pcTitle.bottom; topMargin: 4 }
-                        text: page.phone.pcScreen.watching ? page.phone.name + " sees this screen" : seen ? page.phone.name + " plays the sound of this PC"
+                        text: guest.looking ? page.phone.name + " sees the camera of this PC" : guest.watching ? page.phone.name + " sees this screen" : seen ? page.phone.name + " plays the sound of this PC"
                             : !page.there ? "Searching" : app.paused ? "Connected, but mouse and keyboard are paused" : "Connected"
                         textFormat: Text.PlainText
                         color: seen || page.there && app.paused ? Theme.warning : Theme.textDim
@@ -89,7 +90,7 @@ Item {
                         visible: state.seen
                         anchors { right: parent.right; verticalCenter: state.verticalCenter }
                         iconName: "stop"
-                        tip: page.phone.pcScreen.watching ? "Stop showing the screen" : "Stop the sound"
+                        tip: state.guest.looking ? "Stop the camera" : state.guest.watching ? "Stop showing the screen" : "Stop the sound"
                         onClicked: page.phone.pcScreen.stop()
                     }
                     // what plays here

@@ -2,6 +2,7 @@
 
 #include "patternscreen.h"
 #include "pipewire.h"
+#include "webcam.h"
 
 #include <QDBusArgument>
 #include <QDBusObjectPath>
@@ -208,8 +209,11 @@ private:
 
 std::unique_ptr<ScreenSource> ScreenSource::make(const Services &services, Wish wish)
 {
-    if (services.dryRun)
-        return std::make_unique<PatternScreen>(services.note);
+    const bool camera = wish == Wish::Camera;
+    if (services.dryRun && !(camera && qEnvironmentVariableIsSet("SYMBOLON_TEST_WEBCAM")))
+        return std::make_unique<PatternScreen>(services.note, !camera);
+    if (camera)
+        return std::make_unique<Webcam>();
     return std::make_unique<PortalScreen>(services, wish);
 }
 

@@ -30,7 +30,7 @@ QSize fit(QSize from, int longest)
 
 ScreenShow::ScreenShow(const QJsonObject &request)
     : m_withPicture(request[QStringLiteral("kind")].toString() != QLatin1String("pc-sound")), m_secondScreen(request[QStringLiteral("second")].toBool()),
-      m_longest(std::clamp(request[QStringLiteral("size")].toInt(1600), 320, 3840)), m_fps(std::clamp(request[QStringLiteral("fps")].toInt(30), 5, 120)),
+      m_ofCamera(request[QStringLiteral("kind")].toString() == QLatin1String("pc-camera")), m_longest(std::clamp(request[QStringLiteral("size")].toInt(1600), 320, 3840)), m_fps(std::clamp(request[QStringLiteral("fps")].toInt(30), 5, 120)),
       m_most(std::clamp(request[QStringLiteral("rate")].toInt(8'000'000), 500'000, 60'000'000)), m_monitor(std::max(0, request[QStringLiteral("monitor")].toInt())),
       m_soundWanted(!m_withPicture || request[QStringLiteral("sound")].toBool()), m_rate(m_most)
 {

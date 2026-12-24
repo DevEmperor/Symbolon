@@ -47,6 +47,8 @@ struct Services {
     std::function<void(const Id &, const QString &)> keepTerminalKey;
     std::function<bool(const Id &)> mayWatch;                // sees the screen of this PC without a question
     std::function<void(const Id &, bool)> keepMayWatch;
+    std::function<bool(const Id &)> mayLook;                 // sees through the camera of this PC without a question
+    std::function<void(const Id &, bool)> keepMayLook;
     std::function<QString(const QString &)> secret;          // what the desktop wants to see again next time
     std::function<void(const QString &, const QString &)> keepSecret;
     void warn(const QString &title, const QString &text) const;

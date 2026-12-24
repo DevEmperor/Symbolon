@@ -54,6 +54,9 @@ the slides even while the phone is locked.
 With several monitors, choose one. If the desktop offers it, the phone can also be another monitor. The sound of the PC
 comes along, or on its own.
 
+**Camera of the PC:** see on the phone what is in front of the PC. The PC asks the first time, and shows as long as somebody
+looks.
+
 **Deck:** your own buttons on the phone, made on the PC: programs, keys, texts, links, things such as "Mute", commands,
 several in a row, and switches that show whether they are on. On pages, in the desk clock and as a widget.
 
@@ -71,8 +74,8 @@ Terminals end when the program on the PC ends.
 
 ## The PC uses the phone
 
-**Screen of the phone:** in a window, with its sound, used with mouse and keyboard. Take pictures of it, record it, keep it
-above other windows.
+**Screen of the phone:** in a window, with its sound, used with mouse and keyboard. Take pictures of it, record it, show it
+in a window of its own or on the full screen.
 
 **Webcam and microphone:** Firefox, OBS and the programs of GNOME find the camera of the phone by themselves. For all other
 programs, "Set it up" installs a virtual camera once (v4l2loopback). Front or back, zoom, light, up to 4K. The microphone of

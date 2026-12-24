@@ -26,6 +26,7 @@ public:
 
     bool withPicture() const { return m_withPicture; }
     bool secondScreen() const { return m_secondScreen; }
+    bool ofCamera() const { return m_ofCamera; }
     int fps() const { return m_fps; }
 
     // In the thread of the connection, until it is over.
@@ -54,6 +55,7 @@ private:
 
     bool m_withPicture = true;
     bool m_secondScreen = false;
+    bool m_ofCamera = false;
     bool m_dryRun = false;
 
     std::mutex m_mutex;  // for everything up to the next empty line
