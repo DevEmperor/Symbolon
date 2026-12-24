@@ -28,7 +28,7 @@ import time
 import urllib.parse
 import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "dolphin_alone", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
           "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share", "updates"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
@@ -2311,6 +2311,29 @@ def dolphin(pc, phone, desktop):
     expect(until(lambda: read() == PLACES), "switched off, it is gone completely")
 
 
+def dolphin_alone(pc, phone, desktop):
+    """The sidebar without the plugins, as with the AppImage: the phone is then a WebDAV folder on this PC."""
+    places = os.path.join(pc.folder, "user-places.xbel")
+    read = lambda: open(places).read()
+    open(places, "w").write(PLACES)
+    storage(pc, phone)
+    phone.say("can", files="yes")
+    link = until(lambda: re.search(r'href="(webdav://127\.0\.0\.1:\d+/[^"]+)"', read()))
+    expect(link and "<title>Test phone</title>" in read(), "the phone is in the sidebar")
+    names = [node.get("href") for node in xml.etree.ElementTree.fromstring(read()).iter("bookmark")]
+    expect(names == ["trash:/", link[1]], "in a file that KDE can read")
+    if shutil.which("kioclient"):
+        text = subprocess.run(["kioclient", "--noninteractive", "ls", link[1]], env=pc.env, capture_output=True, text=True, timeout=15).stdout
+        expect("Phone" in text, f"and opens: {text}")
+    phone.socket.shutdown(socket.SHUT_RDWR)
+    expect(until(lambda: "<IsHidden>false</IsHidden>" not in read(), 4) and "Test phone" in read(), "it hides while the phone is away")
+    phone = Phone(phone.identity)
+    phone.say("can", files="yes")
+    expect(until(lambda: "<IsHidden>false</IsHidden>" in read()) and read().count("<bookmark ") == 2, "and comes back, once")
+    pc.command("test-set", "showInDolphin", "false")
+    expect(until(lambda: read() == PLACES), "switched off, it is gone completely")
+
+
 def pc_files(pc, phone, desktop):
     home = os.path.join(pc.folder, "home")
     os.makedirs(home + "/Documents")
@@ -3990,9 +4013,9 @@ def releases_of(pc):
 def main():
     program, group = os.path.abspath(sys.argv[1]), sys.argv[2]
     desktop = Desktop()
-    extra = {"QT_PLUGIN_PATH": KDE, "XDG_CURRENT_DESKTOP": "KDE"} if group == "dolphin" else {}
+    extra = {"dolphin": {"QT_PLUGIN_PATH": KDE, "XDG_CURRENT_DESKTOP": "KDE"}, "dolphin_alone": {"XDG_CURRENT_DESKTOP": "KDE"}}.get(group, {})
     pc = Pc(program, extra=extra)
-    if group in ("pc_files", "dolphin", "terminal"):
+    if group in ("pc_files", "dolphin", "dolphin_alone", "terminal"):
         # a home of its own
         pc.stop()
         os.makedirs(pc.folder + "/home")
