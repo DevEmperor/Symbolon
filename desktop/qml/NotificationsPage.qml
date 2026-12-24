@@ -30,7 +30,8 @@ Item {
     }
     Empty {
         visible: !missing.blocked && page.list.length === 0
-        y: page.height * 0.36
+        y: page.height * 0.3
+        iconName: "bell"
         title: "No notifications"
         text: "What appears on " + page.phone.name + " is shown here as well"
     }
@@ -48,24 +49,35 @@ Item {
             id: entry
             required property var modelData
             property bool replying: false
-            readonly property bool last: ListView.view && index === ListView.view.count - 1
             required property int index
-            width: Math.min(view.width - 26, 660)
-            height: body.height + 25
+            // what comes from the same app stands together as one piece
+            readonly property bool first: index === 0 || (page.list[index - 1] ?? {}).app !== modelData.app
+            readonly property bool last: index >= page.list.length - 1 || (page.list[index + 1] ?? {}).app !== modelData.app
+            width: Math.min(view.width - 26, 720)
+            height: body.height + 30 + (last ? 10 : 2)
 
+            Rectangle {
+                anchors { fill: parent; bottomMargin: entry.last ? 10 : 2 }
+                topLeftRadius: entry.first ? Theme.radiusCard : 5
+                topRightRadius: topLeftRadius
+                bottomLeftRadius: entry.last ? Theme.radiusCard : 5
+                bottomRightRadius: bottomLeftRadius
+                color: Theme.card
+            }
             Image {
                 id: picture
-                y: 14
-                width: 24
-                height: 24
+                x: 16
+                y: 16
+                width: 38
+                height: 38
                 source: entry.modelData.icon
-                sourceSize: Qt.size(48, 48)
+                sourceSize: Qt.size(76, 76)
                 fillMode: Image.PreserveAspectFit
             }
             Column {
                 id: body
-                anchors { left: picture.right; leftMargin: 16; right: tools.left; rightMargin: 8 }
-                y: 12
+                anchors { left: picture.right; leftMargin: 14; right: tools.left; rightMargin: 8 }
+                y: 15
                 spacing: 3
                 Text {
                     width: parent.width
@@ -98,7 +110,8 @@ Item {
                 }
                 Flow {
                     width: parent.width + 10
-                    x: -10
+                    x: entry.modelData.code.length > 0 ? 0 : -10
+                    topPadding: 4
                     spacing: 2
                     visible: !entry.replying && (entry.modelData.reply.length > 0 || entry.modelData.actions.length > 0 || entry.modelData.code.length > 0)
                     TextButton {
@@ -115,7 +128,7 @@ Item {
                     TextButton {
                         visible: entry.modelData.code.length > 0
                         implicitHeight: 32
-                        flat: true
+                        emphasized: true
                         text: "Copy " + entry.modelData.code
                         iconName: "copy"
                         onClicked: app.copyText(entry.modelData.code)
@@ -169,8 +182,8 @@ Item {
             }
             Row {
                 id: tools
-                anchors { right: parent.right; rightMargin: -8 }
-                y: 8
+                anchors { right: parent.right; rightMargin: 8 }
+                y: 9
                 IconButton {
                     id: more
                     iconName: "more"
@@ -186,12 +199,6 @@ Item {
                     tip: "Dismiss"
                     onClicked: page.phone.notifications.dismiss(entry.modelData.key)
                 }
-            }
-            Rectangle {
-                visible: !entry.last
-                anchors { left: body.left; right: parent.right; bottom: parent.bottom }
-                height: 1
-                color: Theme.border
             }
         }
     }

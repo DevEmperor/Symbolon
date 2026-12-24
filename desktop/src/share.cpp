@@ -27,6 +27,12 @@ bool isLink(const QString &text)
 Share::Share(const Services &services, Phones *phones, Desktop *desktop, QObject *parent)
     : QObject(parent), m_services(services), m_phones(phones), m_desktop(desktop)
 {
+    m_clips = std::make_unique<Clips>(services.settings, [this](const QString &text, const QByteArray &image, const QString &type) {
+        if (image.isEmpty())
+            copy({{QStringLiteral("text/plain"), text.toUtf8()}});
+        else
+            copy({{type, image}});
+    });
     m_settle.setSingleShot(true);
     m_settle.setInterval(200);
     connect(&m_settle, &QTimer::timeout, this, &Share::clipboardChanged);
@@ -74,10 +80,14 @@ void Share::readClipboard(std::function<void(QJsonObject, QByteArray)> done)
 
 void Share::clipboardChanged()
 {
-    if (!m_services.settings->on("clipboardToPhone") || !m_phones->anyConnected() || m_desktop->clipboardBorrowed() || m_desktop->clipboard()->holdsSecret())
+    const bool send = m_services.settings->on("clipboardToPhone") && m_phones->anyConnected();
+    if ((!send && !m_services.settings->on("clipHistory")) || m_desktop->clipboardBorrowed() || m_desktop->clipboard()->holdsSecret())
         return;
-    readClipboard([this](const QJsonObject &body, const QByteArray &blob) {
+    readClipboard([this, send](const QJsonObject &body, const QByteArray &blob) {
         if (body.isEmpty())
+            return;
+        m_clips->add(body[QStringLiteral("text")].toString(), blob, body[QStringLiteral("image")].toString(), {});
+        if (!send)
             return;
         const QByteArray hash = hashOf(body[QStringLiteral("text")].toString().toUtf8() + blob);
         // copied once more on purpose, it goes over the line again
@@ -103,6 +113,20 @@ void Share::sendClipboard(Phone *phone)
         body[QStringLiteral("asked")] = true;  // the phone says that it has arrived
         phone->send(QStringLiteral("clipboard"), body, blob);
     });
+}
+
+void Share::sendClip(Phone *phone, const QString &id)
+{
+    if (!phone)
+        return;
+    QString type;
+    const QByteArray image = m_clips->imageOf(id, &type);
+    const QString text = m_clips->textOf(id);
+    if (image.isEmpty() && text.isEmpty())
+        return;
+    QJsonObject body = image.isEmpty() ? QJsonObject{{QStringLiteral("text"), text}} : QJsonObject{{QStringLiteral("image"), type}};
+    body[QStringLiteral("asked")] = true;
+    phone->send(QStringLiteral("clipboard"), body, image);
 }
 
 void Share::sendText(Phone *phone, const QString &text)
@@ -135,11 +159,11 @@ void Share::received(Phone *phone, const Message &message)
     const QString type = message.type();
     if (type == QLatin1String("clipboard")) {
         if (m_services.settings->on("clipboardFromPhone") || message.body[QStringLiteral("asked")].toBool())
-            clipboardArrived(message);
+            clipboardArrived(phone, message);
     } else if (type == QLatin1String("clipboard-wanted")) {
         sendClipboard(phone);
     } else if (type == QLatin1String("text")) {
-        clipboardArrived(message);
+        clipboardArrived(phone, message);
         m_services.notifier->show({.id = QStringLiteral("text-") + phone->hexId(), .title = tr("Text from %1").arg(phone->name()),
                                    .body = message.text("text").left(400) + tr("\nIt is on the clipboard")});
     } else if (type == QLatin1String("link")) {
@@ -157,9 +181,11 @@ void Share::received(Phone *phone, const Message &message)
     }
 }
 
-void Share::clipboardArrived(const Message &message)
+void Share::clipboardArrived(Phone *phone, const Message &message)
 {
     const QByteArray text = message.text("text").toUtf8();
+    if (!message.body[QStringLiteral("secret")].toBool() && (!text.isEmpty() || !QImage::fromData(message.blob).isNull()))
+        m_clips->add(message.text("text"), text.isEmpty() ? message.blob : QByteArray(), message.text("image"), phone->name());
     m_last = hashOf(text + message.blob);
     m_lastTime.start();
     m_changedAt = {};  // what was copied on this PC before is gone

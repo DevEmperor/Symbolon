@@ -24,6 +24,8 @@ class PhoneMedia : public Feature {
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     Q_PROPERTY(bool canNext READ canNext NOTIFY changed)
     Q_PROPERTY(bool canPrevious READ canPrevious NOTIFY changed)
+    Q_PROPERTY(bool canSeek READ canSeek NOTIFY changed)
+    Q_PROPERTY(qint64 length READ length NOTIFY changed)  // ms
 
 public:
     explicit PhoneMedia(Phone *phone);
@@ -41,6 +43,7 @@ public:
     bool canSeek() const { return flag("seek"); }
     qint64 length() const { return m_body[QStringLiteral("length")].toInteger(); }
     qint64 position() const;
+    Q_INVOKABLE qint64 where() const { return position(); }  // it moves all the time, so there is no signal for it
     int volume() const { return m_body[QStringLiteral("volume")].toInt(-1); }
     QString phoneName() const { return m_phone->name(); }
 

@@ -1,76 +1,90 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// The phone and the pages
+// The pair and the pages. In a narrow window only the signs are left.
 Item {
     id: sidebar
     readonly property var phone: app.current
+    property bool narrow: false
+    signal search
 
     AbstractButton {
         id: header
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-        implicitHeight: 58
+        implicitHeight: sidebar.narrow ? 44 : 56
         hoverEnabled: true
-        enabled: app.phones.length > 1
         Accessible.name: "Choose a phone"
         onClicked: phoneMenu.popup(header, 0, header.height + 4)
-        background: Rectangle {
-            radius: Theme.radiusSmall
-            color: header.pressed ? Theme.surfacePressed : (header.hovered || header.visualFocus) ? Theme.surface : "transparent"
-        }
-        contentItem: Item {
-            Column {
-                anchors { left: parent.left; leftMargin: 10; right: arrow.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                spacing: 5
-                Text {
-                    width: parent.width
-                    text: sidebar.phone.name
-                    textFormat: Text.PlainText
-                    color: Theme.text
-                    font.pixelSize: 16
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                Row {
-                    spacing: 7
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 7
-                        height: 7
-                        radius: 3.5
-                        color: !sidebar.phone.connected ? Theme.textFaint : app.paused ? Theme.warning : Theme.good
-                    }
-                    Text {
-                        text: !sidebar.phone.connected ? "Not connected" : app.paused ? "Mouse paused" : sidebar.phone.battery >= 0 ? sidebar.phone.battery + "%" : "Connected"
-                        color: Theme.textDim
-                        font.pixelSize: 12
-                    }
-                    Battery {
-                        visible: sidebar.phone.connected && sidebar.phone.battery >= 0 && !app.paused
-                        anchors.verticalCenter: parent.verticalCenter
-                        level: sidebar.phone.battery
-                        charging: sidebar.phone.charging
-                    }
-                    Text {
-                        visible: sidebar.phone.connected && sidebar.phone.network.length > 0 && !app.paused
-                        text: sidebar.phone.network
-                        color: Theme.textFaint
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                        width: Math.min(implicitWidth, 66)
-                    }
-                }
-            }
+        background: null
+        contentItem: Item {}
+        padding: 0
+
+        Joint {
+            id: small
+            anchors.fill: parent
+            points: sidebar.phone.seam
+            closed: sidebar.phone.connected
+            searching: !closed
+            split: sidebar.narrow ? 0.5 : 0.27
+            swing: 5
+            corner: 12
+            gap: 6
+            leftColor: header.hovered ? Theme.pcTile : Theme.pc
+            rightColor: !closed ? Theme.tile : header.hovered ? Theme.phoneTile : Theme.phone
             Icon {
-                id: arrow
-                visible: app.phones.length > 1
-                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                iconName: "down"
-                size: 15
+                anchors.centerIn: parent
+                iconName: "monitor"
+                size: 18
+                color: Theme.pcMark
             }
+            rightContent: [
+                Icon {
+                    visible: sidebar.narrow
+                    anchors.centerIn: parent
+                    iconName: "phone"
+                    size: 18
+                    color: small.closed ? Theme.phoneMark : Theme.textFaint
+                },
+                Column {
+                    visible: !sidebar.narrow
+                    anchors { left: parent.left; leftMargin: 6; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    spacing: 2
+                    Text {
+                        width: parent.width
+                        text: sidebar.phone.name
+                        textFormat: Text.PlainText
+                        color: Theme.text
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    Row {
+                        spacing: 6
+                        Text {
+                            text: !sidebar.phone.connected ? "Searching" : app.paused ? "Mouse paused" : sidebar.phone.battery >= 0 ? sidebar.phone.battery + "%" : "Connected"
+                            color: app.paused && sidebar.phone.connected ? Theme.warning : Theme.textDim
+                            font.pixelSize: 13
+                        }
+                        Battery {
+                            visible: sidebar.phone.connected && sidebar.phone.battery >= 0 && !app.paused
+                            anchors.verticalCenter: parent.verticalCenter
+                            level: sidebar.phone.battery
+                            charging: sidebar.phone.charging
+                        }
+                    }
+                }
+            ]
+        }
+        Rectangle {
+            visible: header.visualFocus
+            anchors { fill: parent; margins: -3 }
+            radius: 15
+            color: "transparent"
+            border { width: 2; color: Theme.accent }
         }
         PopupMenu {
             id: phoneMenu
+            implicitWidth: 240
             Repeater {
                 model: app.phones
                 PopupItem {
@@ -80,24 +94,75 @@ Item {
                     onTriggered: app.current = modelData
                 }
             }
+            PopupItem { text: "Pair another phone"; iconName: "plus"; onTriggered: app.openPairing() }
         }
     }
 
-    Column {
+    AbstractButton {
+        id: searchButton
         anchors { left: parent.left; right: parent.right; top: header.bottom; margins: 10; topMargin: 12 }
-        spacing: 2
-        NavItem { page: "overview"; text: "Overview"; iconName: "phone" }
-        NavItem { page: "notifications"; text: "Notifications"; iconName: "bell"; count: sidebar.phone.notifications.list.length }
-        NavItem { page: "messages"; text: "Messages"; iconName: "message" }
-        NavItem { page: "files"; text: "Files"; iconName: "folder" }
-        NavItem { page: "control"; text: "Control phone"; iconName: "pointer" }
-        NavItem { page: "commands"; text: "Commands"; iconName: "command" }
+        implicitHeight: 38
+        hoverEnabled: true
+        Accessible.name: "Search"
+        onClicked: sidebar.search()
+        background: Rectangle {
+            radius: Theme.radiusSmall
+            color: searchButton.pressed ? Theme.surfacePressed : searchButton.hovered ? Theme.surfaceHover : Theme.surface
+            border { width: searchButton.visualFocus ? 2 : 0; color: Theme.accent }
+        }
+        contentItem: Item {
+            Icon {
+                id: lens
+                anchors { left: parent.left; leftMargin: sidebar.narrow ? (parent.width - width) / 2 : 5; verticalCenter: parent.verticalCenter }
+                iconName: "search"
+                size: 17
+            }
+            Text {
+                visible: !sidebar.narrow
+                anchors { left: lens.right; leftMargin: 11; verticalCenter: parent.verticalCenter }
+                text: "Search"
+                color: Theme.textFaint
+                font.pixelSize: 14
+            }
+            Text {
+                visible: !sidebar.narrow
+                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                text: "Ctrl K"
+                color: Theme.textFaint
+                font.pixelSize: 12
+            }
+        }
+        ToolTip.visible: hovered && sidebar.narrow
+        ToolTip.delay: 300
+        ToolTip.text: "Search (Ctrl K)"
+    }
+
+    Flickable {
+        anchors { left: parent.left; right: parent.right; top: searchButton.bottom; topMargin: 10; bottom: last.top; bottomMargin: 6 }
+        contentHeight: entries.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Column {
+            id: entries
+            x: 10
+            width: parent.width - 20
+            spacing: 2
+            NavItem { page: "overview"; text: "Home"; iconName: "home"; narrow: sidebar.narrow }
+            NavItem { page: "notifications"; text: "Notifications"; iconName: "bell"; count: sidebar.phone.notifications.list.length; narrow: sidebar.narrow }
+            NavItem { page: "messages"; text: "Messages"; iconName: "message"; narrow: sidebar.narrow }
+            NavItem { page: "files"; text: "Files and photos"; iconName: "folder"; narrow: sidebar.narrow }
+            NavItem { page: "clipboard"; text: "Clipboard"; iconName: "clipboard"; narrow: sidebar.narrow }
+            NavItem { page: "control"; text: "Screen"; iconName: "phone"; narrow: sidebar.narrow }
+            NavItem { page: "commands"; text: "Commands"; iconName: "command"; narrow: sidebar.narrow }
+        }
     }
     NavItem {
+        id: last
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 10 }
         width: undefined
         page: "settings"
         text: "Settings"
         iconName: "settings"
+        narrow: sidebar.narrow
     }
 }

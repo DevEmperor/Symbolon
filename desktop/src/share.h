@@ -2,6 +2,7 @@
 #pragma once
 
 #include "clipboard.h"
+#include "clips.h"
 #include "phones.h"
 
 #include <QDateTime>
@@ -21,17 +22,22 @@ public:
     // A link opens on the phone, a phone number goes to its dialer, anything else to its clipboard.
     Q_INVOKABLE void sendText(symbolon::Phone *phone, const QString &text);
     Q_INVOKABLE void sendClipboard(symbolon::Phone *phone);
+    // Something out of the history goes to the clipboard of the phone.
+    Q_INVOKABLE void sendClip(symbolon::Phone *phone, const QString &id);
+
+    Clips *clips() const { return m_clips.get(); }
 
 private:
     void clipboardChanged();
     void received(Phone *phone, const Message &message);
-    void clipboardArrived(const Message &message);
+    void clipboardArrived(Phone *phone, const Message &message);
     void readClipboard(std::function<void(QJsonObject, QByteArray)> done);
     void copy(const Clipboard::Content &content);
 
     const Services &m_services;
     Phones *const m_phones;
     Desktop *const m_desktop;
+    std::unique_ptr<Clips> m_clips;
     QTimer m_settle;       // some programs set the clipboard several times in a row
     QByteArray m_last;     // hash of what went over the line last, in either direction
     QElapsedTimer m_lastTime;

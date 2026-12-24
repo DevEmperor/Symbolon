@@ -24,9 +24,13 @@ class PhoneFiles : public Feature {
     Q_PROPERTY(QVariantList trail READ trail NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    // The newest photos, whatever the page with the files is showing. See loadLatest()
+    Q_PROPERTY(QVariantList latest READ latest NOTIFY latestChanged)
 
 public:
     explicit PhoneFiles(Phone *phone);
+    QVariantList latest() const { return m_latest; }
+    Q_INVOKABLE void loadLatest();
     ~PhoneFiles() override;
 
     QVariantList places() const { return m_places; }
@@ -64,6 +68,7 @@ public:
 
 signals:
     void changed();
+    void latestChanged();
     void placesChanged();
     void loadingChanged();
 
@@ -78,6 +83,7 @@ private:
     QString m_path;
     bool m_photos = false;
     QVariantList m_entries;
+    QVariantList m_latest;
     QString m_error;
     int m_loading = 0;
     int m_shown = 0;  // counts the folders that were opened; an answer that comes too late is thrown away

@@ -242,6 +242,29 @@ void PhoneFiles::begin()
     }
 }
 
+void PhoneFiles::loadLatest()
+{
+    if (!m_phone->connected())
+        return;
+    work([this, disk = m_disk, phone = m_phone->hexId()] {
+        const QJsonObject answer = disk->ask({{QStringLiteral("op"), QStringLiteral("recent")}, {QStringLiteral("count"), 12}});
+        QVariantList latest;
+        for (const QJsonValue value : answer[QStringLiteral("entries")].toArray()) {
+            const QString path = value[QStringLiteral("path")].toString();
+            latest.append(QVariantMap{
+                {QStringLiteral("name"), value[QStringLiteral("name")].toString()}, {QStringLiteral("path"), path}, {QStringLiteral("video"), isVideo(path)},
+                {QStringLiteral("thumb"), QStringLiteral("image://phone/%1/%2").arg(phone, QString::fromLatin1(QUrl::toPercentEncoding(path)))},
+            });
+        }
+        QMetaObject::invokeMethod(this, [this, latest] {
+            if (latest == m_latest)
+                return;
+            m_latest = latest;
+            emit latestChanged();
+        });
+    });
+}
+
 void PhoneFiles::open(const QString &path) { show(path, false); }
 void PhoneFiles::openPhotos() { show({}, true); }
 void PhoneFiles::refresh() { show(m_path, m_photos); }

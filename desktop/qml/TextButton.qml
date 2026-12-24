@@ -6,6 +6,7 @@ AbstractButton {
     id: button
     property bool emphasized: false
     property color fill: Theme.accentStrong
+    property color fillOver: Theme.accentOver
     property bool flat: false
     property string iconName
     implicitHeight: 38
@@ -16,10 +17,10 @@ AbstractButton {
 
     background: Rectangle {
         radius: Math.min(11, height / 3)
-        color: button.emphasized ? (button.hovered ? Qt.lighter(button.fill, 1.12) : button.fill)
+        color: button.emphasized ? (button.hovered || button.pressed ? button.fillOver : button.fill)
                                  : (button.pressed ? Theme.surfacePressed : (button.hovered ? Theme.surfaceHover : button.flat ? "transparent" : Theme.surface))
-        border.width: button.visualFocus ? 2 : (button.emphasized || button.flat ? 0 : 1)
-        border.color: button.visualFocus ? Theme.accent : Theme.border
+        border.width: button.visualFocus ? 2 : 0
+        border.color: button.emphasized ? Theme.text : Theme.accent
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }
     contentItem: Item {
@@ -40,6 +41,7 @@ AbstractButton {
                 text: button.text
                 color: button.emphasized ? "#ffffff" : button.flat && !button.hovered ? Theme.textDim : Theme.text
                 font.pixelSize: button.implicitHeight < 36 ? 13 : 14
+                font.weight: Font.Medium
             }
         }
     }

@@ -35,6 +35,15 @@ const QVariantHash kDefaults = {
     {QStringLiteral("showInDolphin"), true},
     {QStringLiteral("dolphinPlaces"), QStringList()},          // phones that have been put into its sidebar
     {QStringLiteral("commands"), QVariantList()},              // maps with id, name, command and ask
+    // how it looks
+    {QStringLiteral("theme"), QStringLiteral("clay")},         // an id from design/themes.json
+    {QStringLiteral("appearance"), QStringLiteral("system")},  // or "light", "dark"
+    {QStringLiteral("lessMotion"), false},
+    {QStringLiteral("systemFont"), false},
+    {QStringLiteral("homeOrder"), QStringList()},              // cards of the first page, as far as the user has moved them
+    {QStringLiteral("homeHidden"), QStringList()},
+    {QStringLiteral("clipHistory"), true},
+    {QStringLiteral("clipCount"), 50},
 };
 }  // namespace
 

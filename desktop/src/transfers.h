@@ -53,6 +53,8 @@ public:
     bool quiet() const { return m_job->quiet; }
     QString state() const;
     double progress() const;
+    qint64 done() const { return m_done; }
+    qint64 total() const { return m_job->total; }
     QString detail() const;
     bool running() const { return m_state == TransferJob::Running; }
     QStringList paths() const;
@@ -86,9 +88,12 @@ class Transfers : public Feature {
     Q_OBJECT
     Q_PROPERTY(QObjectList list READ list NOTIFY changed)
     Q_PROPERTY(bool running READ running NOTIFY changed)
+    // How much of what is running at the moment has gone over, 0 … 1
+    Q_PROPERTY(double progress READ progress NOTIFY progressed)
 
 public:
     explicit Transfers(Phone *phone);
+    double progress() const;
 
     QObjectList list() const { return m_list; }
     bool running() const;
@@ -106,6 +111,7 @@ public:
 
 signals:
     void changed();
+    void progressed();
 
 private:
     void announce(Transfer *transfer);

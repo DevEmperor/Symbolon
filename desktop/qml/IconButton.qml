@@ -7,6 +7,8 @@ AbstractButton {
     property string iconName
     property string tip
     property int iconSize: 18
+    property bool filled: false          // the one button that matters here
+    property color tint: "transparent"   // a colour of its own for the icon
 
     implicitWidth: 34
     implicitHeight: 34
@@ -14,8 +16,9 @@ AbstractButton {
     Accessible.name: tip
 
     background: Rectangle {
-        radius: Theme.radiusSmall
-        color: btn.pressed ? Theme.surfacePressed : (btn.hovered || btn.visualFocus ? Theme.surfaceHover : "transparent")
+        radius: btn.filled ? 13 : Theme.radiusSmall
+        color: btn.filled ? (btn.pressed || btn.hovered ? Theme.accentOver : Theme.accentStrong) : btn.pressed ? Theme.surfacePressed : (btn.hovered ? Theme.surfaceHover : "transparent")
+        border { width: btn.visualFocus ? 2 : 0; color: btn.filled ? Theme.text : Theme.accent }
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }
     contentItem: Item {
@@ -23,7 +26,7 @@ AbstractButton {
             anchors.centerIn: parent
             iconName: btn.iconName
             size: btn.iconSize
-            color: btn.hovered ? Theme.text : Theme.textDim
+            color: btn.filled ? "#ffffff" : btn.tint.a > 0 ? btn.tint : btn.hovered ? Theme.text : Theme.textDim
         }
     }
 

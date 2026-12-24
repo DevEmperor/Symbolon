@@ -249,11 +249,25 @@ Transfers::Transfers(Phone *phone) : Feature(phone)
     connect(&m_timer, &QTimer::timeout, this, [this] {
         for (QObject *object : std::as_const(m_list))
             static_cast<Transfer *>(object)->refresh();
+        emit progressed();
         if (!running()) {
             m_timer.stop();
             emit changed();
         }
     });
+}
+
+double Transfers::progress() const
+{
+    qint64 done = 0;
+    qint64 total = 0;
+    for (const QObject *object : m_list) {
+        if (const auto *transfer = static_cast<const Transfer *>(object); transfer->running()) {
+            done += transfer->done();
+            total += transfer->total();
+        }
+    }
+    return total > 0 ? double(done) / double(total) : 0;
 }
 
 bool Transfers::running() const

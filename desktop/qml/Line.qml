@@ -7,6 +7,7 @@ AbstractButton {
     property string iconName
     property string picture  // a small picture instead of the icon
     property color iconColor: Theme.textDim
+    property color plate: "transparent"  // a coloured ground for the icon
     property string detail
     property bool active: false
     property bool clickable: true
@@ -28,20 +29,20 @@ AbstractButton {
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }
     contentItem: Item {
-        Icon {
+        Item {
             id: symbol
             visible: line.iconName.length > 0
             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-            iconName: line.iconName
-            size: 20
-            color: line.iconColor
-            opacity: preview.status === Image.Ready ? 0 : 1
+            width: line.plate.a > 0 ? 38 : 20
+            height: width
+            Rectangle { anchors.fill: parent; radius: 11; color: line.plate; opacity: preview.status === Image.Ready ? 0 : 1 }
+            Icon { anchors.centerIn: parent; iconName: line.iconName; size: 20; color: line.iconColor; opacity: preview.status === Image.Ready ? 0 : 1 }
         }
         Image {
             id: preview
             anchors.centerIn: symbol
-            width: 32
-            height: 32
+            width: 38
+            height: 38
             source: line.picture
             sourceSize: Qt.size(96, 96)
             fillMode: Image.PreserveAspectCrop

@@ -12,15 +12,16 @@ Item {
         text: head.title
         textFormat: Text.PlainText
         color: Theme.text
-        font.pixelSize: 20
+        font.pixelSize: 23
         font.weight: Font.DemiBold
+        font.letterSpacing: -0.2
         elide: Text.ElideRight
         Accessible.role: Accessible.Heading
         Accessible.name: text
     }
     Row {
         id: toolRow
-        anchors { right: parent.right; rightMargin: 92; verticalCenter: parent.top; verticalCenterOffset: 29 }
+        anchors { right: parent.right; rightMargin: 134;verticalCenter: parent.top; verticalCenterOffset: 29 }
         spacing: 4
     }
 }

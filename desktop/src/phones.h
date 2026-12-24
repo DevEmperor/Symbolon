@@ -14,6 +14,7 @@
 namespace symbolon {
 
 class Calls;
+class Controls;
 class Messages;
 class Notifier;
 class Phone;
@@ -69,7 +70,13 @@ class Phone : public QObject {
     Q_PROPERTY(bool ringing READ ringing NOTIFY changed)
     Q_PROPERTY(QVariantMap can READ can NOTIFY changed)
     Q_PROPERTY(QSize screen READ screen NOTIFY changed)
+    // What it looks like: width, height, corner (part of the width), and a small picture of its background
+    Q_PROPERTY(QVariantMap shape READ shape NOTIFY shapeChanged)
+    Q_PROPERTY(QString wallpaper READ wallpaper NOTIFY shapeChanged)
+    // The line along which the token of this pair is broken, see seam.h
+    Q_PROPERTY(QVariantList seam READ seam NOTIFY seamChanged)
     // One object for each thing the phone can do
+    Q_PROPERTY(QObject *controls READ controlsObject CONSTANT)
     Q_PROPERTY(QObject *transfers READ transfersObject CONSTANT)
     Q_PROPERTY(QObject *notifications READ notificationsObject CONSTANT)
     Q_PROPERTY(QObject *calls READ callsObject CONSTANT)
@@ -86,6 +93,8 @@ public:
     Messages *messages() const { return m_messages; }
     PhoneFiles *files() const { return m_files; }
     Terminal *terminal() const { return m_terminal; }
+    Controls *controls() const { return m_controls; }
+    QObject *controlsObject() const;
     QObject *transfersObject() const;
     QObject *notificationsObject() const;
     QObject *callsObject() const;
@@ -109,6 +118,10 @@ public:
     QVariantMap can() const { return m_can; }
     // How the screen is held at the moment; known after input("begin")
     QSize screen() const { return m_screen; }
+    QVariantMap shape() const { return m_shape; }
+    QString wallpaper() const { return m_wallpaper; }
+    QVariantList seam() const { return m_seam; }
+    void setKey(View key);
 
     void send(const QString &type, QJsonObject body = {}, const QByteArray &blob = {});
     const Services &services() const { return m_services; }
@@ -127,6 +140,8 @@ public:
 
 signals:
     void changed();
+    void shapeChanged();
+    void seamChanged();
     void renamed(const QString &name);
 
 private:
@@ -146,7 +161,11 @@ private:
     bool m_ringing = false;
     QVariantMap m_can;
     QSize m_screen;
+    QVariantMap m_shape;
+    QString m_wallpaper;
+    QVariantList m_seam;
     QList<Feature *> m_features;
+    Controls *m_controls;
     Transfers *m_transfers;
     PhoneNotifications *m_notifications;
     Calls *m_calls;
@@ -161,7 +180,8 @@ class Phones : public QObject {
 public:
     Phones(const Services &services, QObject *parent = nullptr);
 
-    Phone *add(const Id &id, const QString &name);
+    // For a phone that has been paired anew, the key is another one.
+    Phone *add(const Id &id, const QString &name, View key);
     void remove(const Id &id);
     Phone *find(const Id &id) const { return m_phones.value(toHex(id)); }
     QList<Phone *> all() const { return m_phones.values(); }

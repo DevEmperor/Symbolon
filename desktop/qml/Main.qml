@@ -3,9 +3,9 @@ import QtQuick.Window
 
 Window {
     id: window
-    width: 880
-    height: 600
-    minimumWidth: 640
+    width: 1080
+    height: 720
+    minimumWidth: 560
     minimumHeight: 440
     title: "Symbolon"
     color: "transparent"
@@ -37,15 +37,22 @@ Window {
         Rectangle {
             id: side
             visible: !window.pairing
-            width: 212
+            readonly property bool narrow: window.width < 820
+            width: narrow ? 72 : 216
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 1 }
             color: Theme.side
             topLeftRadius: frame.radius
             bottomLeftRadius: frame.radius
             Loader {
+                id: sidebar
                 anchors.fill: parent
                 active: !window.pairing
                 source: "Sidebar.qml"
+                Binding { target: sidebar.item; property: "narrow"; value: side.narrow; when: sidebar.item !== null }
+                Connections {
+                    target: sidebar.item
+                    function onSearch() { finder.active = true }
+                }
             }
         }
 
@@ -55,10 +62,18 @@ Window {
             anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             active: !window.pairing
             readonly property var pages: ({
-                overview: "OverviewPage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", files: "FilesPage.qml",
-                control: "ControlPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
+                overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", files: "FilesPage.qml",
+                clipboard: "ClipboardPage.qml", control: "ControlPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
             })
-            source: window.pairing ? "" : pages[app.page] ?? "OverviewPage.qml"
+            // "settings/look" is a part of "settings"
+            source: window.pairing ? "" : pages[app.page.split("/")[0]] ?? "HomePage.qml"
+            onLoaded: if (!Theme.calm) arrive.restart()
+            transform: Translate { id: shift }
+            ParallelAnimation {
+                id: arrive
+                NumberAnimation { target: page; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
+                NumberAnimation { target: shift; property: "y"; from: 8; to: 0; duration: 220; easing.type: Easing.OutCubic }
+            }
         }
         Loader {
             anchors.fill: parent
@@ -75,6 +90,12 @@ Window {
                 onClicked: window.showMinimized()
             }
             IconButton {
+                iconName: window.visibility === Window.Maximized ? "restore" : "maximize"
+                iconSize: 16
+                tip: window.visibility === Window.Maximized ? "Restore" : "Maximize"
+                onClicked: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+            }
+            IconButton {
                 iconName: "close"
                 tip: "Close window"
                 onClicked: window.close()
@@ -82,7 +103,30 @@ Window {
         }
         Shortcut {
             sequences: ["Escape", StandardKey.Close]
+            enabled: !finder.active
             onActivated: window.close()
+        }
+        Shortcut {
+            sequences: ["Ctrl+K", "Ctrl+F"]
+            enabled: !window.pairing
+            onActivated: finder.active = !finder.active
+        }
+        // Ctrl and a number go to a page
+        Repeater {
+            model: ["overview", "notifications", "messages", "files", "clipboard", "control", "commands", "settings"]
+            Item {
+                required property string modelData
+                required property int index
+                Shortcut { sequence: "Ctrl+" + (index + 1); enabled: !window.pairing; onActivated: app.page = modelData }
+            }
+        }
+        Loader {
+            id: finder
+            anchors.fill: parent
+            z: 20
+            active: false
+            source: "Finder.qml"
+            onLoaded: item.closed.connect(() => finder.active = false)
         }
 
         // --- files are dropped anywhere ------------------------------------------------------------------

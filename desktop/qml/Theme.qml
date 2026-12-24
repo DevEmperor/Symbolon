@@ -1,35 +1,57 @@
 pragma Singleton
 import QtQuick
 
-// Colours, sizes and motion as in QuickBible; light or dark and the accent follow the KDE colour scheme
+// Colours, sizes and motion. The colours come from design/themes.json, which the phone uses as well.
 QtObject {
-    readonly property bool dark: app.dark
-    function pick(d, l) {
-        return dark ? d : l
+    readonly property var colors: look.colors
+    readonly property bool dark: look.dark
+    readonly property bool calm: look.calm
+
+    // --- surfaces, from the bottom up ------------------------------------------------------------------------
+    readonly property color bg: colors.ground
+    readonly property color side: colors.rail
+    readonly property color card: colors.card
+    readonly property color tile: colors.tile
+    readonly property color raised: colors.top
+    readonly property color border: colors.line
+    readonly property color edge: colors.edge
+    // a wash over whatever lies below
+    readonly property color surface: Qt.rgba(text.r, text.g, text.b, 0.05)
+    readonly property color surfaceHover: Qt.rgba(text.r, text.g, text.b, 0.09)
+    readonly property color surfacePressed: Qt.rgba(text.r, text.g, text.b, 0.14)
+
+    // --- what lies on them -----------------------------------------------------------------------------------
+    readonly property color text: colors.text
+    readonly property color textDim: colors.dim
+    readonly property color textFaint: colors.faint
+    readonly property color accent: colors.accent
+    readonly property color accentStrong: colors.fill
+    readonly property color accentOver: colors.fillOver
+    readonly property color accentSoft: colors.soft
+    readonly property color good: colors.good
+    readonly property color warning: colors.warn
+
+    // --- where something is: this PC, or the phone -----------------------------------------------------------
+    readonly property color pc: colors.pc
+    readonly property color pcTile: colors.pcTile
+    readonly property color pcMark: colors.pcMark
+    readonly property color phone: colors.phone
+    readonly property color phoneTile: colors.phoneTile
+    readonly property color phoneMark: colors.phoneMark
+
+    // The six hues that tell sections apart: "amber", "moss", "petrol", "blue", "violet", "rose"
+    function hue(name) {
+        return colors[name] ?? text
+    }
+    function plate(name) {
+        return colors[name + "Plate"] ?? tile
     }
 
-    readonly property color bg: pick("#0e0c0f", "#faf8f8")
-    readonly property color side: pick("#141116", "#f1eeef")
-    readonly property color raised: pick("#1f1b22", "#ffffff")
-    readonly property color good: pick("#5fc88f", "#23804f")
-    readonly property color warning: pick("#e8b04a", "#8a5b00")
-    readonly property color surface: pick(Qt.rgba(1, 1, 1, 0.055), Qt.rgba(0, 0, 0, 0.04))
-    readonly property color surfaceHover: pick(Qt.rgba(1, 1, 1, 0.095), Qt.rgba(0, 0, 0, 0.065))
-    readonly property color surfacePressed: pick(Qt.rgba(1, 1, 1, 0.13), Qt.rgba(0, 0, 0, 0.10))
-    readonly property color border: pick(Qt.rgba(1, 1, 1, 0.09), Qt.rgba(0, 0, 0, 0.09))
-
-    readonly property color text: pick("#f1eff1", "#17131a")
-    readonly property color textDim: pick("#b3adb4", "#4f4851")
-    readonly property color textFaint: pick("#8d868f", "#635a64")
-
-    readonly property real accentHue: app.accent.hslHue < 0 ? 0 : app.accent.hslHue
-    readonly property real accentSat: Math.min(app.accent.hslSaturation, 0.85)
-    readonly property color accent: dark ? Qt.hsla(accentHue, accentSat, 0.62, 1) : Qt.hsla(accentHue, accentSat, 0.38, 1)
-    readonly property color accentStrong: dark ? Qt.hsla(accentHue, accentSat, 0.42, 1) : Qt.hsla(accentHue, accentSat, 0.36, 1)
-    readonly property color accentSoft: Qt.rgba(accentStrong.r, accentStrong.g, accentStrong.b, pick(0.28, 0.12))
-
-    readonly property int radius: 16
-    readonly property int radiusSmall: 9
-    readonly property int animFast: 130
-    readonly property int anim: 220
+    // --- sizes and motion ------------------------------------------------------------------------------------
+    readonly property int radius: 18
+    readonly property int radiusCard: 16
+    readonly property int radiusSmall: 10
+    readonly property int animFast: calm ? 0 : 120
+    readonly property int anim: calm ? 0 : 220
+    readonly property int animSlow: calm ? 0 : 420
 }

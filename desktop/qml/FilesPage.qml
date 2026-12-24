@@ -19,6 +19,24 @@ Item {
             page.chosen = page.chosen.filter(p => there.indexOf(p) >= 0)
         }
     }
+    // how a file is drawn, by its ending
+    readonly property var kinds: ({
+        image: { icon: "image", hue: "blue", ends: "jpg jpeg png gif webp heic avif bmp svg raw dng" }, video: { icon: "video", hue: "violet", ends: "mp4 mkv webm mov avi 3gp" },
+        sound: { icon: "music", hue: "violet", ends: "mp3 ogg opus flac m4a wav aac mid" }, text: { icon: "text", hue: "petrol", ends: "txt md doc docx odt rtf csv xls xlsx ods html epub" },
+        pdf: { icon: "file", hue: "rose", ends: "pdf ps ppt pptx odp" }, pack: { icon: "archive", hue: "amber", ends: "zip 7z rar tar gz xz zst iso" }, app: { icon: "extension", hue: "moss", ends: "apk apks xapk" }
+    })
+    function kindOf(file) {
+        const end = file.lastIndexOf(".") > 0 ? file.split(".").pop().toLowerCase() : ""
+        for (const kind in kinds)
+            if (end.length > 0 && kinds[kind].ends.split(" ").indexOf(end) >= 0)
+                return kinds[kind]
+        return { icon: "file", hue: "" }
+    }
+    // the folders of a place stand above its files, unless there are very many of them
+    readonly property var folders: files.photos ? [] : files.entries.filter(e => e.folder)
+    readonly property bool tiled: folders.length > 0 && folders.length <= 60
+    readonly property var signs: ({ DCIM: "camera", Pictures: "photos", Movies: "video", Music: "music", Download: "receive", Downloads: "receive", Documents: "text", Recordings: "mic", Podcasts: "headphones", Alarms: "alarm", Ringtones: "bell", Notifications: "bell", Audiobooks: "headphones", Android: "extension" })
+
     function choose(path) {
         chosen = chosen.indexOf(path) >= 0 ? chosen.filter(p => p !== path) : chosen.concat([path])
     }
@@ -144,9 +162,49 @@ Item {
         anchors { fill: parent; topMargin: head.height + 42; bottomMargin: bar.visible ? bar.height : 0 }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: SyncedList { key: "path"; list: list.visible ? page.files.entries : [] }
+        model: SyncedList { key: "path"; list: !list.visible ? [] : page.tiled ? page.files.entries.filter(e => !e.folder) : page.files.entries }
         bottomMargin: 16
         Controls.ScrollBar.vertical: Bar {}
+        header: Item {
+            width: list.width
+            height: page.tiled ? tiles.height + 14 : 0
+            visible: page.tiled
+            Grid {
+                id: tiles
+                x: 24
+                y: 4
+                columns: Math.max(2, Math.floor((list.width - 40) / 190))
+                spacing: 8
+                readonly property real cell: (list.width - 44 - spacing * (columns - 1)) / columns
+                Repeater {
+                    model: page.tiled ? page.folders : []
+                    Controls.AbstractButton {
+                        id: folder
+                        required property var modelData
+                        readonly property bool marked: page.chosen.indexOf(modelData.path) >= 0
+                        width: tiles.cell
+                        implicitHeight: 62
+                        hoverEnabled: true
+                        padding: 0
+                        Accessible.name: modelData.name
+                        onClicked: page.chosen.length > 0 ? page.choose(modelData.path) : page.files.open(modelData.path)
+                        onPressAndHold: page.choose(modelData.path)
+                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(folder.modelData, null) }
+                        background: Rectangle {
+                            radius: 14
+                            color: folder.marked ? Theme.accentSoft : folder.pressed ? Theme.phoneTile : folder.hovered ? Theme.phoneTile : Theme.phone
+                            border { width: folder.visualFocus || folder.marked ? 2 : 0; color: Theme.accent }
+                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                        }
+                        contentItem: Item {
+                            Icon { id: mark; x: 16; anchors.verticalCenter: parent.verticalCenter; iconName: page.signs[folder.modelData.name] ?? "folder"; size: 22; color: Theme.phoneMark }
+                            Text { anchors { left: mark.right; leftMargin: 12; right: parent.right; rightMargin: 34; verticalCenter: parent.verticalCenter } text: folder.modelData.name; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium; elide: Text.ElideMiddle }
+                            IconButton { id: folderMore; visible: folder.hovered || hovered; anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } iconName: "more"; tip: "More"; onClicked: menu.show(folder.modelData, folderMore) }
+                        }
+                    }
+                }
+            }
+        }
         delegate: Item {
             id: entry
             required property var modelData
@@ -156,13 +214,15 @@ Item {
             Line {
                 id: line
                 x: 26
-                width: Math.min(list.width - 52, 760)
+                width: list.width - 52
                 active: entry.marked
+                readonly property var kind: entry.modelData.folder ? { icon: "folder", hue: "" } : page.kindOf(entry.modelData.name)
+                plate: entry.modelData.folder ? Theme.phone : kind.hue.length > 0 ? Theme.plate(kind.hue) : Theme.tile
                 text: entry.modelData.name
                 detail: entry.modelData.folder ? entry.modelData.time : entry.modelData.size + ", " + entry.modelData.time
-                iconName: entry.modelData.folder ? "folder" : "file"
+                iconName: kind.icon
                 picture: entry.modelData.thumb
-                iconColor: entry.modelData.folder ? Theme.accent : Theme.textDim
+                iconColor: entry.modelData.folder ? Theme.phoneMark : kind.hue.length > 0 ? Theme.hue(kind.hue) : Theme.textDim
                 onClicked: {
                     if (page.chosen.length > 0)
                         page.choose(entry.modelData.path)
@@ -342,7 +402,7 @@ Item {
             onTriggered: page.askToDelete([menu.entry.path])
         }
     }
-    Dialog {
+    Question {
         id: name
         property string path  // empty for a new folder
         possible: nameField.text.trim().length > 0 && nameField.text.indexOf("/") < 0
@@ -362,7 +422,7 @@ Item {
             }
         }
     }
-    Dialog {
+    Question {
         id: remove
         property var paths: []
         text: "This cannot be undone"

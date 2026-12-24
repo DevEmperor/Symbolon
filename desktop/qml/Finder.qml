@@ -1,0 +1,161 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+// Finds pages, actions, settings and commands by a few letters
+Item {
+    id: finder
+    signal closed
+    readonly property var phone: app.current
+    readonly property bool there: phone && phone.connected
+
+    // text, what it is, icon, words that also find it, and what happens
+    readonly property var all: {
+        const go = (page, text, icon, words) => ({ text: text, kind: "Page", icon: icon, words: words ?? "", run: () => app.page = page })
+        const list = [
+            go("overview", "Home", "home", "overview start"), go("notifications", "Notifications", "bell"), go("messages", "Messages", "message", "sms text"),
+            go("files", "Files and photos", "folder", "storage pictures"), go("clipboard", "Clipboard", "clipboard", "copy history paste"), go("control", "Screen", "phone", "mirror control mouse"),
+            go("commands", "Commands", "command", "scripts run"), go("settings", "Settings", "settings", "options theme colours dark light")
+        ]
+        const act = (text, icon, words, run) => list.push({ text: text, kind: "Action", icon: icon, words: words, run: run })
+        if (there) {
+            const name = phone.name
+            act("Send files to " + name, "send", "share upload", () => phone.transfers.chooseFiles())
+            act("Send the clipboard", "clipboard", "copy paste", () => share.sendClipboard(phone))
+            act(phone.ringing ? "Stop ringing" : "Ring " + name, "bell", "find lost where", () => phone.ring(!phone.ringing))
+            const c = phone.controls
+            const names = { torch: ["Torch", "torch", "light lamp flashlight"], dnd: ["Do not disturb", "moon", "quiet"], rotate: ["Automatic rotation", "rotate", "turn"], wifi: ["Wi-Fi of the phone", "wifi", "wlan"],
+                            bluetooth: ["Bluetooth of the phone", "bluetooth", ""], hotspot: ["Hotspot of the phone", "hotspot", "tethering"], awake: ["Keep the phone awake", "sun", ""] }
+            for (const what in names) {
+                if (c.can[what] === "yes")
+                    act(names[what][0] + (c.state[what] ? ": switch off" : ": switch on"), names[what][1], names[what][2], () => c.set(what, !c.state[what]))
+            }
+            if (c.can.ringer === "yes") {
+                act("Phone: ring", "bell", "sound loud ringer", () => c.set("ringer", "normal"))
+                act("Phone: vibrate", "vibrate", "ringer", () => c.set("ringer", "vibrate"))
+                act("Phone: silent", "bell-off", "mute ringer", () => c.set("ringer", "silent"))
+            }
+            if (phone.media.active)
+                act(phone.media.playing ? "Pause the phone" : "Play on the phone", phone.media.playing ? "pause" : "play", "music", () => phone.media.act("play-pause", 0))
+            if (phone.notifications.list.length > 0)
+                act("Dismiss all notifications", "close", "clear", () => phone.notifications.dismissAll())
+        }
+        for (const other of app.phones)
+            if (other !== phone)
+                list.push({ text: "Switch to " + other.name, kind: "Phone", icon: "phone", words: "device", run: () => app.current = other })
+        act("Pair another phone", "plus", "connect new qr", () => app.openPairing())
+        act(app.paused ? "Allow mouse and keyboard again" : "Pause mouse and keyboard", "touchpad", "control stop", () => app.paused = !app.paused)
+        for (const mode of [["system", "Colours as the desktop"], ["light", "Light colours"], ["dark", "Dark colours"]])
+            if (settings.appearance !== mode[0])
+                list.push({ text: mode[1], kind: "Look", icon: "palette", words: "theme mode", run: () => settings.appearance = mode[0] })
+        for (const theme of look.themes)
+            if (theme.id !== settings.theme)
+                list.push({ text: "Theme " + theme.name, kind: "Look", icon: "palette", words: "colours", run: () => settings.theme = theme.id })
+        for (const command of settings.commands)
+            list.push({ text: command.name, kind: "Command", icon: "terminal", words: command.command, run: () => commands.start(command.id) })
+        return list
+    }
+    readonly property var found: {
+        const words = field.text.toLowerCase().split(/\s+/).filter(w => w.length > 0)
+        if (words.length === 0)
+            return all.slice(0, 40)
+        const rated = []
+        for (const entry of all) {
+            const text = entry.text.toLowerCase(), more = (entry.words + " " + entry.kind).toLowerCase()
+            let points = 0
+            for (const word of words) {
+                const at = text.indexOf(word)
+                const hit = at === 0 ? 6 : at > 0 && text[at - 1] === " " ? 4 : at > 0 ? 2 : more.indexOf(word) >= 0 ? 1 : 0
+                if (hit === 0) {
+                    points = -1
+                    break
+                }
+                points += hit
+            }
+            if (points > 0)
+                rated.push([points, entry])
+        }
+        rated.sort((a, b) => b[0] - a[0])
+        // what was typed can also go to the phone
+        const more = there ? [{ text: "Copy “" + field.text + "” to the phone", kind: "Text", icon: "send", words: "", run: () => share.sendText(phone, field.text) }] : []
+        return rated.map(r => r[1]).concat(more)
+    }
+    function run(entry) {
+        if (!entry)
+            return
+        closed()
+        entry.run()
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        radius: Theme.radius
+        color: "#000000"
+        opacity: 0.45
+        TapHandler { onTapped: finder.closed() }
+    }
+    Rectangle {
+        id: sheet
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Math.max(20, finder.height * 0.14)
+        width: Math.min(620, finder.width - 40)
+        height: Math.min(field.height + 14 + list.contentHeight + 14, finder.height - y - 24)
+        radius: Theme.radius
+        color: Theme.raised
+        border.color: Theme.border
+        opacity: 0
+        Component.onCompleted: { opacity = 1; field.forceActiveFocus() }
+        Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+        MouseArea { anchors.fill: parent }
+
+        TextField {
+            id: field
+            width: parent.width
+            height: 54
+            leftPadding: 50
+            rightPadding: 16
+            placeholderText: "Search pages, actions and commands"
+            placeholderTextColor: Theme.textFaint
+            color: Theme.text
+            selectionColor: Theme.accentStrong
+            selectedTextColor: "#ffffff"
+            font.pixelSize: 16
+            background: Item {
+                Icon { x: 18; anchors.verticalCenter: parent.verticalCenter; iconName: "search"; size: 19 }
+                Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.border }
+            }
+            onTextChanged: list.currentIndex = 0
+            onAccepted: finder.run(finder.found[list.currentIndex])
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
+            Keys.onEscapePressed: finder.closed()
+            Keys.onDownPressed: list.currentIndex = Math.min(list.count - 1, list.currentIndex + 1)
+            Keys.onUpPressed: list.currentIndex = Math.max(0, list.currentIndex - 1)
+        }
+        ListView {
+            id: list
+            anchors { left: parent.left; right: parent.right; top: field.bottom; bottom: parent.bottom; margins: 7 }
+            clip: true
+            model: finder.found
+            boundsBehavior: Flickable.StopAtBounds
+            highlightMoveDuration: 0
+            ScrollBar.vertical: Bar {}
+            delegate: AbstractButton {
+                id: row
+                required property var modelData
+                required property int index
+                width: list.width
+                implicitHeight: 42
+                hoverEnabled: true
+                focusPolicy: Qt.NoFocus
+                Accessible.name: modelData.text
+                onHoveredChanged: if (hovered) list.currentIndex = index
+                onClicked: finder.run(modelData)
+                background: Rectangle { radius: 11; color: row.index === list.currentIndex ? Theme.surfaceHover : "transparent" }
+                contentItem: Item {
+                    Icon { id: sign; x: 8; anchors.verticalCenter: parent.verticalCenter; iconName: row.modelData.icon; size: 18; color: row.index === list.currentIndex ? Theme.accent : Theme.textDim }
+                    Text { anchors { left: sign.right; leftMargin: 14; right: kind.left; rightMargin: 10; verticalCenter: parent.verticalCenter } text: row.modelData.text; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; elide: Text.ElideRight }
+                    Text { id: kind; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: row.modelData.kind; color: Theme.textFaint; font.pixelSize: 12 }
+                }
+            }
+        }
+    }
+}

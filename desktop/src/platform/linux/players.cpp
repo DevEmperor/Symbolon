@@ -1,5 +1,7 @@
 #include "players.h"
 
+#include "texts.h"
+
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -188,10 +190,8 @@ void Players::take(Player &player, const QVariantMap &values)
 
 QString Players::artOf(const Player &player) const { return player.metadata.value(QStringLiteral("mpris:artUrl")).toString(); }
 
-void Players::tell(Phone *phone)
+QList<const Players::Player *> Players::worthShowing() const
 {
-    if (!phone && !m_phones->anyConnected())
-        return;
     // With the browser integration of KDE, a browser appears twice. The integration knows more and says whom it speaks for.
     QList<uint> doubled;
     for (const Player &player : std::as_const(m_players)) {
@@ -211,9 +211,48 @@ void Players::tell(Phone *phone)
         const bool playingB = b->values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing");
         return playingA != playingB ? playingA : a->changed > b->changed;
     });
+    return list;
+}
+
+void Players::updateNow()
+{
+    QVariantMap now;
+    if (const QList<const Player *> list = worthShowing(); !list.isEmpty()) {
+        const Player &player = *list.first();
+        const QString art = artOf(player);
+        // what lies on the internet comes with the cover for the phone
+        const QUrl url(art);
+        QString cover = url.isLocalFile() || art.startsWith(QLatin1String("data:")) ? art : QString();
+        if (cover.isEmpty() && m_covers.contains(art))
+            cover = dataUrl(m_covers[art]);
+        now = {
+            {QStringLiteral("name"), player.name}, {QStringLiteral("title"), player.metadata.value(QStringLiteral("xesam:title")).toString()},
+            {QStringLiteral("artist"), names(player.metadata.value(QStringLiteral("xesam:artist")))},
+            {QStringLiteral("playing"), player.values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing")},
+            {QStringLiteral("next"), player.values.value(QStringLiteral("CanGoNext")).toBool()}, {QStringLiteral("previous"), player.values.value(QStringLiteral("CanGoPrevious")).toBool()},
+            {QStringLiteral("cover"), cover}, {QStringLiteral("id"), player.service.mid(kPrefix.size())},
+        };
+    }
+    if (now == m_now)
+        return;
+    m_now = now;
+    emit nowChanged();
+}
+
+void Players::act(const QString &action)
+{
+    if (!m_now.isEmpty())
+        act(Message{{{QStringLiteral("id"), m_now[QStringLiteral("id")].toString()}, {QStringLiteral("action"), action}}, {}});
+}
+
+void Players::tell(Phone *phone)
+{
+    updateNow();
+    if (!phone && !m_phones->anyConnected())
+        return;
     QJsonArray players;
     QStringList used;
-    for (const Player *player : std::as_const(list)) {
+    for (const Player *player : worthShowing()) {
         const auto flag = [player](const char *key) { return player->values.value(QLatin1StringView(key)).toBool(); };
         const bool playing = player->values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing");
         const QString art = artOf(*player);
@@ -253,6 +292,7 @@ void Players::sendCover(const QString &art, Phone *phone)
         if (cover.isEmpty())
             return;
         m_covers[art] = cover;
+        updateNow();
         const QJsonObject body{{QStringLiteral("art"), QString::fromLatin1(QCryptographicHash::hash(art.toUtf8(), QCryptographicHash::Sha1).toHex())}};
         if (all)
             m_phones->broadcast(QStringLiteral("cover"), body, cover);

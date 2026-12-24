@@ -26,6 +26,7 @@ class Desktop;
 class Dolphin;
 class Engine;
 class Laser;
+class Look;
 class Notifier;
 class PcNotifications;
 class PcStatus;
@@ -147,6 +148,7 @@ private:
     Store m_store;
     Services m_services;
     std::unique_ptr<Settings> m_settings;
+    std::unique_ptr<Look> m_look;
     std::unique_ptr<Notifier> m_notifier;
     std::unique_ptr<ShellDesks> m_shells;  // the threads of the connections use them
     std::unique_ptr<ChannelServer> m_channel;

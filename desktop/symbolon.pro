@@ -20,8 +20,16 @@ RCC_DIR = rcc
 INCLUDEPATH += src src/platform $$OUT_PWD
 HEADERS += $$files(src/*.h) $$files(src/platform/*.h)
 SOURCES += $$files(src/*.cpp)
-RESOURCES += resources.qrc
 OTHER_FILES += $$files(qml/*.qml)
+
+# The window, its icons, and the colours and the font that the phone uses as well
+window.prefix = /
+window.base = $$PWD
+window.files = $$files($$PWD/qml/*) $$files($$PWD/icons/*.svg)
+design.prefix = /
+design.base = $$PWD/..
+design.files = $$PWD/../design/themes.json $$files($$PWD/../design/fonts/commissioner-*.ttf)
+RESOURCES += window design
 
 linux {
     QT += dbus

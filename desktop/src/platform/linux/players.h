@@ -14,12 +14,21 @@ namespace symbolon {
 
 class Players : public QObject {
     Q_OBJECT
+    // The one that plays, for the window: id, name, title, artist, playing, next, previous and cover. Empty without music.
+    Q_PROPERTY(QVariantMap now READ now NOTIFY nowChanged)
 public:
     Players(const Services &services, Phones *phones, QObject *parent = nullptr);
 
     void begin();
     // Pauses what is playing during a call of this phone, and goes on with it when no phone is in a call any more.
     void hold(const QString &phone, bool on);
+
+    QVariantMap now() const { return m_now; }
+    // play-pause, next, previous
+    Q_INVOKABLE void act(const QString &action);
+
+signals:
+    void nowChanged();
 
 private slots:
     void ownerChanged(const QString &name, const QString &before, const QString &now);
@@ -42,6 +51,8 @@ private:
     void appeared(const QString &service);
     void take(Player &player, const QVariantMap &values);
     void askPosition(const QString &service);
+    QList<const Player *> worthShowing() const;  // the one that plays first
+    void updateNow();
     void tell(Phone *phone = nullptr);
     void sendCover(const QString &art, Phone *phone);
     void act(const Message &message);
@@ -53,8 +64,9 @@ private:
     Phones *const m_phones;
     QHash<QString, Player> m_players;      // by service
     QHash<QString, QByteArray> m_covers;   // by name; the ones of the current pieces
+    QVariantMap m_now;
     QStringList m_held;
-    QSet<QString> m_calling;               // the phones that are in a call
+    QSet<QString> m_calling;              // the phones that are in a call
     QTimer m_soon;                         // several changes in a row become one message
     QNetworkAccessManager *m_network = nullptr;
 };

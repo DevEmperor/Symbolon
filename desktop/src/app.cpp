@@ -5,6 +5,7 @@
 #include "dolphin.h"
 #include "engine.h"
 #include "laser.h"
+#include "look.h"
 #include "notifier.h"
 #include "pcfiles.h"
 #include "pcnotifications.h"
@@ -102,6 +103,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
 {
     m_store = Store::load(m_options.storePath);
     m_settings = std::make_unique<Settings>(QFileInfo(m_options.storePath).absolutePath() + QStringLiteral("/settings.json"));
+    m_look = std::make_unique<Look>(m_settings.get());
     m_notifier = std::make_unique<Notifier>();
     m_channel = std::make_unique<ChannelServer>();
     m_channel->setDevices(m_store.devices);
@@ -209,7 +211,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
                                       [this](bool next) { m_engine->pressKeys({uint16_t(next ? KEY_PAGEDOWN : KEY_PAGEUP)}); });
     m_dolphin = std::make_unique<Dolphin>(m_services, m_phones.get());
     for (const Device &device : m_store.devices)
-        m_phones->add(device.id, QString::fromStdString(device.name));
+        m_phones->add(device.id, QString::fromStdString(device.name), device.key);
     connectEngine();
     connect(m_settings.get(), &Settings::changed, this, &App::settingChanged);
     settingChanged(QStringLiteral("downloadFolder"));
@@ -336,7 +338,7 @@ void App::connectEngine()
         // paired anew, everything has to be allowed anew
         if (Phone *known = m_phones->find(device.id))
             known->terminal()->allow(false);
-        setCurrent(m_phones->add(device.id, QString::fromStdString(device.name)));
+        setCurrent(m_phones->add(device.id, QString::fromStdString(device.name), device.key));
         m_pairingCode.clear();
         m_pairingName.clear();
         m_pairingAccepted = false;
@@ -654,6 +656,9 @@ void App::loadWindow()
     m_window->rootContext()->setContextProperty(QStringLiteral("settings"), m_settings.get());
     m_window->rootContext()->setContextProperty(QStringLiteral("share"), m_share.get());
     m_window->rootContext()->setContextProperty(QStringLiteral("commands"), m_commands.get());
+    m_window->rootContext()->setContextProperty(QStringLiteral("look"), m_look.get());
+    m_window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
+    m_window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
     m_window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);
     m_window->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
 }

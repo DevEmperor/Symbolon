@@ -1,12 +1,15 @@
 #include "phones.h"
 
 #include "calls.h"
+#include "controls.h"
 #include "messages.h"
 #include "notifier.h"
 #include "phonefiles.h"
 #include "phonemedia.h"
 #include "phonenotifications.h"
+#include "seam.h"
 #include "terminals.h"
+#include "texts.h"
 #include "transfers.h"
 
 #include <QJsonArray>
@@ -32,6 +35,7 @@ void Feature::send(const QString &type, QJsonObject body, const QByteArray &blob
 Phone::Phone(const Services &services, const Id &id, QString name, QObject *parent)
     : QObject(parent), m_services(services), m_id(id), m_name(std::move(name))
 {
+    m_controls = new Controls(this);
     m_transfers = new Transfers(this);
     m_notifications = new PhoneNotifications(this);
     m_calls = new Calls(this);
@@ -47,6 +51,13 @@ Phone::~Phone()
     delete m_files;
 }
 
+void Phone::setKey(View key)
+{
+    m_seam = seamList(key);
+    emit seamChanged();
+}
+
+QObject *Phone::controlsObject() const { return m_controls; }
 QObject *Phone::transfersObject() const { return m_transfers; }
 QObject *Phone::notificationsObject() const { return m_notifications; }
 QObject *Phone::callsObject() const { return m_calls; }
@@ -94,6 +105,12 @@ void Phone::receive(const Message &message)
         m_can = message.body.toVariantMap();
     } else if (type == QLatin1String("phone-screen")) {
         m_screen = {message.body[QStringLiteral("width")].toInt(), message.body[QStringLiteral("height")].toInt()};
+    } else if (type == QLatin1String("phone-shape")) {
+        m_shape = message.body.toVariantMap();
+        if (!message.blob.isEmpty())
+            m_wallpaper = dataUrl(message.blob);
+        emit shapeChanged();
+        return;
     } else if (type == QLatin1String("battery")) {
         batteryArrived(message);
     } else if (type == QLatin1String("signal")) {
@@ -167,11 +184,14 @@ Phones::Phones(const Services &services, QObject *parent) : QObject(parent), m_s
     });
 }
 
-Phone *Phones::add(const Id &id, const QString &name)
+Phone *Phones::add(const Id &id, const QString &name, View key)
 {
-    if (Phone *known = find(id))
+    if (Phone *known = find(id)) {
+        known->setKey(key);
         return known;
+    }
     auto *phone = new Phone(m_services, id, name, this);
+    phone->setKey(key);
     m_phones[toHex(id)] = phone;
     emit added(phone);
     return phone;

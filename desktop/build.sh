@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the PC program into desktop/build, and the plugins for Dolphin into linux/build/kde if KDE's headers are there.
+# Builds the PC program into desktop/build, and the plugins for Dolphin into desktop/build/kde if KDE's headers are there.
 # "./build.sh test" also builds and runs the tests.
 set -e
 cd "$(dirname "$(readlink -f "$0")")"

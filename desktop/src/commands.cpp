@@ -134,17 +134,19 @@ void Commands::tell(Phone *phone)
     for (const QVariant &value : m_services.settings->value(QStringLiteral("commands")).toList()) {
         const QVariantMap entry = value.toMap();
         list.append(QJsonObject{{QStringLiteral("id"), entry[QStringLiteral("id")].toString()}, {QStringLiteral("name"), entry[QStringLiteral("name")].toString()},
-                                {QStringLiteral("ask"), entry[QStringLiteral("ask")].toBool()}});
+                                {QStringLiteral("ask"), entry[QStringLiteral("ask")].toBool()}, {QStringLiteral("icon"), entry[QStringLiteral("icon")].toString()},
+                                {QStringLiteral("hue"), entry[QStringLiteral("hue")].toString()}});
     }
     phone->send(QStringLiteral("commands"), {{QStringLiteral("commands"), list}});
 }
 
-void Commands::save(const QString &id, const QString &name, const QString &command, bool ask)
+void Commands::save(const QString &id, const QString &name, const QString &command, bool ask, const QString &icon, const QString &hue)
 {
     QVariantList commands = m_services.settings->value(QStringLiteral("commands")).toList();
     const QVariantMap entry{
         {QStringLiteral("id"), id.isEmpty() ? QString::number(QRandomGenerator::global()->generate(), 36) : id},
         {QStringLiteral("name"), name.trimmed()}, {QStringLiteral("command"), command.trimmed()}, {QStringLiteral("ask"), ask},
+        {QStringLiteral("icon"), icon.isEmpty() ? QStringLiteral("command") : icon}, {QStringLiteral("hue"), hue.isEmpty() ? QStringLiteral("rose") : hue},
     };
     if (const qsizetype at = indexOf(commands, id); at >= 0)
         commands[at] = entry;
@@ -174,13 +176,25 @@ void Commands::move(const QString &id, int by)
     tellAll();
 }
 
+void Commands::start(const QString &id)
+{
+    if (m_running.contains(id))
+        stop(id);
+    else
+        run(nullptr, id);
+}
+
 void Commands::run(Phone *phone, const QString &id)
 {
     const QVariantList commands = m_services.settings->value(QStringLiteral("commands")).toList();
     const qsizetype at = indexOf(commands, id);
-    const QString key = phone->hexId() + id;
+    const QString key = (phone ? phone->hexId() : QString()) + id;
     if (at < 0 || m_running.contains(key))
         return;
+    if (!phone) {
+        m_here[id] = QVariantMap{{QStringLiteral("running"), true}, {QStringLiteral("text"), QString()}, {QStringLiteral("code"), 0}};
+        emit hereChanged();
+    }
     auto *process = new QProcess(this);
     m_running[key] = process;
     process->setWorkingDirectory(QDir::homePath());
@@ -194,8 +208,13 @@ void Commands::run(Phone *phone, const QString &id)
         ::dup2(to, STDOUT_FILENO);
         ::dup2(to, STDERR_FILENO);
     });
-    const auto tellOutput = [phone = QPointer(phone), output, id](bool over, int code) {
+    const auto tellOutput = [this, phone = QPointer(phone), mine = phone == nullptr, output, id](bool over, int code) {
         const QString text = QString::fromUtf8(output->take());
+        if (mine) {
+            const QString all = m_here[id].toMap()[QStringLiteral("text")].toString() + text;
+            m_here[id] = QVariantMap{{QStringLiteral("running"), !over}, {QStringLiteral("text"), all.right(20'000)}, {QStringLiteral("code"), code}};
+            emit hereChanged();
+        }
         if (phone && (over || !text.isEmpty()))
             phone->send(QStringLiteral("command-output"), {{QStringLiteral("id"), id}, {QStringLiteral("text"), text}, {QStringLiteral("over"), over}, {QStringLiteral("code"), code}});
     };

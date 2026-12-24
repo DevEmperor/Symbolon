@@ -2,10 +2,15 @@
 #include "crypto.h"
 #include "keymap.h"
 #include "playback.h"
+#include "seam.h"
 #include "syncedlist.h"
 #include "texts.h"
 
 #include <QAbstractItemModelTester>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 
@@ -29,6 +34,24 @@ Bytes bytesOf(const char *hex)
 {
     const QByteArray b = QByteArray::fromHex(hex);
     return {b.begin(), b.end()};
+}
+
+// The phone is tested with the same file: both have to draw the same line.
+void testSeam()
+{
+    QFile file(QStringLiteral(SEAM_CASES));
+    expect(file.open(QIODevice::ReadOnly), "the seam cases are there");
+    const QJsonArray cases = QJsonDocument::fromJson(file.readAll()).array();
+    expect(cases.size() >= 6, "six seam cases");
+    for (const QJsonValue value : cases) {
+        const QByteArray key = value[QStringLiteral("key")].toString().toLatin1();
+        const QJsonArray points = value[QStringLiteral("points")].toArray();
+        const auto seam = seamOf(bytesOf(key.constData()));
+        bool same = points.size() == qsizetype(seam.size());
+        for (qsizetype i = 0; same && i < points.size(); ++i)
+            same = std::abs(points[i][0].toDouble() - seam[i].along) < 1e-4 && std::abs(points[i][1].toDouble() - seam[i].across) < 1e-4;
+        expect(same, QStringLiteral("seam of the key %1…").arg(QString::fromLatin1(key.left(12))));
+    }
 }
 
 void testTyping()
@@ -223,6 +246,7 @@ void testSyncedList()
 int main()
 {
     std::setlocale(LC_ALL, "de_DE.UTF-8");
+    testSeam();
     testTyping();
     testCrypto();
     testPlayback("good Wi-Fi", 1.0, 0, 1.0, 16);

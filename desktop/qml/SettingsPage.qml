@@ -1,14 +1,42 @@
 import QtQuick
+import QtQuick.Controls.Basic
 
-Page {
+// Settings in a few sections. Each begins with a picture that shows what its switches do at the moment.
+Item {
     id: page
-    title: "Settings"
+    readonly property var sections: [
+        { id: "look", title: "Appearance", icon: "palette", hue: "violet", part: lookPart },
+        { id: "sharing", title: "Files and clipboard", icon: "folder", hue: "petrol", part: sharingPart },
+        { id: "notices", title: "Notifications and calls", icon: "bell", hue: "amber", part: noticesPart },
+        { id: "rights", title: "What the phone may do", icon: "unlock", hue: "rose", part: rightsPart },
+        { id: "phones", title: "Paired phones", icon: "phone", hue: "moss", part: phonesPart },
+        { id: "program", title: "This program", icon: "info", hue: "blue", part: programPart }
+    ]
+    // "settings" or "settings/look"
+    readonly property var section: sections.find(s => app.page === "settings/" + s.id) ?? sections[0]
+    readonly property bool narrow: width < 700
 
     component Switch: Toggle {
         property string key
-        width: parent.width
+        width: parent ? parent.width : 0
         checked: settings[key]
         onClicked: settings[key] = checked
+    }
+    component Group: Rectangle {
+        default property alias content: rows.data
+        width: parent.width
+        height: rows.height + 16
+        radius: Theme.radiusCard
+        color: Theme.card
+        Column { id: rows; x: 18; y: 8; width: parent.width - 36 }
+    }
+    component Band: Rectangle {
+        property string hue
+        width: parent.width
+        height: 164
+        radius: Theme.radiusCard + 2
+        color: Theme.plate(hue)
+        clip: true
     }
     // Names in a row, each with a button that takes it off the list
     component Names: Column {
@@ -36,120 +64,433 @@ Page {
         }
     }
 
-    Heading { text: "Files and clipboard"; topPadding: 0 }
-    Line {
-        text: "Save received files in"
-        detail: settings.downloadFolder.length ? settings.downloadFolder : app.usualFolder
-        clickable: false
-        TextButton {
-            visible: settings.downloadFolder.length > 0
-            implicitHeight: 32
-            flat: true
-            text: "Reset"
-            onClicked: settings.downloadFolder = ""
-        }
-        TextButton {
-            implicitHeight: 32
-            text: "Choose folder"
-            onClicked: app.chooseDownloadFolder()
-        }
-    }
-    Switch { key: "askWhereToSave"; text: "Ask every time where to save"; detail: "The notification about a new file always offers another folder as well" }
-    Switch { key: "openLinks"; text: "Open links from the phone at once" }
-    Switch { key: "clipboardToPhone"; text: "Copy to the phone's clipboard as well"; detail: "Passwords from password managers are left out" }
-    Switch { key: "clipboardFromPhone"; text: "Take over the clipboard of the phone" }
-    Switch { visible: app.dolphin; key: "showInDolphin"; text: "Show the phone in the sidebar of Dolphin"; detail: "While it is connected and allows access to its files" }
+    PageTitle { id: head; width: parent.width; title: page.narrow ? page.section.title : "Settings" }
 
-    Heading { text: "Shown on this PC" }
-    Switch { key: "showNotifications"; text: "Notifications of the phone" }
-    Names { visible: settings.showNotifications && entries.length > 0; key: "quietApps"; title: "No pop-ups" }
-    Switch { key: "showCalls"; text: "Incoming calls" }
-    Switch { key: "pauseOnCall"; text: "Pause music during a call" }
-    Switch { key: "phoneMedia"; text: "Music of the phone in the media controls"; detail: "Media keys and the player of the panel work with it" }
-    Switch { key: "lowBattery"; text: "Tell me when the battery of the phone is nearly empty" }
-
-    Heading { text: "Shown on the phone" }
-    Switch { key: "notificationsToPhone"; text: "Notifications of this PC" }
-    Switch { visible: settings.notificationsToPhone; key: "notificationsOnlyLocked"; text: "Only while the screen is locked" }
-    Repeater {
-        model: settings.notificationsToPhone ? settings.seenPcApps : []
-        Toggle {
-            required property string modelData
-            width: parent.width
-            text: modelData
-            checked: settings.quietPcApps.indexOf(modelData) < 0
-            onClicked: settings.setListed("quietPcApps", modelData, !checked)
-        }
-    }
-
-    Heading { text: "What the phone may do" }
-    Toggle {
-        width: parent.width
-        text: "Move the mouse and type"
-        checked: !app.paused
-        onClicked: app.paused = !checked
-    }
-    Switch { key: "allowBrowsing"; text: "Look through my home folder"; detail: "Hidden files and everything outside of it stay invisible" }
-    Switch { key: "allowPower"; text: "Restart, shut down, put to sleep"; detail: "Locking the screen always works" }
-    Switch { key: "allowUnlock"; text: "Unlock the screen"; detail: "Whoever can open Symbolon on the phone can then unlock this PC without its password" }
-    Repeater {
-        model: app.phones
-        Toggle {
-            required property var modelData
-            width: parent.width
-            enabled: modelData.terminal.allowed || modelData.terminal.wanted
-            opacity: enabled ? 1 : 0.6
-            text: app.phones.length > 1 ? "Open a terminal on " + modelData.name : "Open a terminal"
-            detail: enabled ? "With the fingerprint or the PIN of the phone, it can do everything that you can do here"
-                            : "To allow it, open the terminal on the phone first"
-            checked: modelData.terminal.allowed
-            onClicked: modelData.terminal.allow(checked)
-        }
-    }
-
-    Heading { text: "This program" }
-    Toggle {
-        width: parent.width
-        text: "Start when I log in"
-        checked: app.autostart
-        onClicked: app.autostart = checked
-    }
-    Switch { key: "keepAwake"; text: "Keep the screen on while the phone controls the mouse" }
-
-    Heading { text: "Paired phones" }
-    Repeater {
-        model: app.phones
-        Line {
-            id: entry
-            required property var modelData
-            text: modelData.name
-            detail: modelData.connected ? "Connected" : app.lastSeen(modelData.id)
-            iconName: "phone"
-            iconColor: modelData.connected ? Theme.accent : Theme.textDim
-            clickable: false
-            IconButton {
-                iconName: "trash"
-                tip: "Remove phone"
-                onClicked: {
-                    remove.phone = entry.modelData.id
-                    remove.title = "Remove " + entry.modelData.name + "?"
-                    remove.open()
+    // --- the sections --------------------------------------------------------------------------------------
+    Column {
+        id: index
+        anchors { left: parent.left; leftMargin: page.narrow ? 12 : 18; top: head.bottom; topMargin: 4 }
+        width: page.narrow ? 48 : 218
+        spacing: 2
+        Repeater {
+            model: page.sections
+            AbstractButton {
+                id: entry
+                required property var modelData
+                readonly property bool active: page.section.id === modelData.id
+                width: index.width
+                implicitHeight: 46
+                hoverEnabled: true
+                Accessible.role: Accessible.PageTab
+                Accessible.name: modelData.title
+                onClicked: app.page = "settings/" + modelData.id
+                ToolTip.visible: hovered && page.narrow
+                ToolTip.delay: 300
+                ToolTip.text: modelData.title
+                background: Rectangle {
+                    radius: 13
+                    color: entry.active ? Theme.card : entry.pressed ? Theme.surfacePressed : entry.hovered ? Theme.surface : "transparent"
+                    border { width: entry.visualFocus ? 2 : 0; color: Theme.accent }
+                }
+                contentItem: Item {
+                    Rectangle {
+                        id: plate
+                        x: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 30
+                        height: 30
+                        radius: 10
+                        color: Theme.plate(entry.modelData.hue)
+                        Icon { anchors.centerIn: parent; iconName: entry.modelData.icon; size: 17; color: Theme.hue(entry.modelData.hue) }
+                    }
+                    Text {
+                        visible: !page.narrow
+                        anchors { left: plate.right; leftMargin: 11; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                        text: entry.modelData.title
+                        color: entry.active ? Theme.text : Theme.textDim
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
                 }
             }
         }
     }
-    Item { width: 1; height: 6 }
-    TextButton {
-        text: "Pair another phone"
-        iconName: "plus"
-        onClicked: app.openPairing()
-    }
-    Note {
-        topPadding: 22
-        text: "Symbolon " + app.version + ", address of this PC: " + app.address
+
+    Flickable {
+        id: flick
+        anchors { left: index.right; leftMargin: page.narrow ? 8 : 16; right: parent.right; top: head.bottom; bottom: parent.bottom }
+        contentWidth: width
+        contentHeight: part.height + 36
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.vertical: Bar {}
+        Loader {
+            id: part
+            x: 4
+            y: 4
+            width: Math.min(flick.width - 24, 680)
+            sourceComponent: page.section.part
+            onLoaded: flick.contentY = 0
+        }
     }
 
-    Dialog {
+    // --- appearance ----------------------------------------------------------------------------------------
+    Component {
+        id: lookPart
+        Column {
+            spacing: 14
+            Joint {
+                width: parent.width
+                height: 124
+                points: app.current ? app.current.seam : undefined
+                split: 0.5
+                Column {
+                    anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
+                    spacing: 6
+                    Icon { iconName: "monitor"; size: 24; color: Theme.pcMark }
+                    Text { text: "This PC"; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold }
+                }
+                rightContent: Column {
+                    anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                    spacing: 6
+                    Icon { iconName: "phone"; size: 24; color: Theme.phoneMark }
+                    Text { text: "The phone"; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold }
+                }
+            }
+            Grid {
+                id: themes
+                width: parent.width
+                columns: width < 460 ? 2 : 3
+                spacing: 10
+                readonly property real cell: (width - spacing * (columns - 1)) / columns
+                Repeater {
+                    model: look.themes
+                    AbstractButton {
+                        id: theme
+                        required property var modelData
+                        readonly property bool chosen: settings.theme === modelData.id
+                        width: themes.cell
+                        implicitHeight: 108
+                        hoverEnabled: true
+                        padding: 0
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: modelData.name
+                        Accessible.checked: chosen
+                        onClicked: settings.theme = modelData.id
+                        background: Rectangle {
+                            radius: 15
+                            color: theme.modelData.ground
+                            border { width: theme.chosen || theme.visualFocus ? 2 : 1; color: theme.chosen || theme.visualFocus ? Theme.accent : Theme.border }
+                        }
+                        contentItem: Item {
+                            Joint {
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
+                                height: 54
+                                corner: 10
+                                swing: 4
+                                gap: 5
+                                split: 0.5
+                                points: app.current ? app.current.seam : undefined
+                                leftColor: theme.modelData.pc
+                                rightColor: theme.modelData.phone
+                            }
+                            Rectangle { x: 14; y: 78; width: 14; height: 14; radius: 5; color: theme.modelData.fill }
+                            Text { x: 36; y: 76; text: theme.modelData.name; color: theme.modelData.text; font.pixelSize: 14; font.weight: Font.Medium }
+                            Icon { visible: theme.chosen; anchors { right: parent.right; rightMargin: 12 } y: 76; iconName: "check"; size: 17; color: theme.modelData.text }
+                        }
+                    }
+                }
+            }
+            Note { width: parent.width; text: "Marble takes the accent colour of your desktop" }
+            Choice {
+                options: [{ id: "system", text: "As the desktop", icon: "monitor" }, { id: "light", text: "Light", icon: "sun" }, { id: "dark", text: "Dark", icon: "moon" }]
+                chosen: settings.appearance
+                onPicked: id => settings.appearance = id
+            }
+            Group {
+                Switch { key: "systemFont"; text: "Use the font of the desktop" }
+                Switch { key: "lessMotion"; text: "Less movement"; detail: "Pages and lines change without gliding" }
+            }
+        }
+    }
+
+    // --- files and clipboard -------------------------------------------------------------------------------
+    Component {
+        id: sharingPart
+        Column {
+            spacing: 14
+            Band {
+                hue: "petrol"
+                // what is copied goes across, in the directions that are switched on
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 22
+                    Rectangle {
+                        width: 150
+                        height: 92
+                        radius: 14
+                        color: Theme.pc
+                        Icon { x: 14; y: 14; iconName: "monitor"; size: 20; color: Theme.pcMark }
+                        Text { x: 14; y: 52; width: 122; text: "What you copy here"; color: Theme.text; font.pixelSize: 13; font.weight: Font.Medium; wrapMode: Text.WordWrap }
+                    }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+                        component Way: Row {
+                            id: way
+                            property bool on
+                            property bool back
+                            spacing: 5
+                            layoutDirection: back ? Qt.RightToLeft : Qt.LeftToRight
+                            opacity: on ? 1 : 0.25
+                            Behavior on opacity { NumberAnimation { duration: Theme.anim } }
+                            Repeater {
+                                model: 3
+                                Rectangle { required property int index; width: 7; height: 7; radius: 3.5; anchors.verticalCenter: parent.verticalCenter; color: way.back ? Theme.phoneMark : Theme.pcMark; opacity: 0.4 + index * 0.3 }
+                            }
+                            Icon { iconName: "forward"; rotation: way.back ? 180 : 0; size: 18; color: way.back ? Theme.phoneMark : Theme.pcMark }
+                        }
+                        Way { on: settings.clipboardToPhone }
+                        Way { on: settings.clipboardFromPhone; back: true }
+                    }
+                    Rectangle {
+                        width: 74
+                        height: 116
+                        anchors.verticalCenter: parent.verticalCenter
+                        radius: 16
+                        color: Theme.phone
+                        Icon { anchors.centerIn: parent; iconName: "clipboard"; size: 24; color: Theme.phoneMark }
+                    }
+                }
+            }
+            Group {
+                Switch { key: "clipboardToPhone"; text: "Copy to the phone's clipboard as well"; detail: "Passwords from password managers are left out" }
+                Switch { key: "clipboardFromPhone"; text: "Take over the clipboard of the phone" }
+                Switch { key: "clipHistory"; text: "Remember what was copied"; detail: "Kept on this PC only, the page Clipboard shows it" }
+                Line {
+                    visible: settings.clipHistory
+                    text: "How much is remembered"
+                    clickable: false
+                    Choice { options: [{ id: 20, text: "20" }, { id: 50, text: "50" }, { id: 200, text: "200" }]; chosen: settings.clipCount; onPicked: id => settings.clipCount = id }
+                }
+            }
+            Group {
+                Line {
+                    text: "Save received files in"
+                    detail: settings.downloadFolder.length ? settings.downloadFolder : app.usualFolder
+                    clickable: false
+                    TextButton { visible: settings.downloadFolder.length > 0; implicitHeight: 34; flat: true; text: "Reset"; onClicked: settings.downloadFolder = "" }
+                    TextButton { implicitHeight: 34; text: "Choose folder"; onClicked: app.chooseDownloadFolder() }
+                }
+                Switch { key: "askWhereToSave"; text: "Ask every time where to save"; detail: "The notification about a new file always offers another folder as well" }
+                Switch { key: "openLinks"; text: "Open links from the phone at once" }
+                Switch { visible: app.dolphin; key: "showInDolphin"; text: "Show the phone in the sidebar of Dolphin"; detail: "While it is connected and allows access to its files" }
+            }
+        }
+    }
+
+    // --- notifications and calls ---------------------------------------------------------------------------
+    Component {
+        id: noticesPart
+        Column {
+            spacing: 14
+            Band {
+                hue: "amber"
+                // how something from the phone appears here
+                Rectangle {
+                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 26 }
+                    width: Math.min(parent.width - 60, 360)
+                    height: 72
+                    radius: 14
+                    color: Theme.card
+                    opacity: settings.showNotifications ? 1 : 0.35
+                    Behavior on opacity { NumberAnimation { duration: Theme.anim } }
+                    Rectangle { id: face; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; radius: 12; color: Theme.phone; Icon { anchors.centerIn: parent; iconName: "message"; size: 20; color: Theme.phoneMark } }
+                    Column {
+                        anchors { left: face.right; leftMargin: 13; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                        spacing: 2
+                        Text { text: "Miriam"; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Text { width: parent.width; text: settings.showNotifications ? "Shall I bring the cake tomorrow?" : "Stays on the phone"; color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
+                    }
+                }
+                Row {
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 16 }
+                    spacing: 18
+                    component Sign: Row {
+                        property alias icon: symbol.iconName
+                        property alias text: word.text
+                        property bool on
+                        spacing: 7
+                        opacity: on ? 1 : 0.35
+                        Icon { id: symbol; size: 17; color: Theme.hue("amber") }
+                        Text { id: word; color: Theme.text; font.pixelSize: 13 }
+                    }
+                    Sign { icon: "call"; text: "Calls"; on: settings.showCalls }
+                    Sign { icon: "music"; text: "Music"; on: settings.phoneMedia }
+                    Sign { icon: "bolt"; text: "Battery"; on: settings.lowBattery }
+                }
+            }
+            Group {
+                Switch { key: "showNotifications"; text: "Show notifications of the phone" }
+                Names { visible: settings.showNotifications && entries.length > 0; key: "quietApps"; title: "No pop-ups" }
+                Switch { key: "showCalls"; text: "Show incoming calls" }
+                Switch { key: "pauseOnCall"; text: "Pause music during a call" }
+                Switch { key: "phoneMedia"; text: "Music of the phone in the media controls"; detail: "Media keys and the player of the panel work with it" }
+                Switch { key: "lowBattery"; text: "Tell me when the battery of the phone is nearly empty" }
+            }
+            Group {
+                Switch { key: "notificationsToPhone"; text: "Show notifications of this PC on the phone" }
+                Switch { visible: settings.notificationsToPhone; key: "notificationsOnlyLocked"; text: "Only while the screen is locked" }
+                Repeater {
+                    model: settings.notificationsToPhone ? settings.seenPcApps : []
+                    Toggle {
+                        required property string modelData
+                        width: parent.width
+                        text: modelData
+                        checked: settings.quietPcApps.indexOf(modelData) < 0
+                        onClicked: settings.setListed("quietPcApps", modelData, !checked)
+                    }
+                }
+            }
+        }
+    }
+
+    // --- what the phone may do -----------------------------------------------------------------------------
+    Component {
+        id: rightsPart
+        Column {
+            spacing: 14
+            Band {
+                id: rights
+                hue: "rose"
+                readonly property bool terminal: app.phones.some(p => p.terminal.allowed)
+                // this PC, and the doors that are open
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    Repeater {
+                        model: [
+                            { icon: "touchpad", text: "Mouse", on: !app.paused }, { icon: "folder", text: "Files", on: settings.allowBrowsing }, { icon: "power", text: "Power", on: settings.allowPower },
+                            { icon: "unlock", text: "Unlock", on: settings.allowUnlock }, { icon: "terminal", text: "Terminal", on: rights.terminal }
+                        ]
+                        Rectangle {
+                            id: door
+                            required property var modelData
+                            width: Math.min(84, (rights.width - 80) / 5)
+                            height: 100
+                            radius: 14
+                            color: modelData.on ? Theme.card : "transparent"
+                            border { width: modelData.on ? 0 : 1.5; color: Theme.hue("rose") }
+                            opacity: modelData.on ? 1 : 0.45
+                            Behavior on opacity { NumberAnimation { duration: Theme.anim } }
+                            Icon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 24 } iconName: door.modelData.on || door.modelData.icon === "terminal" ? door.modelData.icon : door.modelData.icon === "unlock" ? "lock" : door.modelData.icon; size: 24; color: Theme.hue("rose") }
+                            Text { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 16 } text: door.modelData.text; color: Theme.text; font.pixelSize: 12; font.weight: Font.Medium }
+                        }
+                    }
+                }
+            }
+            Group {
+                Toggle { width: parent.width; text: "Move the mouse and type"; checked: !app.paused; onClicked: app.paused = !checked }
+                Switch { key: "allowBrowsing"; text: "Look through my home folder"; detail: "Hidden files and everything outside of it stay invisible" }
+                Switch { key: "allowPower"; text: "Restart, shut down, put to sleep"; detail: "Locking the screen always works" }
+                Switch { key: "allowUnlock"; text: "Unlock the screen"; detail: "Whoever can open Symbolon on the phone can then unlock this PC without its password" }
+                Repeater {
+                    model: app.phones
+                    Toggle {
+                        required property var modelData
+                        width: parent.width
+                        enabled: modelData.terminal.allowed || modelData.terminal.wanted
+                        opacity: enabled ? 1 : 0.6
+                        text: app.phones.length > 1 ? "Open a terminal on " + modelData.name : "Open a terminal"
+                        detail: enabled ? "With the fingerprint or the PIN of the phone, it can do everything that you can do here" : "To allow it, open the terminal on the phone first"
+                        checked: modelData.terminal.allowed
+                        onClicked: modelData.terminal.allow(checked)
+                    }
+                }
+            }
+            Group { Switch { key: "keepAwake"; text: "Keep the screen on while the phone controls the mouse" } }
+        }
+    }
+
+    // --- phones --------------------------------------------------------------------------------------------
+    Component {
+        id: phonesPart
+        Column {
+            spacing: 14
+            Repeater {
+                model: app.phones
+                Joint {
+                    id: pair
+                    required property var modelData
+                    width: parent.width
+                    height: 132
+                    points: modelData.seam
+                    closed: modelData.connected
+                    split: 0.3
+                    swing: 8
+                    Icon { anchors.centerIn: parent; iconName: "monitor"; size: 30; color: Theme.pcMark }
+                    rightContent: Item {
+                        anchors { fill: parent; margins: 18; leftMargin: 14 }
+                        PhoneDrawing { id: drawn; anchors { top: parent.top; bottom: parent.bottom } width: implicitWidth; phone: pair.modelData }
+                        Column {
+                            anchors { left: drawn.right; leftMargin: 16; right: bin.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 4
+                            Text { width: parent.width; text: pair.modelData.name; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            Text { width: parent.width; text: pair.modelData.connected ? "Connected" : app.lastSeen(pair.modelData.id); color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
+                        }
+                        IconButton {
+                            id: bin
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            iconName: "trash"
+                            tip: "Remove this phone"
+                            onClicked: {
+                                remove.phone = pair.modelData.id
+                                remove.title = "Remove " + pair.modelData.name + "?"
+                                remove.open()
+                            }
+                        }
+                    }
+                }
+            }
+            TextButton { text: "Pair another phone"; iconName: "plus"; emphasized: app.phones.length === 0; onClicked: app.openPairing() }
+            Note { width: parent.width; text: "Every pair has its own line where the two halves meet. PC and phone draw the same one" }
+        }
+    }
+
+    // --- this program --------------------------------------------------------------------------------------
+    Component {
+        id: programPart
+        Column {
+            spacing: 14
+            Band {
+                hue: "blue"
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 20
+                    Joint { width: 88; height: 88; corner: 24; swing: 8; split: 0.5; points: app.current ? app.current.seam : undefined }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 5
+                        Text { text: "Symbolon"; color: Theme.text; font.pixelSize: 24; font.weight: Font.DemiBold }
+                        Text { text: "Version " + app.version; color: Theme.textDim; font.pixelSize: 14 }
+                        Text { text: "Address of this PC " + app.address; color: Theme.textDim; font.pixelSize: 13 }
+                    }
+                }
+            }
+            Group {
+                Toggle { width: parent.width; text: "Start when I log in"; checked: app.autostart; onClicked: app.autostart = checked }
+            }
+            Group {
+                Line { text: "Font"; detail: "Commissioner by Kostas Bartsokas, SIL Open Font License"; clickable: false }
+                Line { text: "Licence"; detail: "Symbolon is free software under the GNU General Public License 3 or later"; clickable: false }
+            }
+        }
+    }
+
+    Question {
         id: remove
         property string phone
         text: "To use it again, you have to pair it once more"
