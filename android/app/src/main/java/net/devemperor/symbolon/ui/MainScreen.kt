@@ -296,7 +296,7 @@ fun ToolButton(icon: Int, name: String, active: Boolean, modifier: Modifier, onC
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(54.dp, 30.dp).background(ground, RoundedCornerShape(11.dp)), Alignment.Center) { Ic(icon, null, size = 23.dp, tint = colour) }
-        // five names have to fit side by side, however large the type of the phone is
-        Text(name, color = colour, fontSize = (12.5 * minOf(1f, 1.1f / LocalDensity.current.fontScale)).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        // five names have to fit side by side on the narrowest phones, however large the type is
+        Text(name, color = colour, fontSize = (12.5 * minOf(1f, 1f / LocalDensity.current.fontScale)).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }

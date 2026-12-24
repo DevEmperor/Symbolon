@@ -13,6 +13,11 @@ CONFIG -= debug_and_release
 PKGCONFIG += libcrypto libssl libavcodec libavformat libavutil libswscale
 QMAKE_CXXFLAGS += -Wall -Wextra -Wno-missing-field-initializers
 
+# a new number is built in without a clean start
+number.target = obj/main.o
+number.depends = $$PWD/../VERSION
+QMAKE_EXTRA_TARGETS += number
+
 OBJECTS_DIR = obj
 MOC_DIR = moc
 RCC_DIR = rcc
