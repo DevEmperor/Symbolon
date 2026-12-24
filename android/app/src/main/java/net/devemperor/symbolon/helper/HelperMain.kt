@@ -170,6 +170,7 @@ object HelperMain {
                 "wifi" -> run("svc", "wifi", word) != null
                 "bluetooth" -> (if (Build.VERSION.SDK_INT >= 33) run("cmd", "bluetooth_manager", word) else run("svc", "bluetooth", word)) != null
                 "hotspot" -> shielded(false) { hotspot(on) }
+                "dnd" -> run("cmd", "notification", "set_dnd", if (on) "priority" else "off") != null
                 else -> false
             }
         }

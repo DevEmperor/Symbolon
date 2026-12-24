@@ -224,11 +224,9 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
         runCatching { session.setRepeatingRequest(request.build(), null, work) }
     }
 
-    /** In the dark, a camera may take its time: fewer pictures are better than ones full of noise. */
     private fun speed(about: CameraCharacteristics): Range<Int>? {
         val can = about[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES] ?: return null
-        val goal = if (can.any { it.upper >= fps }) fps else can.maxOf { it.upper }
-        return can.filter { it.upper >= goal }.minWithOrNull(compareBy({ it.upper }, { if (fps > 30) -it.lower else it.lower }))
+        return Framing.speed(can.map { it.lower..it.upper }, fps)?.let { Range(it.first, it.last) }
     }
 
     // --- the picture ----------------------------------------------------------------------------------------
@@ -347,6 +345,7 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
             painter?.close()
             painter = null
         }
-        thread.quitSafely()
+        // the camera still says that it is closed
+        work.postDelayed({ thread.quitSafely() }, 2000)
     }
 }

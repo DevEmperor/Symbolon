@@ -10,6 +10,8 @@ AbstractButton {
     property bool available: true
     property bool waiting: false
     property string missing          // the permission, if one is missing
+    property string refusal          // why the phone has not done it
+    onRefusalChanged: if (refusal.length > 0) forget.restart()
 
     implicitHeight: 72
     hoverEnabled: true
@@ -18,10 +20,11 @@ AbstractButton {
     Accessible.role: Accessible.CheckBox
     Accessible.name: text
     Accessible.checked: on
-    ToolTip.visible: hovered && missing.length > 0
-    ToolTip.delay: 400
-    ToolTip.text: missing === "helper" ? "The helper on the phone is not running, a click leads to it" : "The phone has to allow it, a click asks there"
+    ToolTip.visible: refusal.length > 0 || (hovered && missing.length > 0)
+    ToolTip.delay: refusal.length > 0 ? 0 : 400
+    ToolTip.text: refusal.length > 0 ? refusal : missing === "helper" ? "The helper on the phone is not running, a click leads to it" : "The phone has to allow it, a click asks there"
 
+    Timer { id: forget; interval: 7000; onTriggered: tile.refusal = "" }
     background: Rectangle {
         radius: 14
         color: tile.on ? Theme.accentStrong : tile.pressed ? Theme.surfacePressed : tile.hovered ? Theme.surfaceHover : Theme.tile

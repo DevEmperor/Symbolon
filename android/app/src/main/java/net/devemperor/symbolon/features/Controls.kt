@@ -169,7 +169,7 @@ class Controls(hub: Hub) : Feature(hub) {
             AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
             else -> "normal"
         })
-        put("dnd", notifications.currentInterruptionFilter !in listOf(NotificationManager.INTERRUPTION_FILTER_ALL, NotificationManager.INTERRUPTION_FILTER_UNKNOWN))
+        put("dnd", quiet)
         val resolver = context.contentResolver
         put("rotate", Android.getInt(resolver, Android.ACCELEROMETER_ROTATION, 0) == 1)
         put("brightness", Brightness.percent(Android.getInt(resolver, Android.SCREEN_BRIGHTNESS, 128)))
@@ -194,13 +194,21 @@ class Controls(hub: Hub) : Feature(hub) {
         told = state
         toldCan = can
         if (body.length() > 0) hub.broadcast("controls", body)
+        // the wallpaper may be seen from now on
+        if (mayPicture && !pictured) for (pc in hub.links.value) if (pc.connected) sendShape(pc)
+        pictured = mayPicture
     }
+
+    /** Android only gives the wallpaper to apps that may see all files. */
+    private val mayPicture get() = hub.settings.value.browsing && Permission.FILES.granted(context)
+    private var pictured = false
 
     override fun connected(pc: PcLink) {
         // whoever has just arrived knows nothing yet
         handler?.post {
             pc.send("controls", JSONObject().put("state", JSONObject(state())).put("can", JSONObject(can())))
             sendShape(pc)
+            pictured = mayPicture
         }
     }
 
@@ -242,7 +250,10 @@ class Controls(hub: Hub) : Feature(hub) {
                 "normal" -> AudioManager.RINGER_MODE_NORMAL
                 else -> return false
             }
-            "dnd" -> notifications.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+            "dnd" -> {
+                notifications.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+                if (!on) handler?.postDelayed({ endQuiet(pc) }, 300)
+            }
             // while the PC uses the camera, its light belongs to that
             "torch" -> hub.casts.camera?.change(JSONObject().put("torch", on)) ?: cameras.setTorchMode(torch ?: return false, on)
             "rotate" -> return Android.putInt(resolver, Android.ACCELEROMETER_ROTATION, if (on) 1 else 0)
@@ -264,6 +275,22 @@ class Controls(hub: Hub) : Feature(hub) {
         return true
     }
 
+    private val quiet get() = notifications.currentInterruptionFilter !in listOf(NotificationManager.INTERRUPTION_FILTER_ALL, NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+
+    /** An app only ends the quiet that it has begun itself. What was switched on at the phone takes the helper. */
+    private fun endQuiet(pc: PcLink) {
+        fun refuse(reason: String) = pc.send("control-refused", JSONObject().put("what", "dnd").put("reason", reason))
+        if (!quiet) return
+        if (hub.helper.running.value == null) return refuse("phone").let { }
+        hub.helper.set("dnd", false) {
+            // it can still be on because of a plan or a mode
+            handler?.postDelayed({
+                if (quiet) refuse("mode")
+                soon()
+            }, 300)
+        }
+    }
+
     @Synchronized
     private fun keepAwake(pc: PcLink?) {
         awakeFor = pc
@@ -282,7 +309,7 @@ class Controls(hub: Hub) : Feature(hub) {
     }
 
     private fun wallpaper(width: Int, height: Int): ByteArray? {
-        if (!hub.settings.value.browsing || !Permission.FILES.granted(context)) return null
+        if (!mayPicture) return null
         val manager = WallpaperManager.getInstance(context)
         val picture = manager.wallpaperInfo?.loadThumbnail(context.packageManager) ?: manager.drawable ?: return null
         val (w, h) = picture.intrinsicWidth to picture.intrinsicHeight

@@ -32,7 +32,7 @@
     <string name="connect_scan">Scan the code</string>
     <string name="connect_scan_more">The code is on the PC, in Symbolon under “Pair a phone”</string>
     <string name="scan_help">Point the camera at the code that Symbolon shows on the PC</string>
-    <string name="scan_other">This code is not from Symbolon. The right one is on the PC, under “Pair a phone”</string>
+    <string name="scan_other">This code is not from Symbolon. The right one is on the PC, under “Pair a phone”.</string>
     <string name="scan_no_camera">The camera cannot be used at the moment</string>
     <string name="cast_screen_asks">Show this screen on %s?</string>
     <string name="cast_camera_asks">Use this phone as the camera of %s?</string>
@@ -91,14 +91,14 @@
     <string name="pc_camera_which">Choose the camera</string>
     <string name="pc_camera_close">Close the PC camera</string>
     <string name="feature_casts">Ask for the screen and the camera</string>
-    <string name="feature_casts_more">And for the microphone. You agree each time</string>
+    <string name="feature_casts_more">And for the microphone. You agree each time.</string>
     <string name="feature_apps">Open apps of this phone from the PC</string>
     <string name="feature_apps_more">It also shows which ones are installed</string>
     <string name="helper">Helper</string>
     <string name="helper_runs">The helper is running</string>
-    <string name="helper_runs_more">A PC has started it over a cable. It ends when the phone restarts</string>
+    <string name="helper_runs_more">A PC has started it over a cable. It ends when the phone restarts.</string>
     <string name="helper_off">The helper is not running</string>
-    <string name="helper_off_more">With it, the PC opens apps in windows and switches Wi-Fi, Bluetooth and the hotspot. The program on the PC explains how to start it</string>
+    <string name="helper_off_more">With it, the PC opens apps in windows and switches Wi-Fi, Bluetooth and the hotspot. The program on the PC explains how to start it.</string>
     <string name="helper_stop">Stop</string>
     <string name="feature_windows">Open apps in windows on the PC</string>
     <string name="feature_windows_more">They run without being on this screen</string>
@@ -107,10 +107,10 @@
     <string name="app_from">%1$s wants to open this app</string>
     <string name="number_from">%1$s wants to call this number</string>
     <string name="pair_with">Pair with %s?</string>
-    <string name="pair_with_more">This phone and the PC can then use each other. Only do this if the code is from a PC you trust</string>
+    <string name="pair_with_more">This phone and the PC can then use each other. Only do this if the code is from a PC you trust.</string>
     <string name="pair_with_yes">Pair</string>
     <string name="pair_expired">This code is no longer valid</string>
-    <string name="pair_expired_more">Every code works once. Scan the one the PC shows now</string>
+    <string name="pair_expired_more">Every code works once. Scan the one the PC shows now.</string>
     <string name="connect_paired">Paired</string>
     <string name="connect_new">Tap to pair</string>
     <string name="pair_asking">Asking the PC…</string>
@@ -226,7 +226,7 @@
     <string name="remote_black">Black</string>
     <string name="remote_end">End</string>
     <string name="slides_switch">Turn slides with the volume keys</string>
-    <string name="slides_switch_more">Also while the phone is locked. Louder is the next slide</string>
+    <string name="slides_switch_more">Also while the phone is locked. Louder is the next slide.</string>
     <string name="slides_switch_open">Louder is the next slide</string>
     <string name="slides_keys">The volume keys turn the slides</string>
     <string name="slides_next">Next slide</string>
@@ -264,15 +264,15 @@
     <string name="terminal">Terminal</string>
     <string name="terminal_more">Type commands on the PC</string>
     <string name="terminal_on">Terminal on %1$s</string>
-    <string name="terminal_why">With a terminal, this phone can do everything on %1$s that you can do there. That is why the PC has to allow it once, and why the phone asks for your fingerprint or your PIN each time</string>
+    <string name="terminal_why">With a terminal, this phone can do everything on %1$s that you can do there. That is why the PC has to allow it once, and why the phone asks for your fingerprint or your PIN each time.</string>
     <string name="terminal_ask">Ask the PC</string>
     <string name="terminal_ask_again">Ask again</string>
-    <string name="terminal_asked">%1$s now shows a notification. Press “Allow” there. If it has disappeared, you find the switch in the settings of Symbolon on the PC</string>
+    <string name="terminal_asked">%1$s now shows a notification. Press “Allow” there. If it has disappeared, you find the switch in the settings of Symbolon on the PC.</string>
     <string name="terminal_no_lock">For this, the phone needs a screen lock, so that nobody else can use the terminal</string>
     <string name="terminal_no_pc">%1$s is not connected at the moment</string>
     <string name="terminal_who">Open a terminal on %1$s</string>
     <string name="terminal_identity">The terminal opens with your fingerprint or the PIN</string>
-    <string name="terminal_lost">The connection is gone. The terminal goes on as soon as it is back</string>
+    <string name="terminal_lost">The connection is gone. The terminal goes on as soon as it is back.</string>
     <string name="terminal_over">This terminal is closed</string>
     <string name="terminal_over_code">This terminal has ended with code %1$d</string>
     <string name="terminal_failed">The terminal could not be opened</string>
@@ -327,7 +327,7 @@
     <string name="tool_scan">Scan</string>
     <string name="tool_photo">Photo</string>
     <string name="scan_empty">Paper becomes a file</string>
-    <string name="scan_empty_more">Take a photo of the page. Symbolon finds its edges and takes the shadows away</string>
+    <string name="scan_empty_more">Take a photo of the page. Symbolon finds its edges and takes the shadows away.</string>
     <string name="scan_open_camera">Open the camera</string>
     <string name="scan_choose">Choose a photo</string>
     <string name="scan_again">Take this page again</string>
@@ -350,7 +350,7 @@
     <string name="recorder_running">Recording</string>
     <string name="recorder_paused">Paused</string>
     <string name="recorder_done">Listen to it, or send it right away</string>
-    <string name="recorder_sent">It is on its way to the PC. Tap the microphone for the next one</string>
+    <string name="recorder_sent">It is on its way to the PC. Tap the microphone for the next one.</string>
     <string name="recorder_failed">The microphone cannot be used at the moment</string>
     <string name="recorder_start">Record</string>
     <string name="recorder_pause">Pause</string>
@@ -424,7 +424,7 @@
     <string name="widget_choose_more">The widget shows as many of them as there is room for</string>
     <string name="set_widgets">Widgets</string>
     <string name="set_widgets_more">For the home screen</string>
-    <string name="set_widgets_help">Tap a widget to add it. You can also add it from the home screen: hold a free spot and choose “Widgets”</string>
+    <string name="set_widgets_help">Tap a widget to add it. You can also add it from the home screen: hold a free spot and choose “Widgets”.</string>
     <string name="set_widgets_by_hand">To add a widget, hold a free spot on the home screen and choose “Widgets”</string>
     <string name="tools_open">Open</string>
     <string name="tool_pc_files">PC files</string>
@@ -470,7 +470,7 @@
 
     <!-- what waits for a PC that is away -->
     <string name="waiting">Waiting for the PC</string>
-    <string name="waiting_begun">%1$s is not there. It is sent as soon as the PC is back</string>
+    <string name="waiting_begun">%1$s is not there. It is sent as soon as the PC is back.</string>
     <string name="waiting_link">Link</string>
     <string name="waiting_text">Text</string>
     <string name="waiting_remove">Do not send</string>
@@ -538,11 +538,11 @@
 
     <!-- permissions -->
     <string name="permissions_title">Permissions</string>
-    <string name="permissions_help">Allow what you want to use. Everything else works without it, and you can change it later in the settings</string>
+    <string name="permissions_help">Allow what you want to use. Everything else works without it, and you can change it later in the settings.</string>
     <string name="permissions_all">Allow all</string>
     <string name="permissions_go_on">Continue</string>
     <string name="permissions_locked">Android blocks this permission</string>
-    <string name="permissions_locked_more">It does so with apps that do not come from a store. Open the app info, tap the three dots at the top right and choose “Allow restricted settings”. Then try again here</string>
+    <string name="permissions_locked_more">It does so with apps that do not come from a store. Open the app info, tap the three dots at the top right and choose “Allow restricted settings”. Then try again here.</string>
     <string name="permissions_app_info">Open the app info</string>
     <string name="allowed">Allowed</string>
     <string name="permission_notify">Show notifications</string>
@@ -558,12 +558,14 @@
     <string name="permission_notifications">Read notifications</string>
     <string name="permission_notifications_why">Shows the notifications and the music of this phone on the PC</string>
     <string name="permission_files">All files</string>
-    <string name="permission_files_why">Opens the folders and photos of this phone on the PC. Sending files works without it</string>
+    <string name="permission_files_why">Opens the folders and photos of this phone on the PC. Sending files works without it.</string>
     <string name="permission_overlay">Display over other apps</string>
     <string name="permission_overlay_why">Opens links from the PC at once</string>
     <string name="permission_control">Accessibility</string>
     <string name="permission_control_why">Lets you use this phone with the mouse and keyboard of the PC</string>
-    <string name="permission_control_long">Symbolon taps, swipes and types here when you do so on your paired PC. It only looks at the text field you are typing in, and it stores nothing</string>
+    <string name="permission_control_long">Symbolon taps, swipes and types here when you do so on your paired PC. It only looks at the text field you are typing in, and it stores nothing.</string>
+    <string name="permission_control_samsung">On Samsung phones, it is one page further. Tap “Installed apps” in the settings, then Symbolon, and switch it on.</string>
+    <string name="permission_open">Open the settings</string>
     <string name="permission_quiet">Do not disturb</string>
     <string name="permission_quiet_why">Switches “Do not disturb” and the silent mode from the PC</string>
     <string name="permission_settings">Change system settings</string>
@@ -599,7 +601,7 @@
     <string name="feature_clipboard_open">Send the clipboard when Symbolon opens</string>
     <string name="feature_clipboard_open_more">Android does not let any app read the clipboard in the background</string>
     <string name="feature_clipboard_to">Send what is copied here to the PC</string>
-    <string name="feature_clipboard_to_more">At once while the helper is running, otherwise when Symbolon opens. Passwords are left out</string>
+    <string name="feature_clipboard_to_more">At once while the helper is running, otherwise when Symbolon opens. Passwords are left out.</string>
     <string name="feature_links">Open links from the PC at once</string>
     <string name="feature_links_more">Otherwise they arrive as a notification</string>
     <string name="feature_battery">Show the battery level on the PC</string>
@@ -645,7 +647,7 @@
     <string name="lock_at_once">As soon as you leave the app</string>
     <string name="lock_one_minute">After one minute</string>
     <string name="lock_five_minutes">After five minutes</string>
-    <string name="lock_note">Widgets, sharing and the clipboard button ask as well. The buttons for music and volume do not. Notifications, calls and files that arrive go on as usual</string>
+    <string name="lock_note">Widgets, sharing and the clipboard button ask as well. The buttons for music and volume do not. Notifications, calls and files that arrive go on as usual.</string>
     <string name="lock_change">Change the app lock</string>
     <string name="lock_open">Open Symbolon</string>
     <string name="lock_locked">Symbolon is locked</string>
@@ -658,7 +660,7 @@
     <!-- new versions -->
     <string name="set_app">This app</string>
     <string name="set_updates">Check for updates once a day</string>
-    <string name="set_updates_more">Asks GitHub for the newest version. Nothing is installed before you say so</string>
+    <string name="set_updates_more">Asks GitHub for the newest version. Nothing is installed before you say so.</string>
     <string name="update">Update</string>
     <string name="update_check">Check now</string>
     <string name="update_never">Not checked for a newer version yet</string>
@@ -682,17 +684,17 @@
     <string name="update_not_signed">The answer was not signed by the developer of Symbolon, so it is ignored</string>
     <string name="update_wrong_file">The download is not the file that the developer of Symbolon has signed, so it was deleted</string>
     <string name="update_refused">Android did not install it: %1$s</string>
-    <string name="update_blocked">This phone blocks apps from outside the store. On Samsung phones, that is the Auto Blocker in the security settings</string>
+    <string name="update_blocked">This phone blocks apps from outside the store. On Samsung phones, that is the Auto Blocker in the security settings.</string>
     <string name="set_reset">Reset this page</string>
     <string name="set_pointer_speed">Pointer speed</string>
     <string name="set_scroll_speed">Scrolling speed</string>
     <string name="set_scroll_natural">Scroll like on a phone</string>
-    <string name="set_scroll_natural_more">The page follows the fingers. Off: like a mouse wheel</string>
+    <string name="set_scroll_natural_more">The page follows the fingers. Off: like a mouse wheel.</string>
     <string name="set_tap">Tap to click</string>
     <string name="set_tap_more">Off: only the two buttons below the surface click</string>
     <string name="set_haptics">Vibrate on clicks</string>
     <string name="set_volume_keys">Use the volume keys for the PC</string>
-    <string name="set_volume_keys_more">They change its volume. With the air mouse they are the left and right button</string>
+    <string name="set_volume_keys_more">They change its volume. With the air mouse they are the left and right button.</string>
     <string name="set_air_speed">Pointer speed</string>
     <string name="set_air_calm">Steady the hand</string>
     <string name="set_air_calm_more">Further right evens out more trembling, further left follows more directly</string>
@@ -708,23 +710,23 @@
     <string name="way_unit">Mbit per second</string>
     <string name="way_measure">Measure</string>
     <string name="way_again">Measure again</string>
-    <string name="way_more">Find out how fast it is. It takes a few seconds</string>
+    <string name="way_more">Find out how fast it is. It takes a few seconds.</string>
     <string name="way_measuring">Measuring, this takes a few seconds</string>
     <string name="way_failed">The measurement was interrupted</string>
     <string name="way_apart">%1$s is not connected</string>
-    <string name="way_very_good">Answers after %1$.1f ms. Very good for everything, also for videos and large files</string>
-    <string name="way_good">Answers after %1$.1f ms. Good for everything, large files take a moment</string>
-    <string name="way_sluggish">Answers after %1$.0f ms. Fast enough, but the mouse may feel sluggish</string>
-    <string name="way_poor">Answers after %1$.1f ms. Enough for the mouse and texts, a screen will not run smoothly</string>
+    <string name="way_very_good">Answers after %1$.1f ms. Very good for everything, also for videos and large files.</string>
+    <string name="way_good">Answers after %1$.1f ms. Good for everything, large files take a moment.</string>
+    <string name="way_sluggish">Answers after %1$.0f ms. Fast enough, but the mouse may feel sluggish.</string>
+    <string name="way_poor">Answers after %1$.1f ms. Enough for the mouse and texts, a screen will not run smoothly.</string>
     <string name="way_wifi">Wi-Fi</string>
     <string name="way_address">This phone is at %1$s</string>
     <string name="way_no_wifi">No Wi-Fi</string>
     <string name="way_no_wifi_more">Phone and PC have to be in the same network</string>
     <string name="way_vpn">A VPN is on</string>
     <string name="way_vpn_fine">It is not in the way</string>
-    <string name="way_vpn_more">It may lead the connection past the PC. Allow local networks in it or switch it off</string>
+    <string name="way_vpn_more">It may lead the connection past the PC. Allow local networks in it or switch it off.</string>
     <string name="way_silent">%1$s does not answer</string>
-    <string name="way_silent_more">It may be asleep or in another network, a guest network for example. On the PC, Settings and then Connection shows whether a firewall is in the way</string>
+    <string name="way_silent_more">It may be asleep or in another network, a guest network for example. On the PC, Settings and then Connection shows whether a firewall is in the way.</string>
     <string name="set_pcs">Paired PCs</string>
     <string name="set_pc_add">Add a PC</string>
     <string name="pc_used">In use</string>

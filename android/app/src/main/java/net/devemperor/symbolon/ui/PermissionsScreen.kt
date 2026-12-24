@@ -55,10 +55,7 @@ fun PermissionsScreen(model: AppModel, state: UiState) {
         }
     }
 
-    fun open(permission: Permission) {
-        onPage = permission.name
-        runCatching { context.startActivity(permission.page(context)) }.onFailure { onPage = null }
-    }
+    val open = rememberPages { onPage = it.name }
 
     // set further down, because asking and answering call each other
     var next: () -> Unit = {}
@@ -69,15 +66,15 @@ fun PermissionsScreen(model: AppModel, state: UiState) {
         next()
     }
     next = {
-        val open = queue.map(Permission::valueOf).filterNot { it.granted(context) }
+        val rest = queue.map(Permission::valueOf).filterNot { it.granted(context) }
         // Android asks its own questions in one go
-        val questions = open.filter { it.runtime.isNotEmpty() }
+        val questions = rest.filter { it.runtime.isNotEmpty() }
         if (questions.isNotEmpty()) {
-            queue = (open - questions.toSet()).map { it.name }
+            queue = (rest - questions.toSet()).map { it.name }
             launcher(questions.flatMap { it.asks })
-        } else if (open.isNotEmpty()) {
-            queue = open.drop(1).map { it.name }
-            open(open.first())
+        } else if (rest.isNotEmpty()) {
+            queue = rest.drop(1).map { it.name }
+            open(rest.first())
         } else {
             queue = emptyList()
         }

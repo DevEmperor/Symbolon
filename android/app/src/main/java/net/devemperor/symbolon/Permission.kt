@@ -47,6 +47,9 @@ enum class Permission(val key: String, val title: Int, val reason: Int, val runt
     /** What Android is asked for together. Without the last one, a call from the PC only opens the phone app with the number. */
     val asks get() = if (this == CALLS) runtime + Manifest.permission.CALL_PHONE else runtime
 
+    /** Samsung only lets its own apps open the page with this one, and the page before it does not name Symbolon. */
+    val hidden get() = this == CONTROL && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+
     @SuppressLint("NewApi")
     fun granted(context: Context): Boolean = when {
         this == BATTERY -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)

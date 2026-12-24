@@ -155,7 +155,7 @@ class MmsSender(private val hub: Hub) {
             // Android lets the service that sends it read the file, and puts the message into the conversation
             manager.sendMultimediaMessage(context, FileProvider.getUriForFile(context, "${context.packageName}.files", file), null, null, sent)
             // Android tries several times, but the PC must not wait for ever
-            Handler(Looper.getMainLooper()).postDelayed({ end("The phone does not say whether the message went out. Look into the conversation there") }, PATIENCE)
+            Handler(Looper.getMainLooper()).postDelayed({ end("The phone does not say whether the message went out. Look into the conversation there.") }, PATIENCE)
         } catch (e: Exception) {
             Log.w("Symbolon", "Sending a picture message failed", e)
             end("The phone could not send the message")

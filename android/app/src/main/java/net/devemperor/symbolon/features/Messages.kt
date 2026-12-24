@@ -141,11 +141,12 @@ class Messages(hub: Hub) : Feature(hub) {
         val columns = arrayOf("_id", "date", "snippet", "recipient_ids", "read")
         val numbers = HashMap<String, String>()
         resolver.query(Uri.parse("content://mms-sms/canonical-addresses"), arrayOf("_id", "address"), null, null, null).rows { numbers[it.getString(0)] = it.getString(1).orEmpty() }
+        var looks = 0
         resolver.query(all, columns, "message_count > 0", null, "date DESC LIMIT 300").rows { row ->
             val to = row.getString(3).orEmpty().split(' ').mapNotNull(numbers::get).filter { it.isNotEmpty() }
             if (to.isEmpty()) return@rows
-            // Android only knows the subject of a picture message. Looking into it takes a moment, so only for the ones on top
-            val text = row.getString(2).orEmpty().ifEmpty { if (result.length() < 40) newestMms(row.getLong(0)) else "" }
+            // Android only knows the subject of a picture message, and of some others nothing. Looking into one takes a moment
+            val text = row.getString(2).orEmpty().ifEmpty { if (looks++ < MOST_LOOKS) newest(row.getLong(0)) else "" }
             result.put(JSONObject().put("id", row.getLong(0)).put("time", row.getLong(1)).put("text", text)
                 .put("unread", row.getInt(4) == 0).put("name", to.joinToString { nameOf(it) }).put("to", JSONArray(to)))
         }
@@ -208,17 +209,16 @@ class Messages(hub: Hub) : Feature(hub) {
         return JSONObject().put("id", "m$id").put("text", text.toString()).put("mine", mine).put("from", from).put("pictures", pictures).put("others", others)
     }
 
-    /** In one line, for the list of the conversations. */
-    private fun newestMms(thread: Long): String {
-        val (id, subject) = resolver.query(
-            Telephony.Mms.CONTENT_URI, arrayOf("_id", "sub", "sub_cs"), "thread_id = ? AND m_type IN (128, 132)", arrayOf(thread.toString()), "date DESC LIMIT 1",
-        ).rows { it.getLong(0) to subject(it.getString(1), it.getInt(2)) }.firstOrNull() ?: return ""
-        val content = content(id, mine = true, subject)
-        return content.getString("text").ifEmpty {
+    /** What was written last, for the list of the conversations. */
+    private fun newest(thread: Long): String {
+        val message = messages(thread, Long.MAX_VALUE, 1).optJSONObject(0) ?: return ""
+        // only picture messages have it
+        val pictures = message.optJSONArray("pictures") ?: return message.getString("text")
+        return message.getString("text").ifEmpty {
             when {
-                content.getJSONArray("pictures").length() > 1 -> "Pictures"
-                content.getJSONArray("pictures").length() == 1 -> "Picture"
-                content.getJSONArray("others").length() > 0 -> "Attachment"
+                pictures.length() > 1 -> "Pictures"
+                pictures.length() == 1 -> "Picture"
+                message.getJSONArray("others").length() > 0 -> "Attachment"
                 else -> "Picture message"
             }
         }
@@ -308,6 +308,7 @@ class Messages(hub: Hub) : Feature(hub) {
     }
 
     private companion object {
+        const val MOST_LOOKS = 60
         const val MOST_PARTS = 10
         const val MOST_BYTES = 40 * 1024 * 1024
     }

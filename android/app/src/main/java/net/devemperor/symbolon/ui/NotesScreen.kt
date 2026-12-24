@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -218,9 +219,10 @@ fun NoteScreen(model: AppModel) {
             }
         }
         val hint = stringResource(R.string.notes_write)
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        // a tap anywhere on the page begins to write
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             BasicTextField(
-                value, { value = continued(value, it) }, Modifier.widthIn(max = 720.dp).fillMaxWidth().heightIn(min = 160.dp).padding(horizontal = 20.dp, vertical = 8.dp).focusRequester(place).semantics { contentDescription = hint },
+                value, { value = continued(value, it) }, Modifier.widthIn(max = 720.dp).fillMaxWidth().heightIn(min = this@BoxWithConstraints.maxHeight).padding(horizontal = 20.dp, vertical = 8.dp).focusRequester(place).semantics { contentDescription = hint },
                 textStyle = LocalTextStyle.current.copy(color = colours.text, fontSize = 18.sp, lineHeight = 27.sp), cursorBrush = SolidColor(colours.pen(hue)),
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), visualTransformation = Boxes,
             ) { field ->
@@ -229,7 +231,7 @@ fun NoteScreen(model: AppModel) {
                     field()
                 }
             }
-        }
+        } }
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f)) { for (choice in Hue.entries) {
                 val chosen = choice == hue

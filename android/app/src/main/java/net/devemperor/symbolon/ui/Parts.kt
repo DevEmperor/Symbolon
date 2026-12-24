@@ -58,12 +58,16 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -158,20 +162,24 @@ private fun TextOnGround(text: String, modifier: Modifier, icon: Int?, enabled: 
     Text(text, color = colour, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp, textAlign = TextAlign.Center)
 }
 
-/** A few joined buttons, of which one is chosen. */
+/** A few names, of which one is chosen. The mark moves to it, and all corners are round in the same way. */
 @Composable
-fun <T> Joined(options: List<Triple<T, String, Int?>>, chosen: T, modifier: Modifier = Modifier, ground: Color = colours.tile, onChoose: (T) -> Unit) =
-    Row(modifier.height(IntrinsicSize.Min).selectableGroup(), Arrangement.spacedBy(2.dp)) {
-        options.forEachIndexed { index, (value, name, icon) ->
+fun <T> Joined(options: List<Triple<T, String, Int?>>, chosen: T, modifier: Modifier = Modifier, ground: Color = colours.tile, onChoose: (T) -> Unit) {
+    val at = options.indexOfFirst { it.first == chosen }
+    val place by animateFloatAsState(at.coerceAtLeast(0).toFloat(), if (LocalCalm.current) snap() else spring(0.85f, Spring.StiffnessMediumLow), label = "chosen")
+    val mark = colours.soft
+    Row(modifier.background(ground, RoundedCornerShape(15.dp)).padding(3.dp).height(IntrinsicSize.Min).selectableGroup().drawBehind {
+        val wide = size.width / options.size
+        if (at >= 0) drawRoundRect(mark, Offset(wide * place, 0f), Size(wide, size.height), CornerRadius(12.dp.toPx()))
+    }) {
+        for ((value, name, icon) in options) {
             val on = value == chosen
-            val back by animateColorAsState(if (on) colours.soft else ground, label = "chosen")
-            val first = if (index == 0 || on) 13.dp else 4.dp
-            val last = if (index == options.lastIndex || on) 13.dp else 4.dp
-            val part = Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp).clip(RoundedCornerShape(first, last, last, first)).background(back)
-                .selectable(on, role = Role.RadioButton) { onChoose(value) }.padding(8.dp)
-            val sign = @Composable { if (icon != null) Ic(icon, null, size = 20.dp, tint = if (on) colours.accent else colours.dim) }
+            val colour by animateColorAsState(if (on) colours.accent else colours.dim, label = "chosen")
+            val part = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                .selectable(on, role = Role.RadioButton) { onChoose(value) }.padding(horizontal = 6.dp, vertical = 8.dp)
+            val sign = @Composable { if (icon != null) Ic(icon, null, size = 20.dp, tint = colour) }
             val label = @Composable {
-                Text(name, color = if (on) colours.accent else colours.dim, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(name, color = colour, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             // large letters need the whole width
             if (LocalDensity.current.fontScale > 1.15f) Column(part, Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -183,6 +191,7 @@ fun <T> Joined(options: List<Triple<T, String, Int?>>, chosen: T, modifier: Modi
             }
         }
     }
+}
 
 // --- pages --------------------------------------------------------------------------------------------------
 
@@ -264,14 +273,14 @@ fun Fitting(text: String, size: Int, modifier: Modifier = Modifier, weight: Font
     })
 }
 
-/** Rows that belong together: they stand close to each other and share their outer corners. */
+/** Rows that belong together: one card, with a fine line between them. */
 @Composable
 fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)), Arrangement.spacedBy(2.dp), content = content)
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)), Arrangement.spacedBy(1.dp), content = content)
 
 /** The ground of one row in a [Group]. */
 @Composable
-fun Modifier.row() = fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(colours.card)
+fun Modifier.row() = fillMaxWidth().background(colours.card)
 
 /** One line of a list. */
 @Composable
@@ -481,6 +490,18 @@ fun rememberQuestion(answered: (silent: Boolean) -> Unit): (List<String>) -> Uni
     }
 }
 
+/** Opens the page of the system settings for a permission, and says before where to look if Android does not lead there directly. */
+@Composable
+fun rememberPages(opened: (Permission) -> Unit = {}): (Permission) -> Unit {
+    val context = LocalContext.current
+    var asked by rememberSaveable { mutableStateOf<Permission?>(null) }
+    fun open(permission: Permission) = runCatching { context.startActivity(permission.page(context)) }.onSuccess { opened(permission) }.let { }
+    asked?.let { permission ->
+        Question(stringResource(permission.title), stringResource(R.string.permission_control_samsung), stringResource(R.string.permission_open), { asked = null }) { open(permission) }
+    }
+    return { if (it.hidden) asked = it else open(it) }
+}
+
 class PermissionState(val granted: Boolean, val ask: () -> Unit)
 
 /** Whether Android allows all of [permissions], and the way to ask for what is missing. */
@@ -504,11 +525,12 @@ fun rememberPermissions(vararg permissions: Permission): PermissionState {
         check()
         if (silent) runCatching { context.startActivity(Permission.appPage(context)) }
     }
+    val open = rememberPages()
     return PermissionState(granted) {
         val missing = permissions.filterNot { it.granted(context) }
         val questions = missing.flatMap { it.asks }.distinct()
         if (questions.isNotEmpty()) question(questions)
-        else missing.firstNotNullOfOrNull { it.page(context) }?.let { page -> runCatching { context.startActivity(page) } }
+        else missing.firstOrNull()?.let(open)
     }
 }
 

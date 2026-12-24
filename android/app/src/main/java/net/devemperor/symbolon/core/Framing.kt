@@ -61,6 +61,18 @@ class Framing(private val sensor: Int, private val front: Boolean) {
             return if (crop.width > 0.1f && crop.height > 0.1f) crop else Crop()
         }
 
+        /**
+         * How many pictures a second the camera takes, out of what it offers. In the dark it may take its time, since fewer pictures
+         * are better than ones full of noise. But below half of the [wanted] ones, somebody who moves is only seen in jerks.
+         */
+        fun speed(offered: List<IntRange>, wanted: Int): IntRange? {
+            val goal = minOf(wanted, offered.maxOfOrNull { it.last } ?: return null)
+            val able = offered.filter { it.last >= goal }
+            val top = able.minOf { it.last }
+            val (steady, slow) = able.filter { it.last == top }.partition { it.first * 2 >= goal }
+            return if (wanted > 30 || steady.isEmpty()) (steady + slow).maxBy { it.first } else steady.minBy { it.first }
+        }
+
         /** Held between two positions, the picture does not jump back and forth. [now] is one of 0, 90, 180 and 270. */
         fun held(now: Int, degrees: Int): Int {
             val away = abs((degrees - now + 540) % 360 - 180)

@@ -16,12 +16,15 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
+import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import net.devemperor.symbolon.Feature
@@ -132,7 +135,8 @@ class PhoneControlService : AccessibilityService() {
                 "tab" -> press(KeyEvent.KEYCODE_TAB)
                 "delete" -> press(KeyEvent.KEYCODE_FORWARD_DEL)
                 "all" -> menu(android.R.id.selectAll)
-                "undo" -> menu(android.R.id.undo)
+                // not every kind of text field has it in its menu, but all know the keys
+                "undo" -> press(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
                 "copy" -> copy(pc, false)
                 "cut" -> copy(pc, true)
             }
@@ -340,11 +344,11 @@ class PhoneControlService : AccessibilityService() {
     }
 
     /** A key as on a real keyboard. Before Android 13, there is no way to press one. */
-    private fun press(code: Int): Boolean {
+    private fun press(code: Int, held: Int = 0): Boolean {
         val connection = (if (Build.VERSION.SDK_INT >= 33) inputMethod?.currentInputConnection else null) ?: return false
         if (Build.VERSION.SDK_INT >= 33) {
-            connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) connection.sendKeyEvent(KeyEvent(now, now, action, code, 0, held))
         }
         return true
     }
@@ -361,8 +365,33 @@ class PhoneControlService : AccessibilityService() {
 
     /** What is selected goes straight to the clipboard of the PC, since Android shows its own to nobody in the background. */
     private fun copy(pc: PcLink, cut: Boolean) {
-        val field = field() ?: return
+        if (Build.VERSION.SDK_INT < 33) return copyField(pc, cut)
+        val connection = inputMethod?.currentInputConnection ?: return copyField(pc, cut)
         // a password stays where it is
+        if (secret(inputMethod?.currentInputEditorInfo?.inputType ?: 0)) return
+        // the app in front answers when it has time
+        thread(name = "copy") {
+            val around = runCatching { connection.getSurroundingText(0, 0, 0) }.getOrNull()
+            val text = around?.run { text.substring(minOf(selectionStart, selectionEnd).coerceIn(0, text.length), maxOf(selectionStart, selectionEnd).coerceIn(0, text.length)) }
+            main.post {
+                if (text.isNullOrEmpty()) return@post copyField(pc, cut)
+                pc.send("clipboard", JSONObject().put("text", text))
+                connection.performContextMenuAction(if (cut) android.R.id.cut else android.R.id.copy)
+            }
+        }
+    }
+
+    private fun secret(inputType: Int): Boolean {
+        val kind = inputType and InputType.TYPE_MASK_VARIATION
+        return when (inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> kind in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+            InputType.TYPE_CLASS_NUMBER -> kind == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
+    private fun copyField(pc: PcLink, cut: Boolean) {
+        val field = field() ?: return
         if (field.isPassword) return
         val text = field.text ?: return
         val from = minOf(field.textSelectionStart, field.textSelectionEnd)

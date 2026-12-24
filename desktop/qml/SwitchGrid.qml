@@ -25,6 +25,16 @@ Grid {
     Repeater {
         model: tiles.all.length
         ControlTile {
+            id: one
+            // a missing permission shows by itself
+            Connections {
+                target: tiles.controls
+                function onRefused(what, reason) {
+                    if (what === one.what && (reason === "" || reason === "phone" || reason === "mode"))
+                        one.refusal = reason === "phone" ? "It was switched on at the phone, and an app may not end that. With the helper it works."
+                            : reason === "mode" ? "A mode or a schedule on the phone keeps it on" : "The phone could not do it"
+                }
+            }
             required property int index
             readonly property var control: tiles.all[index] ?? ({})
             width: (tiles.width - 6 * (tiles.columns - 1)) / tiles.columns
@@ -56,7 +66,7 @@ Grid {
             open()
         }
         title: what === "wifi" ? "Switch off the Wi-Fi of the phone?" : "Switch on the hotspot of the phone?"
-        text: what === "wifi" ? "The connection to this PC ends with it. Only the phone itself can switch it on again" : "Most phones leave their Wi-Fi for it, and the connection to this PC ends then"
+        text: what === "wifi" ? "The connection to this PC ends with it. Only the phone itself can switch it on again." : "Most phones leave their Wi-Fi for it, and the connection to this PC ends then"
         accept: what === "wifi" ? "Switch off" : "Switch on"
         onAccepted: tiles.controls.set(what, next)
     }

@@ -54,6 +54,17 @@ class FramingTest {
         assertEquals(listOf(1f to 0f, 1f to 1f, 0f to 0f, 0f to 1f), seen(front.corners(1920, 1080, 270, 1280, 720, false)))
     }
 
+    @Test fun fastEnoughInTheDark() {
+        // what a Galaxy A55 offers
+        val offered = listOf(15..15, 15..20, 20..20, 24..24, 8..30, 10..30, 15..30, 30..30, 60..60)
+        assertEquals(15..30, Framing.speed(offered, 30))
+        assertEquals(60..60, Framing.speed(offered, 60))
+        assertEquals(10..30, Framing.speed(listOf(7..30, 10..30), 30))
+        assertEquals(30..30, Framing.speed(listOf(7..30, 30..30), 60))
+        assertEquals(12..24, Framing.speed(listOf(8..15, 12..24, 24..24), 30))
+        assertEquals(null, Framing.speed(emptyList(), 30))
+    }
+
     @Test fun narrowerThanTheMemory() {
         // the usual matrix, upside down, for 1080 lines in a memory of 1088
         val high = 1080f / 1088
