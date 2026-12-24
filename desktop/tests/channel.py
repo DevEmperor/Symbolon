@@ -13,7 +13,6 @@ import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
@@ -23,7 +22,7 @@ if "SYMBOLON_TEST_BUS" not in os.environ:
 
 import phone as pointer
 from desktop import Desktop, until
-from phone import agree, expect, hkdf, key_pair, mac, packet
+from phone import agree, expect, hkdf, key_pair, mac, new_folder, packet
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 pointer.PORT = PORT = int(os.environ.get("SYMBOLON_TEST_PORT", 27896))
@@ -136,7 +135,7 @@ class Pc:
 
     def __init__(self, program, settings=None, extra=None):
         self.program = program
-        self.folder = tempfile.mkdtemp(prefix="symbolon-")
+        self.folder = new_folder()
         self.log = os.path.join(self.folder, "log")
         self.downloads = os.path.join(self.folder, "Downloads")
         with open(os.path.join(self.folder, "settings.json"), "w") as file:

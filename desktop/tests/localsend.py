@@ -9,13 +9,13 @@ import os
 import socket
 import ssl
 import struct
-import tempfile
 import threading
 import urllib.parse
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from phone import new_folder
 
 GROUP = "224.0.0.167"
 API = "/api/localsend/v2/"
@@ -25,7 +25,7 @@ class Device:
     def __init__(self, port, name="Miriam", kind="mobile", encrypted=True):
         """`port` is the one of the group; its own is another one."""
         self.group_port = port
-        self.folder = tempfile.mkdtemp(prefix="localsend-")
+        self.folder = new_folder("localsend-")
         key = rsa.generate_private_key(65537, 2048)
         subject = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "LocalSend User")])
         now = datetime.datetime.now(datetime.timezone.utc)

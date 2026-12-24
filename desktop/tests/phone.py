@@ -7,11 +7,13 @@ The program runs with --log: nothing on the screen moves.
     ./tests/phone.py build/symbolon
 """
 
+import atexit
 import base64
 import hashlib
 import hmac
 import json
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -184,13 +186,20 @@ class Phone:
         return False
 
 
+def new_folder(prefix="symbolon-"):
+    """Goes away with the test."""
+    folder = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return folder
+
+
 def read_log(path):
     return [line.split() for line in open(path).read().splitlines()]
 
 
 def main():
     program = sys.argv[1]
-    folder = tempfile.mkdtemp(prefix="symbolon-")
+    folder = new_folder()
     log = os.path.join(folder, "log")
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
     pc = subprocess.Popen([program, "--log", log, "--port", str(PORT), "--store", os.path.join(folder, "devices.json"), "--accept-all", "--background"], env=env)
