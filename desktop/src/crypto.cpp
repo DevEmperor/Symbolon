@@ -3,6 +3,7 @@
 #include <openssl/core_names.h>
 #include <openssl/crypto.h>
 #include <openssl/ec.h>
+#include <openssl/ecdsa.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/param_build.h>
@@ -120,6 +121,77 @@ std::optional<Key> KeyPair::agree(const PublicKey &other) const
     // set_peer also checks that the point lies on the curve
     if (EVP_PKEY_derive_init(ctx.get()) != 1 || EVP_PKEY_derive_set_peer(ctx.get(), peer.get()) != 1
         || EVP_PKEY_derive(ctx.get(), out.data(), &length) != 1 || length != out.size())
+        return {};
+    return out;
+}
+
+std::array<uint8_t, 64> KeyPair::sign(View text) const
+{
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    std::array<uint8_t, 80> der{};
+    size_t length = der.size();
+    check(EVP_DigestSignInit(ctx.get(), nullptr, EVP_sha256(), nullptr, m_key.get()) == 1 && EVP_DigestSign(ctx.get(), der.data(), &length, text.data(), text.size()) == 1, "signing");
+    const uint8_t *at = der.data();
+    const std::unique_ptr<ECDSA_SIG, decltype(&ECDSA_SIG_free)> both(d2i_ECDSA_SIG(nullptr, &at, static_cast<long>(length)), ECDSA_SIG_free);
+    std::array<uint8_t, 64> out{};
+    check(both && BN_bn2binpad(ECDSA_SIG_get0_r(both.get()), out.data(), 32) == 32 && BN_bn2binpad(ECDSA_SIG_get0_s(both.get()), out.data() + 32, 32) == 32, "signature");
+    return out;
+}
+
+std::array<uint8_t, 64> sha512(View text)
+{
+    std::array<uint8_t, 64> out{};
+    check(EVP_Digest(text.data(), text.size(), out.data(), nullptr, EVP_sha512(), nullptr) == 1, "digest");
+    return out;
+}
+
+namespace {
+using Context = std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>;
+}
+
+Bytes cbcSeal(View key, View start, View plain)
+{
+    check(key.size() == 32 && start.size() == 16, "key size");
+    const Context ctx(EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free);
+    Bytes out(plain.size() + 16);
+    int n = 0;
+    int last = 0;
+    check(EVP_EncryptInit_ex(ctx.get(), EVP_aes_256_cbc(), nullptr, key.data(), start.data()) == 1
+              && EVP_EncryptUpdate(ctx.get(), out.data(), &n, plain.data(), static_cast<int>(plain.size())) == 1 && EVP_EncryptFinal_ex(ctx.get(), out.data() + n, &last) == 1,
+          "encrypting");
+    out.resize(static_cast<size_t>(n + last));
+    return out;
+}
+
+std::optional<Bytes> cbcOpen(View key, View start, View sealed)
+{
+    if (key.size() != 32 || start.size() != 16 || sealed.empty() || sealed.size() % 16 != 0)
+        return {};
+    const Context ctx(EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free);
+    Bytes out(sealed.size() + 16);
+    int n = 0;
+    int last = 0;
+    if (EVP_DecryptInit_ex(ctx.get(), EVP_aes_256_cbc(), nullptr, key.data(), start.data()) != 1
+        || EVP_DecryptUpdate(ctx.get(), out.data(), &n, sealed.data(), static_cast<int>(sealed.size())) != 1 || EVP_DecryptFinal_ex(ctx.get(), out.data() + n, &last) != 1)
+        return {};
+    out.resize(static_cast<size_t>(n + last));
+    return out;
+}
+
+std::optional<Bytes> gcmOpen(View key, View header, View sealed)
+{
+    if (key.size() != 16 || sealed.size() <= 28)
+        return {};
+    const View text = sealed.subspan(12, sealed.size() - 28);
+    const Context ctx(EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free);
+    Bytes out(text.size());
+    int n = 0;
+    bool ok = EVP_DecryptInit_ex(ctx.get(), EVP_aes_128_gcm(), nullptr, key.data(), sealed.data()) == 1;
+    ok = ok && EVP_DecryptUpdate(ctx.get(), nullptr, &n, header.data(), static_cast<int>(header.size())) == 1;
+    ok = ok && EVP_DecryptUpdate(ctx.get(), out.data(), &n, text.data(), static_cast<int>(text.size())) == 1;
+    ok = ok && EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_TAG, 16, const_cast<uint8_t *>(sealed.data() + sealed.size() - 16)) == 1;
+    ok = ok && EVP_DecryptFinal_ex(ctx.get(), out.data() + n, &n) == 1;
+    if (!ok)
         return {};
     return out;
 }

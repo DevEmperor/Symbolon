@@ -17,18 +17,18 @@ constexpr qsizetype kMostImage = 7'000'000;
 
 QByteArray hashOf(const QByteArray &data) { return QCryptographicHash::hash(data, QCryptographicHash::Sha256); }
 
-bool isLink(const QString &text)
-{
-    static const QRegularExpression pattern(QStringLiteral("^(https?://|mailto:|geo:)\\S+$"), QRegularExpression::CaseInsensitiveOption);
-    return pattern.match(text.trimmed()).hasMatch();
-}
-
 QString nameOf(const QJsonObject &clipboard)
 {
     const QString text = clipboard[QStringLiteral("text")].toString();
     return text.isEmpty() ? Share::tr("Picture from the clipboard") : text;
 }
 }  // namespace
+
+bool isLink(const QString &text)
+{
+    static const QRegularExpression pattern(QStringLiteral("^(https?://|mailto:|geo:)\\S+$"), QRegularExpression::CaseInsensitiveOption);
+    return pattern.match(text.trimmed()).hasMatch();
+}
 
 Share::Share(const Services &services, Phones *phones, Desktop *desktop, QObject *parent)
     : QObject(parent), m_services(services), m_phones(phones), m_desktop(desktop)

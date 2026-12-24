@@ -152,10 +152,7 @@ void WebShare::add(const QList<QUrl> &urls)
         }
         m_items.append(item);
     }
-    if (!m_items.isEmpty() && !m_on)
-        start();
-    else
-        publish();
+    publish();
 }
 
 void WebShare::chooseFiles()

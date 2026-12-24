@@ -29,7 +29,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -40,7 +40,7 @@ import phone as pointer
 from channel import Connection, Pc, Phone, pair
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
-from desktop import Desktop, Player, ScreenSaver, until
+from desktop import Bluez, Desktop, Player, ScreenSaver, until
 from gi.repository import Gio, GLib
 from phone import expect
 
@@ -423,6 +423,282 @@ def local_send(pc, phone, desktop):
     pc.call("localsend", "setOn", False)
     expect(closed() and not pc.read("localsend", "on") and pc.read("localsend", "devices") == [] and asking() == {}, "switched off, nobody finds it any more")
     for device in (miriam, ben, open_one, impostor):
+        device.close()
+
+
+def quick_share(pc, phone, desktop):
+    from quickshare import Code, Device, Refused, short_key
+    port = channel.PORT + 3
+    notes = desktop.notifications
+    devices = lambda: {d["name"]: d for d in pc.read("quickshare", "devices")}
+    visits = lambda: pc.read("quickshare", "visits")
+    asking = lambda: pc.read("quickshare", "asking")
+
+    def closed():
+        try:
+            socket.create_connection(("127.0.0.1", port), 1).close()
+            return False
+        except OSError:
+            return True
+
+    def refused(what):
+        try:
+            what()
+            return False
+        except (Refused, OSError, EOFError):
+            return True
+
+    miriam = Device(port)
+    miriam.search()
+    time.sleep(0.4)
+    expect(closed() and not pc.read("quickshare", "on") and miriam.found == {}, "at first nobody can find this PC")
+
+    # --- finding each other
+    pc.call("quickshare", "setOn", True)
+    expect(until(lambda: miriam.found) and not closed(), "switched on, it says that it is there")
+    where, about = next(iter(miriam.found.values()))
+    expect(where == port and about[0] == 3 << 1 and about[17] == len(about) - 18 and about[18:].decode(), f"as a computer, with its name and its port: {about[18:]}")
+    miriam.found.clear()
+    miriam.search()
+    expect(until(lambda: miriam.found), "whoever searches gets an answer")
+    miriam.questions = 0
+    time.sleep(0.4)
+    expect(devices() == {} and miriam.questions == 0, "it does not search by itself")
+    pc.call("quickshare", "watch", True)
+    expect(until(lambda: miriam.questions > 1), "it does while the page is open")
+    miriam.show(only_pointer=True)
+    expect(until(lambda: "Miriam" in devices()), "a phone that shows itself appears, even if it only says its name at first")
+    expect({k: devices()["Miriam"][k] for k in ("name", "detail", "icon", "small", "usable")} == {"name": "Miriam", "detail": "Phone", "icon": "phone", "small": True, "usable": True}, f"with what it says about itself: {devices()['Miriam']}")
+    ben = Device(port, "Ben\n<b>" + "x" * 100, 3)
+    ben.show()
+    hidden = Device(port, None)
+    hidden.show()
+    expect(until(lambda: any(n.startswith("Ben <b>xxx") and len(n) == 60 for n in devices())) and len(devices()) == 2, "a long name is cut, and one that hides does not appear")
+    for rubbish in (b"", b"\0" * 12, b"\0\0\x84\0\0\0\xff\xff\0\0\0\0", b"\0\0\x84\0\0\0\0\1\0\0\0\0\xc0\x0c", b"\0\0\x84\0\0\0\0\1\0\0\0\0\x3fabc", os.urandom(8000), b"\0\0\0\0\0\1\0\0\0\0\0\0\x05abc"):
+        miriam.shout(rubbish)
+    ben.show(False)
+    expect(until(lambda: list(devices()) == ["Miriam"]), "one that goes says so, and rubbish does no harm")
+
+    # --- somebody sends something
+    def offer(device=miriam, answer="yes", **what):
+        line = device.connect(port)
+        ids = device.offer(line, **what)
+        note = until(lambda: notes.find("wants to send"))
+        shown = asking()
+        if answer:
+            notes.press(note, answer)
+        return line, ids, note, shown
+
+    def status(line):
+        return line.until(2).part(3)[1]
+
+    big = os.urandom(3_000_000)
+    line, ids, note, shown = offer(files={"photo.jpg": big, "Grüße.txt": b"hello", "empty": b"", "trip/a.txt": b"4", "trip/day/b.txt": b"5"})
+    expect(note["title"] == "Miriam wants to send 5 files" and "photo.jpg" in note["body"] and "3.0 MB" in note["body"].replace(",", "."), f"the PC asks first: {note['title']}, {note['body']}")
+    expect(line.pin in note["body"] and shown["pin"] == f"The other device shows the PIN {line.pin}" and len(line.pin) == 4, f"with the same PIN: {shown['pin']}")
+    expect(status(line) == 1 and asking() == {} and until(lambda: notes.find("wants to send") is None), "after a yes the question is gone")
+    line.send(b"\x08\x01\x12\x06\x08\x05\x32\x02\x08\x00")
+    line.file(ids["photo.jpg"], big[:0] + big)
+    line.file(ids["empty"], b"")
+    line.file(ids["Grüße.txt"], b"hello", together=True)
+    line.payload(2, ids["trip/a.txt"], 1, 0, b"4", False), line.payload(2, ids["trip/day/b.txt"], 1, 0, b"5", False)
+    line.payload(2, ids["trip/a.txt"], 1, 1, b"", True)
+    expect(until(lambda: visits()[0]["progress"] > 0.99) and visits()[0]["state"] == "running" and not os.path.exists(pc.downloads + "/trip/day/b.txt"), "it is not over before the last one is")
+    line.payload(2, ids["trip/day/b.txt"], 1, 1, b"", True)
+    expect(until(lambda: visits()[0]["state"] == "done") and open(pc.downloads + "/photo.jpg", "rb").read() == big and open(pc.downloads + "/Grüße.txt", "rb").read() == b"hello" and os.path.getsize(pc.downloads + "/empty") == 0
+           and open(pc.downloads + "/trip/a.txt").read() == "4" and open(pc.downloads + "/trip/day/b.txt").read() == "5", "files arrive, one after the other or mixed")
+    expect(line.next() == ("bye",) and line.acks == 1, "the PC says goodbye, and that it is alive when it is asked")
+    line.bye()
+    done = until(lambda: notes.find("5 files"))
+    expect(done and "From: Miriam" in done["body"], "and shows what has come")
+
+    line, ids, *_ = offer(files={"../../evil.sh": b"1", "/etc/.hidden/x": b"3", "...": b"6", "trip/a.txt": b"7", "trip/day/c.txt": b"8", "photo.jpg": b"9", "C:\\x\\.bashrc": b"2"})
+    status(line), [line.file(ids[n], d) for n, d in (("../../evil.sh", b"1"), ("/etc/.hidden/x", b"3"), ("...", b"6"), ("trip/a.txt", b"7"), ("trip/day/c.txt", b"8"), ("photo.jpg", b"9"), ("C:\\x\\.bashrc", b"2"))]
+    line.next(), line.bye()
+    everything = sorted(os.path.relpath(os.path.join(at, name), pc.downloads) for at, _, names in os.walk(pc.downloads) for name in names)
+    expect(everything == sorted(["photo.jpg", "photo (2).jpg", "Grüße.txt", "empty", "evil.sh", "etc/hidden/x", "file", "trip/a.txt", "trip/day/b.txt", "trip (2)/a.txt", "trip (2)/day/c.txt", "C:/x/bashrc"]), f"names lead nowhere else, and nothing is overwritten: {everything}")
+
+    line, ids, note, _ = offer(texts=[("Two\nlines", 1)])
+    expect(note["title"] == "Miriam wants to send a text" and "Two" in note["body"] and labels(note)["yes"] == "Accept", "a text asks as well")
+    status(line), line.bytes(ids["Two\nlines"], b"Two\nlines"), line.next(), line.bye()
+    expect(pc.noted("copy text/plain Two") and until(lambda: notes.find("Text from Miriam")) and "It is on the clipboard" in notes.find("Text from Miriam")["body"] and visits()[0]["name"] == "Text", "and goes to the clipboard")
+    link = "https://example.org/a?b=c"
+    line, ids, note, _ = offer(texts=[(link, 2)])
+    status(line), line.bytes(ids[link], link.encode()), line.next(), line.bye()
+    shown = until(lambda: notes.find("Link from Miriam"))
+    expect(note["title"] == "Miriam wants to send a link" and shown and shown["body"] == link and not pc.noted("open " + link, 0.3), "a link does not open by itself")
+    notes.press(shown, "open")
+    expect(pc.noted(link), "but with a click")
+    line, ids, *_ = offer(texts=[("file:///etc/passwd", 2)])
+    status(line), line.bytes(ids["file:///etc/passwd"], b"file:///etc/passwd"), line.next(), line.bye()
+    expect(pc.noted("copy text/plain file:///etc/passwd") and notes.find("Link from") is None or "file:" not in str(notes.find("Link from")), "one that leads to a file is only a text")
+    line, ids, note, _ = offer(wifi="Home")
+    status(line), line.bytes(ids["Home"], b"\x0a\x06secret\x10\x00"), line.next(), line.bye()
+    expect("Home" in note["body"] and until(lambda: notes.find("Password of the Wi-Fi Home")) and pc.noted("copy text/plain secret"), "the password of a Wi-Fi goes to the clipboard")
+    expect("secret" not in str(notes.history) and "secret" not in str(visits()), "and is not shown")
+    line, ids, note, _ = offer(app=("Maps", {"base.apk": b"12", "split_de.apk": b"345"}))
+    status(line), line.file(ids["base.apk"], b"12"), line.file(ids["split_de.apk"], b"345"), line.next(), line.bye()
+    expect(open(pc.downloads + "/Maps/base.apk").read() == "12" and open(pc.downloads + "/Maps/split_de.apk").read() == "345", "an app comes in one folder")
+
+    # --- what must not happen
+    before = len(visits())
+    line, *_ = offer(files={"a": b"1"}, answer="no")
+    expect(status(line) == 2 and len(visits()) == before, "a no is told")
+    line, *_ = offer(files={"a": b"1"}, answer=None)
+    second = miriam.connect(port)
+    ben.offer(second, files={"b": b"1"})
+    expect(status(second) == 2 and asking()["title"] == "Miriam wants to send a file", "one question after the other")
+    line.sock.close()
+    expect(until(lambda: asking() == {}) and until(lambda: notes.find("wants to send") is None), "whoever hangs up takes the question away")
+    line, *_ = offer(files={"a": b"1"}, answer=None)
+    line.setup(6)
+    expect(until(lambda: asking() == {}), "so does the one who cancels")
+    for wrong, alert in (("version", 100), ("random", 101), ("cipher", 102), ("next", 103)):
+        expect(miriam.connect(port, wrong).alert == alert, f"wrong {wrong}: the exchange of keys ends")
+    expect(miriam.connect(port, "promise").gone() and miriam.connect(port, "no").gone(), "another key than the one that was promised ends it as well")
+    for files in ({"a": 1 << 60}, {}, {str(i): b"" for i in range(5001)}):
+        line = miriam.connect(port)
+        miriam.offer(line, files)
+        expect(files == {} and line.gone(0.5) is False and line.sock.close() is None or files and status(line) == 4, f"{len(files)} files are not possible")
+    for how in ("damage", "skip"):
+        line, ids, *_ = offer(files={"wrong": b"123"})
+        status(line)
+        line.payload(2, ids["wrong"], 3, 0, b"12", False)
+        line.send(b"\x08\x01\x12\x06\x08\x05\x32\x02\x08\x00", **{how: True})
+        expect(line.gone() and until(lambda: visits()[0]["detail"] == "The connection to Miriam was lost") and until(lambda: not os.path.exists(pc.downloads + "/wrong.part")), f"{how}: what somebody else has changed ends it")
+    for at, data, last in ((1, b"1", False), (0, b"1234", False), (0, b"12", True)):
+        line, ids, *_ = offer(files={"wrong": b"123"})
+        status(line)
+        line.payload(2, ids["wrong"], 3, at, data, last)
+        expect(refused(line.next) or line.gone(), "what does not fit together ends it")
+        line.sock.close()
+        expect(until(lambda: visits()[0]["detail"] == "Miriam has not sent all of it") and not any(n.startswith("wrong") for n in os.listdir(pc.downloads)), "and does not stay")
+    line, ids, *_ = offer(files={"film": big, "b": b"1"})
+    status(line), line.payload(2, ids["film"], len(big), 0, big[:400_000], False)
+    expect(until(lambda: os.path.exists(pc.downloads + "/film.part")), "a film comes")
+    line.setup(6)
+    expect(until(lambda: visits()[0]["detail"] == "Miriam has cancelled") and until(lambda: not os.path.exists(pc.downloads + "/film.part")), "until it is cancelled there")
+    line, ids, *_ = offer(files={"film": big, "b": b"1"})
+    status(line), line.payload(2, ids["film"], len(big), 0, big[:400_000], False)
+    until(lambda: os.path.exists(pc.downloads + "/film.part"))
+    pc.call("quickshare", "cancel", visits()[0]["key"])
+    expect(line.next()[:2] == ("setup", 6) and line.next() == ("bye",) and visits()[0]["detail"] == "Cancelled" and not os.path.exists(pc.downloads + "/film.part"), "or here, which is told")
+    line.bye()
+    line = socket.create_connection(("127.0.0.1", port), 5)
+    line.sendall(b"\xff\xff\xff\xff" + b"x" * 1000)
+    line.close()
+    line = socket.create_connection(("127.0.0.1", port), 5)
+    line.sendall(b"\0\0\0\x05\x08\x01\x12\xff\x01")
+    line.settimeout(5)
+    expect(line.recv(10) == b"", "rubbish is hung up on")
+
+    # --- sending
+    folder = os.path.join(pc.folder, "out")
+    os.makedirs(folder + "/trip/day")
+    for name, data in (("film.mp4", big), ("Grüße & more.txt", b"hello"), ("trip/a.txt", b"a"), ("trip/day/empty", b"")):
+        with open(f"{folder}/{name}", "wb") as file:
+            file.write(data)
+    key = devices()["Miriam"]["key"]
+
+    def send(*names, state="done", device="miriam"):
+        before = visits()[0]["key"]
+        pc.command("quickshare", device, *(f"{folder}/{name}" for name in names))
+        until(lambda: visits()[0]["key"] > before and visits()[0]["state"] == state, 8)
+        return visits()[0]
+
+    miriam.hold.clear()
+    waiting = send("film.mp4", "Grüße & more.txt", "trip", state="running")
+    expect(until(lambda: miriam.pins) and until(lambda: visits()[0]["detail"] == f"Waiting for Miriam, which shows the PIN {miriam.pins[-1]}"), f"it waits for an answer, and shows the same PIN: {waiting['detail']}")
+    miriam.hold.set()
+    expect(until(lambda: visits()[0]["state"] == "done") and visits()[0]["detail"].replace("3,0", "3.0") == "To: Miriam, 3.0 MB", f"files go out: {visits()[0]}")
+    expect(miriam.received == {"film.mp4": big, "Grüße & more.txt": b"hello", "trip/a.txt": b"a", "trip/day/empty": b""}, f"complete, with their folders: {list(miriam.received)}")
+    expect(until(lambda: miriam.ended == ["done acked"]), f"with a clean end: {miriam.ended}")
+    who = miriam.who[-1]
+    expect(who[1] == who[2][18:].decode() == about[18:].decode(), f"and with the name of the PC: {who}")
+    film = next(f for f in map(lambda f: type(miriam.asked[-1])(f), miriam.asked[-1].all(1)) if f[1] == b"film.mp4")
+    expect((film[2], film[4], film[5]) == (2, len(big), b"video/mp4"), "with what is known about them")
+    for answer, words in ((2, "Miriam has declined"), (3, "There is not enough space on Miriam"), (4, "Miriam cannot take this kind of file"), (5, "Nobody has answered on Miriam")):
+        miriam.answer = answer
+        expect(send("trip", state="failed")["detail"] == words, f"{answer} is explained")
+    miriam.answer = 1
+    pc.call("quickshare", "sendText", key, "A text\nwith two lines")
+    expect(until(lambda: miriam.received.get("text") == "A text\nwith two lines") and type(film)(miriam.asked[-1].all(2)[0])[3] == 1, "a text goes out")
+    pc.call("quickshare", "sendText", key, link)
+    expect(until(lambda: miriam.received.get("text") == link) and type(film)(miriam.asked[-1].all(2)[0])[3] == 2, "a link as one")
+    miriam.make_key = short_key
+    until(lambda: visits()[0]["state"] == "done")
+    expect(send("trip")["state"] == "done", "a key with a short number does no harm")
+    line, ids, note, _ = offer(files={"short": b"1"})
+    expect(line.pin in note["body"] and status(line) == 1, "in the other direction neither")
+    line.file(ids["short"], b"1"), line.next(), line.bye()
+    miriam.hang_up_after = 1_000_000
+    expect(send("film.mp4", state="failed")["detail"] == "The connection to Miriam was lost", "a lost connection is noticed")
+    miriam.hang_up_after, miriam.wrong = None, "cancel"
+    expect(send("film.mp4", state="failed")["detail"] == "Miriam has cancelled", "somebody may change their mind there")
+    miriam.wrong = "alert"
+    expect(send("trip", state="failed")["detail"] == "Miriam does not answer", "without a common way nothing goes out")
+    miriam.wrong = None
+    miriam.hold.clear()
+    miriam.ended.clear()
+    send("film.mp4", state="running")
+    until(lambda: "PIN" in visits()[0]["detail"])
+    pc.call("quickshare", "cancel", visits()[0]["key"])
+    expect(until(lambda: visits()[0]["detail"] == "Cancelled"), "it can be cancelled meanwhile")
+    miriam.hold.set()
+    expect(until(lambda: miriam.ended == ["cancel"]), f"and the phone gets to know it: {miriam.ended}")
+    expect(pc.command("quickshare")[1].splitlines() == ["Miriam"] and pc.command("quickshare", "nobody", "x")[0] == 1, "the terminal knows them, too")
+
+    # --- a code for a phone that does not appear
+    miriam.received.clear(), miriam.signatures.clear()
+    pc.call("quickshare", "showCode", [f"{folder}/trip/a.txt"], "")
+    code = Code(pc.read("quickshare", "code"))
+    ben.tlv = code.visible()[:-1] + b"\0"
+    ben.show()
+    until(lambda: len(devices()) == 2)
+    expect(pc.read("quickshare", "code") and ben.asked == [], "a code of somebody else does not count")
+    miriam.tlv = code.visible()
+    miriam.show()
+    expect(until(lambda: miriam.received == {"a.txt": b"a"}) and pc.read("quickshare", "code") == "", "whoever has scanned it gets the files at once")
+    expect(code.signed(*miriam.signatures[-1]), "with a signature that shows whose code it was")
+    pc.call("quickshare", "showCode", [], "For you")
+    secret = Code(pc.read("quickshare", "code"))
+    expect(secret.data != code.data, "each code is good for once")
+    hidden.tlv = secret.hidden("Hidden phone")
+    hidden.show()
+    expect(until(lambda: hidden.received.get("text") == "For you") and visits()[0]["detail"].startswith("To: Hidden phone") and secret.signed(*hidden.signatures[-1]), "a phone that hides tells its name only here")
+    pc.call("quickshare", "showCode", [], "")
+    expect(pc.read("quickshare", "code") == "", "without anything there is no code")
+
+    # --- calling the phones close by
+    bluez = Bluez()
+    pc.call("quickshare", "call", True)
+    expect(until(lambda: bluez.said), "while there is something to share, it says so over Bluetooth")
+    kind, data = bluez.said
+    expect(kind == "broadcast" and list(data) == ["0000fe2c-0000-1000-8000-00805f9b34fb"] and bytes(data["0000fe2c-0000-1000-8000-00805f9b34fb"]).hex().startswith("fc128e0142" + "00" * 9) and len(data["0000fe2c-0000-1000-8000-00805f9b34fb"]) == 24, f"in the way that phones know: {data}")
+    pc.call("quickshare", "watch", False)
+    expect(until(lambda: bluez.said is None) and devices() == {}, "and no longer than the page is open")
+    bluez.leave()
+    pc.command("test-shot", "share", pc.folder + "/share.png", "900", "900")
+
+    # --- once more, and the end
+    pc.stop()
+    expect(until(lambda: miriam.gone), "whoever ends the program does not stay in the network")
+    miriam.found.clear()
+    pc.start()
+    expect(until(lambda: miriam.found) and pc.read("quickshare", "on"), "after a new start it is there again")
+    line = miriam.connect(port)
+    miriam.offer(line, files={"a": b"1"})
+    until(lambda: notes.find("wants to send"))
+    miriam.gone.clear()
+    pc.call("quickshare", "setOn", False)
+    expect(closed() and until(lambda: asking() == {}) and line.gone() and until(lambda: miriam.gone), "switched off, nobody finds it any more")
+    pc.call("quickshare", "watch", True)
+    miriam.show()
+    until(lambda: "Miriam" in devices())
+    miriam.received.clear()
+    pc.command("quickshare", "Miriam", folder + "/trip/a.txt")
+    expect(until(lambda: miriam.received == {"a.txt": b"a"}), "but it can still send")
+    for device in (miriam, ben, hidden):
         device.close()
 
 
@@ -1540,6 +1816,8 @@ def web_share(pc, phone, desktop):
     expect(pc.read("web", "link") != link and len(pc.read("web", "items")) == 4 and ask("GET", root)[0] == 404, "sharing again makes a new link")
     pc.call("web", "clear")
     expect(not pc.read("web", "on") and pc.read("web", "items") == [], "everything can be thrown away")
+    pc.call("web", "add", [f"{folder}/photo.png"])
+    expect(not pc.read("web", "on") and len(pc.read("web", "items")) == 1, "what is only chosen is not open for anybody yet")
     phone.say("ping")
     expect(pc.read("phone", "connected"), "the phone has not noticed anything")
 
@@ -2474,6 +2752,12 @@ def connection_check(pc, phone, desktop):
     pc.call("checkup", "openFirewall")
     expect(until(lambda: any("any port 53317" in line for line in pc.lines())), "LocalSend needs a gap of its own")
     pc.command("test-set", "localSend", "false")
+    pc.command("test-set", "quickShare", "true")
+    expect(pc.read("checkup", "firewall") != "", "with something else switched on it is asked again")
+    pc.call("checkup", "openFirewall", True)
+    line = next(line for line in reversed(pc.lines()) if "firewall " in line)
+    expect("any port 47821" in line and "any port 5353" in line and "53317" not in line, "for Quick Share as well, and for finding each other")
+    pc.command("test-set", "quickShare", "false")
     places = [entry["place"] for entry in pc.read("checkup", "list")]
     expect(places == sorted(places), "in a fixed order")
 

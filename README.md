@@ -124,12 +124,18 @@ put a file on the PC.
 **Rules:** when the phone is away, comes back, rings, is charged or when the PC is locked, something happens on the other side.
 For example: lock the PC when the phone is away for three minutes.
 
-**Share with any device:** a QR code opens a page with your files in any browser of the same network, and others can send you
-something there. This page is not encrypted, ends after ten minutes and is only there when you start it.
+**Share with any device:** the page "Share" shows the devices nearby that have no Symbolon and sends them files, folders,
+links and texts.
 
-**LocalSend:** the PC can also exchange files and texts with every device that has the app
-[LocalSend](https://localsend.org), without pairing. It is a switch on the page "Share", and off at first. Each time somebody
-sends something, the PC asks first. A firewall has to let port 53317 in for this, for UDP and TCP.
+- **Quick Share** is on every newer Android phone. Open it there and let everyone nearby see the phone, then it appears on the
+  PC. A phone that does not appear can scan a code instead. Both sides show the same PIN.
+- **LocalSend** is a free app for iPhones, Windows, Macs and others, see [localsend.org](https://localsend.org).
+- **Any browser:** a QR code opens a page with your files, and others can send you something there. This page is not encrypted,
+  ends after ten minutes and is only there when you open it.
+
+So that others can send something to the PC, there is a switch each for Quick Share and LocalSend. Both are off at first, and
+the PC asks each time before anything arrives. A firewall has to let in port 5353 (UDP) and 47821 (TCP) for Quick Share, and
+port 53317 (UDP and TCP) for LocalSend. A button on the page does that.
 
 ## How it looks
 
@@ -151,6 +157,7 @@ widgets, sharing and the clipboard button. The buttons for music and volume work
 | `symbolon ring` | Lets the phone ring |
 | `symbolon screen` | Shows the screen of the phone |
 | `symbolon share FILE…` | Shares files by QR code |
+| `symbolon quickshare DEVICE FILE…` | Sends files with Quick Share |
 | `symbolon localsend DEVICE FILE…` | Sends files with LocalSend |
 | `symbolon panel` | Opens the small panel, useful for a shortcut |
 | `symbolon --help` | Everything else |

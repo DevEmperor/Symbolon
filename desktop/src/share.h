@@ -14,6 +14,9 @@ namespace symbolon {
 
 class Desktop;
 
+// One that may be opened with a click: no other program starts with it than a browser, a mail program or a map.
+bool isLink(const QString &text);
+
 class Share : public QObject {
     Q_OBJECT
 public:

@@ -358,3 +358,26 @@ certificate of a PC at home.
 | `GET /SECRET/all` | everything as one ZIP |
 | `GET /SECRET/small/ID` | a small picture |
 | `POST /SECRET/up?name=NAME` | takes the body as a file, if this is allowed: 200, or 403, 411, 500 and 507 with the reason |
+
+## Sharing with Quick Share
+
+This is not part of the protocol of Symbolon. Nobody has published how Quick Share works, so this is a list of what the PC
+program relies on. It comes from the notes of [NearDrop](https://github.com/grishka/NearDrop/blob/master/PROTOCOL.md) and was
+compared with [rquickshare](https://github.com/Martichou/rquickshare). No code was taken from either of them. The code is in
+`desktop/src/quickline.cpp` (the line), `quickshare.cpp` (what goes over it), `mdns.cpp` and `platform/linux/beacon.cpp` (finding
+each other). `desktop/tests/quickshare.py` is a phone for the tests that shares nothing with the program.
+
+1. **Finding each other:** whoever can receive something offers the service `_FC9F5ED42C8A._tcp` by multicast DNS, on port 47821
+   of this PC. The name and the kind of the device are in the text `n=`. Phones do so while Quick Share is open on them, or
+   after somebody close by has said over Bluetooth that there is something to share (service data `fe2c`).
+2. **Keys:** the one who sends connects and says who it is. Then both agree on keys with UKEY2 (P-256, with a promise of the
+   second message in the first one). A PIN of four digits comes from the same secret.
+3. **Messages:** AES-256-CBC and HMAC-SHA256, with a number that counts up in each direction. A wrong one ends the connection.
+4. **Who are you:** devices of the same Google account know each other by certificates. This PC has none and always says so.
+5. **What there is:** names, sizes and kinds of everything. The other side accepts or declines, then the files come in pieces of
+   512 KB.
+6. **The code:** the link behind the QR code holds a public key. A phone that has scanned it shows itself with a value made from
+   that key. The PC proves with a signature that the code was its own, and the phone takes everything without a question.
+
+What is missing on purpose: other ways than the network the PC is in (Bluetooth, Wi-Fi Direct, a hotspot of its own), and
+everything that needs a Google account.

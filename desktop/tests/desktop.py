@@ -24,6 +24,7 @@ class Service:
         self.owner = Gio.bus_own_name_on_connection(self.connection, name or self.NAME, Gio.BusNameOwnerFlags.NONE, None, None)
 
     def called(self, connection, sender, path, interface, method, arguments, invocation):
+        self.caller = sender
         try:
             result = getattr(self, method)(*arguments.unpack())
         except Exception as error:  # the caller shall see it, not wait for it
@@ -170,6 +171,29 @@ class ScreenSaver(Service):
 
     def GetActive(self):
         return False
+
+
+class Bluez(Service):
+    """A Bluetooth adapter that only remembers what it is to say: its kind, and the data by service."""
+
+    NAME = "org.bluez"
+    PATH = "/org/bluez/hci0"
+    XML = """<interface name="org.bluez.LEAdvertisingManager1">
+        <method name="RegisterAdvertisement"><arg type="o"/><arg type="a{sv}"/></method>
+        <method name="UnregisterAdvertisement"><arg type="o"/></method>
+    </interface>"""
+
+    def __init__(self):
+        self.said = None
+        super().__init__()
+
+    def RegisterAdvertisement(self, path, options):
+        everything = self.connection.call_sync(self.caller, path, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", ("org.bluez.LEAdvertisement1",)),
+                                               GLib.VariantType("(a{sv})"), Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
+        self.said = everything["Type"], everything["ServiceData"]
+
+    def UnregisterAdvertisement(self, path):
+        self.said = None
 
 
 class Desktop:

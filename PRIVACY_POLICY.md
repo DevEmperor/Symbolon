@@ -10,10 +10,10 @@ DevEmperor. Questions: contact@devemperor.net
 - Your data goes from your phone to the PCs you have paired, and back. It goes nowhere else.
 - There is no account, no server, no advertising, no analytics and no crash reporting.
 - The connection is encrypted. Only devices you have paired yourself can use it.
-- There are two exceptions, both off until you switch them on. "Share with any device" shows files you choose to any device in
-  your network that has the link. This page is not encrypted, and ends after ten minutes or when you stop it. "LocalSend"
-  exchanges files with devices in your network that use the app of that name. This is encrypted, and you are asked before
-  anything arrives.
+- The exception is the page "Share with any device" of the PC program, which sends what you choose to devices you have not
+  paired. It uses Quick Share or LocalSend. Both are encrypted, and you are asked before anything arrives on the PC. Or it
+  opens a page for browsers in your network that have the link. This page is not encrypted, and ends after ten minutes or when
+  you stop it.
 
 ## What is sent to your PC
 
@@ -88,11 +88,17 @@ app whether it was right. The app never sees the fingerprint or the PIN.
 To find a PC, the app sends a short question to the devices in your Wi-Fi. It contains a random number, and nothing about
 you or your phone.
 
-## LocalSend
+## Quick Share and LocalSend
 
-This is a switch in the PC program and off at first. While it is on, the PC tells the devices in its network its name, that it
-runs Linux and a fingerprint of its certificate, so that they can find it and send something. The certificate is stored on the
-PC. The program shows the names of the devices that answer and forgets them when it ends.
+These are two switches in the PC program, both off at first. While they are on, the PC tells the devices in its network its
+name, so that they can find it and send something. With Quick Share this comes with random numbers that are new each time the
+program starts, with LocalSend also with the word Linux and a fingerprint of a certificate that is stored on the PC. The program
+shows the names of the devices that answer and forgets them when it ends.
+
+While the page is open, the PC asks its network which devices are there. If you have chosen something to send, it also says so
+over Bluetooth for a few minutes, with a random number and without a name, because phones only show themselves after that.
+The device you send something to gets to know the name of the PC. Symbolon does not use a Google account for Quick Share and
+sends nothing to Google.
 
 ## Your choices
 

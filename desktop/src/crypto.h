@@ -30,6 +30,12 @@ Bytes hkdf(View secret, View salt, std::string_view info, size_t length);
 // Whether the owner of the P-256 key has signed the text (ECDSA with SHA-256, in DER).
 bool verify(const PublicKey &key, View text, View signature);
 
+// What Quick Share uses besides: AES-256-CBC with padding, and AES-128-GCM with the nonce before and the tag after the text.
+std::array<uint8_t, 64> sha512(View text);
+Bytes cbcSeal(View key, View start, View plain);
+std::optional<Bytes> cbcOpen(View key, View start, View sealed);
+std::optional<Bytes> gcmOpen(View key, View header, View sealed);
+
 // A P-256 key pair that lives for one pairing or one session.
 class KeyPair {
 public:
@@ -37,6 +43,8 @@ public:
     const PublicKey &publicKey() const { return m_public; }
     // Empty if the other key is not a valid point on the curve.
     std::optional<Key> agree(const PublicKey &other) const;
+    // ECDSA with SHA-256: both numbers with 32 bytes each.
+    std::array<uint8_t, 64> sign(View text) const;
 
 private:
     std::shared_ptr<EVP_PKEY> m_key;

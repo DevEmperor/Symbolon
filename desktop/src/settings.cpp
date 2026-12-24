@@ -17,7 +17,8 @@ const QVariantHash kDefaults = {
     {QStringLiteral("recentFolders"), QStringList()},          // where files were moved to, the latest first
     {QStringLiteral("openLinks"), true},
     {QStringLiteral("waitFor"), 24},                           // hours that something waits for a phone that is away, -1 for ever, 0 not at all
-    {QStringLiteral("localSend"), false},                      // can be found by LocalSend in the network
+    {QStringLiteral("quickShare"), false},                     // can be found by phones with Quick Share in the network
+    {QStringLiteral("localSend"), false},                      // and by LocalSend
     {QStringLiteral("clipboardToPhone"), true},
     {QStringLiteral("clipboardFromPhone"), true},
     {QStringLiteral("showNotifications"), true},

@@ -34,7 +34,8 @@ public:
 
     Q_INVOKABLE void look();
     Q_INVOKABLE void measure();  // the way to the current phone
-    Q_INVOKABLE void openFirewall();  // asks for the password of an administrator
+    // Asks for the password of an administrator. `sharing` also lets through what devices without Symbolon say to be found
+    Q_INVOKABLE void openFirewall(bool sharing = false);
 
 signals:
     void changed();

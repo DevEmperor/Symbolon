@@ -23,6 +23,7 @@
 #include "power.h"
 #include "programs.h"
 #include "qritem.h"
+#include "quickshare.h"
 #include "quiet.h"
 #include "rules.h"
 #include "screenshow.h"
@@ -289,12 +290,14 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_web = std::make_unique<WebShare>(m_services, WebShare::Around{[this] { return addresses(); }, [this] { return pcName(); }, [this] { return m_settings->downloadFolder(); }, m_options.port ? m_options.port : kPort}, this);
     m_web->setObjectName(QStringLiteral("web"));
     m_channel->setWebHandler([this](PlainSocket &socket, const QString &address) { m_web->serve(socket, address); });
-    LocalSend::Around around{[this] { return pcName(); }, [this] { return m_settings->downloadFolder(); }};
-    if (m_options.port)
-        around.port = static_cast<quint16>(m_options.port + 2);
-    around.onlyHere = m_services.dryRun;
+    // the tests have ports of their own
+    const auto port = [this](int usual, int own) { return static_cast<quint16>(m_options.port ? m_options.port + own : usual); };
+    Exchange::Around around{[this] { return pcName(); }, [this] { return m_settings->downloadFolder(); }, port(53317, 2), m_services.dryRun};
     m_localSend = std::make_unique<LocalSend>(m_services, around, this);
     m_localSend->setObjectName(QStringLiteral("localsend"));
+    around.port = port(kPort + 1, 3);
+    m_quickShare = std::make_unique<QuickShare>(m_services, around, port(5353, 3), this);
+    m_quickShare->setObjectName(QStringLiteral("quickshare"));
 
     m_pairingTimeout.setSingleShot(true);
     m_pairingTimeout.setInterval(10 * 60 * 1000);
@@ -319,6 +322,7 @@ App::~App()
     m_mirrorWindow.reset();
     m_panel.reset();
     m_window.reset();
+    m_quickShare.reset();
     m_localSend.reset();
     m_dolphin.reset();
     m_laser.reset();
@@ -778,7 +782,7 @@ void App::createTray()
     forPhone(tr("Send the clipboard"), [this](Phone *phone) { m_share->sendClipboard(phone); });
     forPhone(tr("Ring the phone"), [](Phone *phone) { phone->ring(!phone->ringing()); });
     m_menu->addSeparator();
-    connect(m_menu->addAction(tr("Share by QR code…")), &QAction::triggered, this, [this] { showPage(QStringLiteral("share")); });
+    connect(m_menu->addAction(tr("Share with any device…")), &QAction::triggered, this, [this] { showPage(QStringLiteral("share")); });
     m_quietAction = m_menu->addAction(tr("No pop-ups for an hour"));
     m_quietAction->setCheckable(true);
     connect(m_quietAction, &QAction::triggered, this, [this](bool on) { on ? m_quiet->pause(60) : m_quiet->resume(); });
@@ -848,6 +852,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name, QObject *c
     window->rootContext()->setContextProperty(QStringLiteral("rules"), m_rules.get());
     window->rootContext()->setContextProperty(QStringLiteral("web"), m_web.get());
     window->rootContext()->setContextProperty(QStringLiteral("localSend"), m_localSend.get());
+    window->rootContext()->setContextProperty(QStringLiteral("quickShare"), m_quickShare.get());
     window->rootContext()->setContextProperty(QStringLiteral("checkup"), m_checkup.get());
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());

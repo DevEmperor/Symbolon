@@ -124,11 +124,11 @@ TlsSocket::~TlsSocket()
     ::close(m_fd);
 }
 
-std::unique_ptr<TlsSocket> TlsSocket::connect(const QHostAddress &address, quint16 port, const TlsIdentity &identity, int seconds)
+int dial(const QHostAddress &address, quint16 port, int seconds)
 {
     const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0)
-        return {};
+        return -1;
     setTime(fd, seconds);
     sockaddr_in to{};
     to.sin_family = AF_INET;
@@ -136,9 +136,15 @@ std::unique_ptr<TlsSocket> TlsSocket::connect(const QHostAddress &address, quint
     to.sin_addr.s_addr = htonl(address.toIPv4Address());
     if (::connect(fd, reinterpret_cast<sockaddr *>(&to), sizeof to) != 0) {
         ::close(fd);
-        return {};
+        return -1;
     }
-    return std::make_unique<TlsSocket>(fd, identity, false);
+    return fd;
+}
+
+std::unique_ptr<TlsSocket> TlsSocket::connect(const QHostAddress &address, quint16 port, const TlsIdentity &identity, int seconds)
+{
+    const int fd = dial(address, port, seconds);
+    return fd < 0 ? nullptr : std::make_unique<TlsSocket>(fd, identity, false);
 }
 
 bool TlsSocket::handshake() { return SSL_do_handshake(m_ssl) == 1; }

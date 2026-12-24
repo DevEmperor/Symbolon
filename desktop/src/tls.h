@@ -13,6 +13,9 @@ typedef struct ssl_st SSL;
 
 namespace symbolon {
 
+// A connection that waits this long at most, also later on. -1 if nobody answers.
+int dial(const QHostAddress &address, quint16 port, int seconds);
+
 class TlsIdentity {
 public:
     // Reads what text() has written; makes a new one if there is nothing or it cannot be read.
@@ -39,6 +42,7 @@ public:
     // Nothing if nobody answers there.
     static std::unique_ptr<TlsSocket> connect(const QHostAddress &address, quint16 port, const TlsIdentity &identity, int seconds);
 
+    int line() const { return m_fd; }
     bool handshake();
     QString fingerprint() const;   // of the other side
     qint64 read(char *out, qint64 most);

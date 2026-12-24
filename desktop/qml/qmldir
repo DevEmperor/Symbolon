@@ -21,6 +21,7 @@ Line 1.0 Line.qml
 MirrorTools 1.0 MirrorTools.qml
 Missing 1.0 Missing.qml
 NavItem 1.0 NavItem.qml
+NearbyCard 1.0 NearbyCard.qml
 Note 1.0 Note.qml
 NoticeLine 1.0 NoticeLine.qml
 QuickPanel 1.0 QuickPanel.qml

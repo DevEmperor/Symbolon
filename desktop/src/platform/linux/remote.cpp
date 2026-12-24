@@ -5,6 +5,7 @@
 #include "commands.h"
 #include "dolphin.h"
 #include "localsend.h"
+#include "quickshare.h"
 #include "notes.h"
 #include "phonefiles.h"
 #include "share.h"
@@ -58,8 +59,10 @@ QString Remote::help()
         "  screen             Shows the screen of the phone in a window\n"
         "  panel              Opens the small panel of the tray, or closes it. Useful for a shortcut\n"
         "  share [FILE...]    Shares files with any device, by a QR code\n"
+        "  quickshare [DEVICE FILE...]\n"
+        "                     Sends files to a phone with Quick Share, or lists the ones nearby\n"
         "  localsend [DEVICE FILE...]\n"
-        "                     Sends files to a device with LocalSend, or lists the ones nearby\n");
+        "                     The same with LocalSend\n");
 }
 
 int Remote::run(const QStringList &command)
@@ -257,19 +260,21 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         }
         return files;
     };
-    if (name == QLatin1String("localsend")) {
-        LocalSend *const local = m_app->localSend();
-        if (!local->on()) {
+    if (name == QLatin1String("quickshare") || name == QLatin1String("localsend")) {
+        const bool quick = name == QLatin1String("quickshare");
+        Exchange *const way = quick ? static_cast<Exchange *>(m_app->quickShare()) : m_app->localSend();
+        if (!quick && !way->on()) {
             answer = QStringLiteral("LocalSend is switched off. The switch is in the window, under “Share with any device”.\n");
             return 1;
         }
-        local->refresh();
-        const QVariantList devices = local->devices();
+        way->refresh();
+        const QVariantList devices = way->devices();
         if (rest.isEmpty()) {
             for (const QVariant &device : devices)
                 answer += device.toMap()[QStringLiteral("name")].toString() + u'\n';
             if (devices.isEmpty())
-                answer = QStringLiteral("No device has answered yet. Try again in a moment.\n");
+                answer = quick ? QStringLiteral("No device has answered yet. Open Quick Share on the phone and try again in a moment.\n")
+                               : QStringLiteral("No device has answered yet. Try again in a moment.\n");
             return devices.isEmpty() ? 1 : 0;
         }
         const auto found = std::ranges::find_if(devices, [&rest](const QVariant &device) { return device.toMap()[QStringLiteral("name")].toString().compare(rest.first(), Qt::CaseInsensitive) == 0; });
@@ -279,7 +284,7 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         }
         const auto files = filesOf(rest.mid(1));
         if (files)
-            local->send(found->toMap()[QStringLiteral("key")].toString(), *files);
+            way->send(found->toMap()[QStringLiteral("key")].toString(), *files);
         return files ? 0 : 1;
     }
 
@@ -288,6 +293,8 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         if (!files)
             return 1;
         m_app->web()->add(*files);
+        if (!files->isEmpty())
+            m_app->web()->start();
         m_app->showPage(QStringLiteral("share"));
         return 0;
     }

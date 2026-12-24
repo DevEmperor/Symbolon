@@ -21,15 +21,15 @@ AbstractButton {
         Rectangle {
             id: sign
             anchors.verticalCenter: parent.verticalCenter
-            width: 34
-            height: 34
-            radius: 10
+            width: 38
+            height: 38
+            radius: 11
             color: visit.entry.incoming ? Theme.phone : Theme.pc
             Icon { anchors.centerIn: parent; iconName: visit.entry.incoming ? "receive" : "send"; size: 17; color: visit.entry.incoming ? Theme.phoneMark : Theme.pcMark }
         }
         Column {
             id: labels
-            anchors { left: sign.right; leftMargin: 12; right: more.left; rightMargin: 8; verticalCenter: parent.verticalCenter; verticalCenterOffset: bar.visible ? -3 : 0 }
+            anchors { left: sign.right; leftMargin: 14; right: more.left; rightMargin: 8; verticalCenter: parent.verticalCenter; verticalCenterOffset: bar.visible ? -3 : 0 }
             spacing: 1
             Text { width: parent.width; text: visit.entry.name; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; elide: Text.ElideMiddle }
             Text { width: parent.width; text: visit.entry.detail; textFormat: Text.PlainText; color: visit.entry.state === "failed" ? Theme.warning : Theme.textFaint; font.pixelSize: 12; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
@@ -47,7 +47,7 @@ AbstractButton {
         Rectangle {
             id: bar
             visible: visit.entry.state === "running"
-            anchors { left: sign.right; leftMargin: 12; right: more.left; rightMargin: 8; bottom: parent.bottom; bottomMargin: 3 }
+            anchors { left: sign.right; leftMargin: 14; right: more.left; rightMargin: 8; bottom: parent.bottom; bottomMargin: 3 }
             height: 4
             radius: 2
             color: Theme.surfacePressed

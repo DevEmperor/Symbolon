@@ -174,4 +174,19 @@ bool nearby(const QString &address)
     return false;
 }
 
+QList<QNetworkInterface> networksAround(bool onlyHere)
+{
+    QList<QNetworkInterface> found;
+    for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
+        const auto flags = interface.flags();
+        const bool here = flags.testFlag(QNetworkInterface::IsLoopBack);
+        // a VPN does not have to know the name of this PC
+        if (!flags.testFlag(QNetworkInterface::IsUp) || here != onlyHere || (!here && (!flags.testFlag(QNetworkInterface::CanMulticast) || flags.testFlag(QNetworkInterface::IsPointToPoint))))
+            continue;
+        if (std::ranges::any_of(interface.addressEntries(), [](const QNetworkAddressEntry &entry) { return entry.ip().protocol() == QAbstractSocket::IPv4Protocol; }))
+            found += interface;
+    }
+    return found;
+}
+
 }  // namespace symbolon

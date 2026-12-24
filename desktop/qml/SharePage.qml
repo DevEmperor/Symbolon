@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Symbolon
 
-// Files and a text for devices without Symbolon: a QR code opens a page in their browser
+// Files and a text for devices without Symbolon: straight to those nearby, or by a QR code that opens a page in any browser
 Item {
     id: page
     readonly property bool empty: web.items.length === 0 && web.text.length === 0 && !web.receive && !writing
@@ -10,15 +10,9 @@ Item {
     property bool writing: false
     readonly property string time: Math.floor(web.left / 60) + ":" + String(web.left % 60).padStart(2, "0")
 
-    Component.onCompleted: {
-        localSend.watch(true)
-        checkup.look()
-    }
-    Component.onDestruction: localSend.watch(false)
+    Component.onCompleted: checkup.look()
 
     function drop(urls) { web.add(urls) }
-    // text and the wish to receive something only become a page with the button
-    function begin() { web.start() }
 
     PageTitle {
         id: head
@@ -127,7 +121,7 @@ Item {
                             TextButton { text: page.wide ? "10 more minutes" : "10 min"; iconName: "plus"; onClicked: web.more() }
                         }
                     }
-                    TextButton { visible: !web.on; text: "Share"; iconName: "qr"; emphasized: true; onClicked: page.begin() }
+                    TextButton { visible: !web.on; text: "Open for any browser"; iconName: "qr"; emphasized: true; onClicked: web.start() }
                 }
 
                 // --- for whom -----------------------------------------------------------------------------------
@@ -140,7 +134,7 @@ Item {
                         Icon { anchors.horizontalCenter: parent.horizontalCenter; iconName: "globe"; size: 38; color: Theme.textFaint }
                         Text {
                             width: parent.width
-                            text: page.wide ? "Phones, tablets and PCs without Symbolon open it in their browser" : "Any browser"
+                            text: !page.wide ? "Any browser" : page.empty ? "To devices nearby at once, and to all others through their browser" : "A QR code opens it in the browser of any device in the same network"
                             color: Theme.textDim
                             font.pixelSize: 13
                             lineHeight: 1.2
@@ -201,11 +195,7 @@ Item {
                 ]
             }
 
-            Note {
-                visible: page.empty
-                width: parent.width
-                text: "The other device has to be in the same network. It scans a code, and everything here appears in its browser. The page ends after ten minutes. It is not encrypted, so better use a paired phone for anything secret in a foreign Wi-Fi"
-            }
+            NearbyCard { width: parent.width }
 
             // --- the parts ---------------------------------------------------------------------------------------
             Card {
@@ -294,17 +284,23 @@ Item {
                 }
             }
 
-            // --- LocalSend ---------------------------------------------------------------------------------------
+            // --- being found ---------------------------------------------------------------------------------------
             Card {
                 width: parent.width
-                title: "LocalSend"
-                iconName: "wifi"
-                tools: IconButton { visible: localSend.on; iconName: "sync"; tip: "Look again"; onClicked: localSend.refresh() }
-
+                title: "Let others find this PC"
+                iconName: "receive"
                 Toggle {
                     width: parent.width
-                    text: "Find devices with LocalSend, and be found by them"
-                    detail: "A free app for phones and computers of all kinds. Whoever sends something to this PC has to be let in every time"
+                    text: "Quick Share"
+                    detail: "For Android phones, which have it already. Sending to them works without this switch"
+                    checked: quickShare.on
+                    onToggled: quickShare.on = checked
+                }
+                Note { visible: quickShare.problem.length > 0; width: parent.width; text: quickShare.problem }
+                Toggle {
+                    width: parent.width
+                    text: "LocalSend"
+                    detail: "For iPhones, Windows and Macs with the free app LocalSend. Sending to them needs this switch, too"
                     checked: localSend.on
                     onToggled: {
                         localSend.on = checked
@@ -312,80 +308,12 @@ Item {
                     }
                 }
                 Note { visible: localSend.problem.length > 0; width: parent.width; text: localSend.problem }
-
-                Rectangle {
-                    visible: localSend.asking.title !== undefined
-                    width: parent.width
-                    height: visible ? asked.height + 28 : 0
-                    radius: 14
-                    color: Theme.phone
-                    Column {
-                        id: asked
-                        anchors { left: parent.left; right: parent.right; margins: 16; verticalCenter: parent.verticalCenter }
-                        spacing: 6
-                        Text { width: parent.width; text: localSend.asking.title ?? ""; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold; wrapMode: Text.Wrap }
-                        Text { width: parent.width; text: localSend.asking.detail ?? ""; textFormat: Text.PlainText; color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.Wrap; maximumLineCount: 8; elide: Text.ElideRight }
-                        Flow {
-                            width: parent.width
-                            topPadding: 6
-                            spacing: 8
-                            TextButton { text: localSend.asking.text ? "Copy" : "Accept"; iconName: localSend.asking.text ? "copy" : "check"; emphasized: true; onClicked: localSend.answer(true) }
-                            TextButton { text: localSend.asking.text ? "Close" : "Decline"; onClicked: localSend.answer(false) }
-                        }
-                    }
-                }
-
-                Repeater {
-                    model: SyncedList { key: "key"; list: localSend.devices }
-                    Line {
-                        required property var modelData
-                        text: modelData.name
-                        detail: modelData.detail
-                        iconName: modelData.icon
-                        plate: modelData.small ? Theme.phone : Theme.pc
-                        iconColor: modelData.small ? Theme.phoneMark : Theme.pcMark
-                        clickable: false
-                        IconButton { visible: modelData.usable; anchors.verticalCenter: parent.verticalCenter; iconName: "clipboard"; tip: "Send the text on the clipboard"; onClicked: localSend.sendClipboard(modelData.key) }
-                        TextButton {
-                            visible: modelData.usable
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: web.items.length === 1 ? "Send the file" : web.items.length > 1 ? "Send " + web.items.length + " files" : "Choose files"
-                            iconName: "send"
-                            onClicked: web.items.length > 0 ? localSend.send(modelData.key, web.urls()) : localSend.chooseFiles(modelData.key)
-                        }
-                    }
-                }
-                Row {
-                    visible: localSend.on && localSend.devices.length === 0
-                    spacing: 12
-                    height: 40
-                    BusyDots { anchors.verticalCenter: parent.verticalCenter }
-                    Text { anchors.verticalCenter: parent.verticalCenter; width: all.width - 90; text: "Open LocalSend on the other device, in the same network"; color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.WordWrap }
-                }
-
-                // it may well let the phone through, and still not this
-                Line {
-                    visible: localSend.on && localSend.devices.length === 0 && checkup.firewall.length > 0
-                    text: "Nobody appears?"
-                    detail: checkup.firewall + " may keep them away. Let LocalSend through for devices in your own network"
-                    iconName: "warning"
-                    plate: Theme.plate
-                    iconColor: Theme.accent
-                    clickable: false
-                    TextButton { anchors.verticalCenter: parent.verticalCenter; text: "Let it through"; onClicked: checkup.openFirewall() }
-                }
-
-                Repeater {
-                    model: SyncedList { key: "key"; list: localSend.visits }
-                    VisitLine {
-                        required property var modelData
-                        entry: modelData
-                        stoppable: true
-                        onOpened: localSend.open(modelData.key)
-                        onFolderWanted: localSend.showInFolder(modelData.key)
-                        onStopped: localSend.cancel(modelData.key)
-                    }
-                }
+                Note { width: parent.width; text: "Whoever sends something to this PC has to be let in every time" }
+            }
+            Note {
+                visible: page.empty || web.on
+                width: parent.width
+                text: "The page for browsers ends after ten minutes. It is not encrypted, so better use a paired phone or a device nearby for anything secret in a foreign Wi-Fi"
             }
         }
     }

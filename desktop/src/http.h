@@ -3,6 +3,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QNetworkInterface>
 #include <QString>
 
 #include <functional>
@@ -35,5 +36,7 @@ QByteArray httpStatus(int status);
 
 // Nobody from outside: the same network, or this PC itself.
 bool nearby(const QString &address);
+// Where devices can be found by speaking to all of them at once. `onlyHere` (tests) is this PC alone.
+QList<QNetworkInterface> networksAround(bool onlyHere);
 
 }  // namespace symbolon

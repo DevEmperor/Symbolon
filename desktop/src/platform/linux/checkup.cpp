@@ -47,6 +47,12 @@ bool ufwIsOn()
 Checkup::Checkup(const Services &services, Phones *phones, Around around, QObject *parent) : QObject(parent), m_services(services), m_phones(phones), m_around(std::move(around))
 {
     connect(phones, &Phones::connected, this, [this] { m_reached = true; });
+    connect(services.settings, &Settings::changed, this, [this](const QString &key) {
+        if (key != QLatin1String("quickShare") && key != QLatin1String("localSend"))
+            return;
+        m_opened = false;  // but not yet for this one
+        emit changed();
+    });
 }
 
 void Checkup::put(int place, const QString &id, State state, const QString &title, const QString &text, const QString &action)
@@ -157,10 +163,14 @@ void Checkup::askDesktop()
         put(8, QStringLiteral("clipboard"), State::Warning, tr("The clipboard is only sent by hand"), tr("This desktop hides it from programs in the background"));
 }
 
-void Checkup::openFirewall()
+void Checkup::openFirewall(bool sharing)
 {
     QStringList lines;
     QStringList ports{QString::number(m_around.port)};
+    if (sharing)
+        ports += QStringLiteral("5353");
+    if (m_services.settings->on("quickShare"))
+        ports += QString::number(kPort + 1);
     if (m_services.settings->on("localSend"))
         ports += QStringLiteral("53317");
     const bool firewalld = m_firewall == QLatin1String("firewalld");
