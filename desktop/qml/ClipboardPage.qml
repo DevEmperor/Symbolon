@@ -118,7 +118,7 @@ Item {
                             id: tools
                             visible: note.hovered || note.visualFocus || cell.clip.pinned
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            IconButton { visible: note.hovered && app.current.connected; iconName: "send"; iconSize: 16; tip: "Send to the phone"; onClicked: share.sendClip(app.current, cell.clip.id) }
+                            IconButton { visible: note.hovered && app.current !== null; iconName: "send"; iconSize: 16; tip: "Send to the phone"; onClicked: share.sendClip(app.current, cell.clip.id) }
                             IconButton { visible: note.hovered; iconName: "trash"; iconSize: 16; tip: "Remove"; onClicked: clips.remove(cell.clip.id) }
                             IconButton { iconName: "pin"; iconSize: 16; tip: cell.clip.pinned ? "Unpin" : "Pin"; tint: cell.clip.pinned ? Theme.accent : "transparent"; onClicked: clips.pin(cell.clip.id, !cell.clip.pinned) }
                         }

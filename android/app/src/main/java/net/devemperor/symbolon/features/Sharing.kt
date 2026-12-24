@@ -17,6 +17,9 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -29,6 +32,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.math.min
@@ -132,19 +136,35 @@ class Sharing(hub: Hub) : Feature(hub) {
     fun sendText(pc: PcLink, text: String) {
         val link = Regex("https?://\\S+").find(text)?.value
         // "Look at this: https://…" is what many apps share when the user shares a link
-        if (link != null && text.length < link.length + 300) {
-            pc.send("link", JSONObject().put("url", link))
-            toast(context.getString(R.string.link_opened, pc.pc.name))
-        } else {
-            pc.send("text", JSONObject().put("text", text.take(1_000_000)))
-            toast(context.getString(R.string.text_sent, pc.pc.name))
-        }
+        val isLink = link != null && text.length < link.length + 300
+        val type = if (isLink) "link" else "text"
+        val body = if (isLink) JSONObject().put("url", link) else JSONObject().put("text", text.take(1_000_000))
+        toast(when {
+            pc.connected -> {
+                pc.send(type, body)
+                context.getString(if (isLink) R.string.link_opened else R.string.text_sent, pc.pc.name)
+            }
+            hub.outbox.keep(pc, type, body, if (isLink) link else text) -> context.getString(R.string.waiting_begun, pc.pc.name)
+            else -> context.getString(R.string.not_connected)
+        })
     }
 
     // --- sending --------------------------------------------------------------------------------------------
 
     class Source(val name: String, val size: Long, val time: Long, val file: AssetFileDescriptor) : Closeable {
         override fun close() = runCatching { file.close() }.let { }
+
+        /** From its beginning, also for the second time. */
+        fun open(): FileInputStream {
+            val own = file.parcelFileDescriptor.dup()
+            try {
+                Os.lseek(own.fileDescriptor, file.startOffset, OsConstants.SEEK_SET)
+            } catch (e: ErrnoException) {
+                // a pipe only goes forward, and what comes out of it has its own beginning
+                if (e.errno != OsConstants.ESPIPE) throw IOException(e).also { own.close() }
+            }
+            return ParcelFileDescriptor.AutoCloseInputStream(own)
+        }
     }
 
     /** Opens the files at once: the permission to read them ends with the screen that shared them. Blocks. */
@@ -175,9 +195,10 @@ class Sharing(hub: Hub) : Feature(hub) {
     }
 
     /** What this app has made itself: a photo or a scan. Blocks. */
-    fun sendOwn(pc: PcLink, files: List<File>) = send(pc, files.filter { it.length() > 0 }.map {
-        Source(it.name, it.length(), it.lastModified(), AssetFileDescriptor(ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY), 0, it.length()))
-    }, asked = asked.also { asked = null } == pc.id)
+    fun sendOwn(pc: PcLink, files: List<File>) = send(pc, files.filter { it.length() > 0 }.map(::source), asked = asked.also { asked = null } == pc.id)
+
+    private fun source(file: File) =
+        Source(file.name, file.length(), file.lastModified(), AssetFileDescriptor(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY), 0, file.length()))
 
     /** The PC that waits for a photo or a scan. */
     @Volatile private var asked: String? = null
@@ -194,43 +215,61 @@ class Sharing(hub: Hub) : Feature(hub) {
         pc.send("picture-asked", JSONObject().put("how", how))
     }
 
+    /** Sends files, or keeps them until the PC is back. Blocks while they are copied for that. */
     fun send(pc: PcLink, sources: List<Source>, asked: Boolean = false) {
         if (sources.isEmpty()) return toast(context.getString(R.string.files_unreadable))
         val title = if (sources.size == 1) sources[0].name else context.resources.getQuantityString(R.plurals.files, sources.size, sources.size)
+        val patient = hub.outbox.patient
+        if (!pc.connected) {
+            val kept = hub.outbox.keep(pc, title, sources)
+            return toast(if (kept) context.getString(R.string.waiting_begun, pc.pc.name) else context.getString(if (patient) R.string.phone_full else R.string.not_connected))
+        }
         val transfer = begin(Transfer(numbers.incrementAndGet(), title, false, sources.sumOf { it.size }), pc.pc.name)
         thread(name = "send") {
-            run(transfer) {
-                val list = JSONArray()
-                for (source in sources) list.put(JSONObject().put("name", source.name).put("size", source.size).put("time", source.time))
-                pc.openStream(JSONObject().put("kind", "files").put("files", list).put("asked", asked)).use { stream ->
-                    hold(transfer.id, stream)
-                    val buffer = ByteArray(SecureSocket.PIECE)
-                    for (source in sources) source.file.createInputStream().use { input ->
-                        var left = source.size
-                        while (left > 0) {
-                            val n = fill(input, buffer, left)
-                            if (n <= 0) throw IOException(context.getString(R.string.files_unreadable))
-                            try {
-                                stream.write(buffer, n)
-                            } catch (e: IOException) {
-                                // a PC that does not want any more says why before it hangs up
-                                val reason = runCatching { stream.readMessage().text("error") }.getOrDefault("")
-                                throw if (reason.isEmpty()) e else Refused(reason)
-                            }
-                            left -= n
-                            advance(transfer.id, n)
-                        }
-                    }
-                    val answer = stream.readMessage()
-                    if (!answer.body.optBoolean("ok")) throw Refused(answer.text("error"))
-                }
-                emptyList()
-            }
+            val end = run(transfer, patient) { write(pc, transfer, sources, asked, again = false) }
+            if (end == End.LOST && patient) hub.outbox.keep(pc, title, sources, tries = 1)
             sources.forEach(Source::close)
         }
     }
 
-    private fun fill(input: FileInputStream, buffer: ByteArray, left: Long): Int {
+    /** What has waited for the PC. Blocks until it is over. */
+    fun sendWaiting(pc: PcLink, item: Waiting, files: List<File>): End {
+        val sources = runCatching { files.map(::source) }.getOrElse { return End.REFUSED }
+        val transfer = begin(Transfer(numbers.incrementAndGet(), item.title, false, sources.sumOf { it.size }), pc.pc.name)
+        val end = run(transfer, item.tries + 1 < Waiting.MOST_TRIES) { write(pc, transfer, sources, asked = false, again = item.tries > 0) }
+        sources.forEach(Source::close)
+        return end
+    }
+
+    private fun write(pc: PcLink, transfer: Transfer, sources: List<Source>, asked: Boolean, again: Boolean): List<Uri> {
+        val list = JSONArray()
+        for (source in sources) list.put(JSONObject().put("name", source.name).put("size", source.size).put("time", source.time))
+        pc.openStream(JSONObject().put("kind", "files").put("files", list).put("asked", asked).put("again", again)).use { stream ->
+            hold(transfer.id, stream)
+            val buffer = ByteArray(SecureSocket.PIECE)
+            for (source in sources) source.open().use { input ->
+                var left = source.size
+                while (left > 0) {
+                    val n = fill(input, buffer, left)
+                    if (n <= 0) throw Refused(context.getString(R.string.files_unreadable))
+                    try {
+                        stream.write(buffer, n)
+                    } catch (e: IOException) {
+                        // a PC that does not want any more says why before it hangs up
+                        val reason = runCatching { stream.readMessage().text("error") }.getOrDefault("")
+                        throw if (reason.isEmpty()) e else Refused(reason)
+                    }
+                    left -= n
+                    advance(transfer.id, n)
+                }
+            }
+            val answer = stream.readMessage()
+            if (!answer.body.optBoolean("ok")) throw Refused(answer.text("error"))
+        }
+        return emptyList()
+    }
+
+    private fun fill(input: InputStream, buffer: ByteArray, left: Long): Int {
         var at = 0
         val most = min(buffer.size.toLong(), left).toInt()
         while (at < most) {
@@ -249,9 +288,10 @@ class Sharing(hub: Hub) : Feature(hub) {
         val files = (0 until list.length()).map(list::getJSONObject)
         val title = if (files.size == 1) files[0].getString("name").substringAfterLast('/') else context.resources.getQuantityString(R.plurals.files, files.size, files.size)
         val transfer = begin(Transfer(numbers.incrementAndGet(), title, true, files.sumOf { it.getLong("size") }), pc.pc.name)
-        run(transfer) {
+        val again = request.body.optBoolean("again")
+        run(transfer, patient = false) {
             hold(transfer.id, stream)
-            val saved = runCatching { files.map { save(it, stream, transfer.id) } }.onFailure {
+            val saved = runCatching { files.map { save(it, stream, transfer.id, again) } }.onFailure {
                 runCatching { stream.writeMessage(Message(JSONObject().put("ok", false).put("error", reason(it, true)))) }
             }.getOrThrow()
             stream.writeMessage(Message(JSONObject().put("ok", true)))
@@ -290,12 +330,14 @@ class Sharing(hub: Hub) : Feature(hub) {
         toast(context.getString(if (moved.all { it != null }) R.string.files_saved else R.string.files_not_saved))
     }
 
-    private fun save(file: JSONObject, stream: SecureSocket, transfer: Int): Uri {
+    /** [again]: the connection was lost the first time, and what has arrived by then does not need to be there twice. */
+    private fun save(file: JSONObject, stream: SecureSocket, transfer: Int, again: Boolean): Uri {
         val path = file.getString("name").split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
         val name = path.lastOrNull() ?: "file"
         val folder = (listOf(Environment.DIRECTORY_DOWNLOADS) + path.dropLast(1)).joinToString("/")
         val resolver = context.contentResolver
         forgetDeleted(folder, name)
+        val known = if (again) known(folder, name).firstOrNull() else null
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
@@ -318,6 +360,10 @@ class Sharing(hub: Hub) : Feature(hub) {
                     advance(transfer, piece.size)
                 }
             }
+            if (known != null && same(known, uri)) {
+                resolver.delete(uri, null, null)
+                return known
+            }
             val finished = ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
                 file.optLong("time").takeIf { it > 0 }?.let { put(MediaStore.MediaColumns.DATE_MODIFIED, it / 1000) }
@@ -330,16 +376,39 @@ class Sharing(hub: Hub) : Feature(hub) {
         }
     }
 
+    /** The files that are called like this, and that this app has saved. */
+    private fun known(folder: String, name: String): List<Uri> {
+        val downloads = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val columns = "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?"
+        return runCatching {
+            context.contentResolver.query(downloads, arrayOf(MediaStore.MediaColumns._ID), columns, arrayOf("$folder/", name), null)!!.use { rows ->
+                generateSequence { if (rows.moveToNext()) ContentUris.withAppendedId(downloads, rows.getLong(0)) else null }.toList()
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** The same file, to the last byte? */
+    private fun same(one: Uri, other: Uri): Boolean = runCatching {
+        val resolver = context.contentResolver
+        resolver.openInputStream(one)!!.use { a ->
+            resolver.openInputStream(other)!!.use { b ->
+                val first = ByteArray(256 * 1024)
+                val second = ByteArray(256 * 1024)
+                var same: Boolean
+                do {
+                    val n = fill(a, first, Long.MAX_VALUE)
+                    same = n == fill(b, second, Long.MAX_VALUE) && first.contentEquals(second)
+                } while (same && n == first.size)
+                same
+            }
+        }
+    }.getOrDefault(false)
+
     /** Some tools delete files without telling Android. Its list then blocks the name for the next file that is called the same. */
     private fun forgetDeleted(folder: String, name: String) {
         val resolver = context.contentResolver
-        val downloads = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        val columns = "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?"
         runCatching {
-            val known = resolver.query(downloads, arrayOf(MediaStore.MediaColumns._ID), columns, arrayOf("$folder/", name), null)!!.use { rows ->
-                generateSequence { if (rows.moveToNext()) ContentUris.withAppendedId(downloads, rows.getLong(0)) else null }.toList()
-            }
-            for (uri in known) {
+            for (uri in known(folder, name)) {
                 val gone = runCatching { resolver.openFileDescriptor(uri, "r")?.close() }.exceptionOrNull() is FileNotFoundException
                 if (gone) resolver.delete(uri, null, null)
             }
@@ -364,8 +433,12 @@ class Sharing(hub: Hub) : Feature(hub) {
     /** When the last piece went over the network. */
     private val moved = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
-    /** Does the work and notes how it ended. [work] returns what can be opened afterwards. */
-    private fun run(transfer: Transfer, work: () -> List<Uri>) {
+    /** [LOST] is worth another try. */
+    enum class End { DONE, CANCELLED, REFUSED, LOST }
+
+    /** Does the work and notes how it ended. [work] returns what can be opened afterwards. If it is [patient], nothing is said about a lost connection, because it goes on later. */
+    private fun run(transfer: Transfer, patient: Boolean, work: () -> List<Uri>): End {
+        var end = End.DONE
         @Suppress("WakelockTimeout")
         wakeLock.acquire()
         moved[transfer.id] = SystemClock.elapsedRealtime()
@@ -383,8 +456,12 @@ class Sharing(hub: Hub) : Feature(hub) {
             }
         } catch (e: Exception) {
             change(transfer.id) {
-                if (it.state == Transfer.State.CANCELLED) it
-                else it.copy(state = Transfer.State.FAILED, error = reason(e, it.incoming))
+                if (it.state == Transfer.State.CANCELLED) it.also { end = End.CANCELLED }
+                else it.copy(state = Transfer.State.FAILED, error = reason(e, it.incoming)).also { end = if (e is Refused || e !is IOException) End.REFUSED else End.LOST }
+            }
+            if (patient && end == End.LOST) {
+                transfers.update { list -> list.filter { it.id != transfer.id } }
+                Notes.cancel(context, "transfer-${transfer.id}")
             }
         } finally {
             watch.cancel()
@@ -397,6 +474,7 @@ class Sharing(hub: Hub) : Feature(hub) {
             }
             shown.remove(transfer.id)
         }
+        return end
     }
 
     /** An app that came from the PC: Android asks whether it may be installed. If it may not be asked now, the notification does. */

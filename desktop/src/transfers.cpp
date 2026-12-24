@@ -1,6 +1,7 @@
 #include "transfers.h"
 
 #include "notifier.h"
+#include "store.h"
 
 #include <QBuffer>
 #include <QCoreApplication>
@@ -14,6 +15,7 @@
 #include <QFileInfo>
 #include <QImageReader>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QLocale>
 #include <QPointer>
 #include <QStorageInfo>
@@ -38,9 +40,9 @@ void sendAll(const QList<LocalFile> &files, SecureSocket &socket, TransferJob &j
     const auto lost = [&] {
         const auto answer = socket.readMessage();
         const QString reason = answer ? answer->text("error") : QString();
-        job.finish(TransferJob::Failed, reason.isEmpty() ? QCoreApplication::translate("Transfer", "The connection was lost") : reason);
+        reason.isEmpty() ? job.lose(QCoreApplication::translate("Transfer", "The connection was lost")) : job.finish(TransferJob::Failed, reason);
     };
-    if (!socket.writeMessage({{{QStringLiteral("kind"), QStringLiteral("files")}, {QStringLiteral("files"), list}}, {}}))
+    if (!socket.writeMessage({{{QStringLiteral("kind"), QStringLiteral("files")}, {QStringLiteral("files"), list}, {QStringLiteral("again"), job.tries > 1}}, {}}))
         return lost();
     QByteArray piece(SecureSocket::kPiece, Qt::Uninitialized);
     for (const LocalFile &entry : files) {
@@ -59,10 +61,27 @@ void sendAll(const QList<LocalFile> &files, SecureSocket &socket, TransferJob &j
         }
     }
     const auto answer = socket.readMessage();
-    if (answer && answer->body[QStringLiteral("ok")].toBool())
+    if (!answer)
+        job.lose(QCoreApplication::translate("Transfer", "The connection was lost"));
+    else if (answer->body[QStringLiteral("ok")].toBool())
         job.finish(TransferJob::Done);
     else
-        job.finish(TransferJob::Failed, answer ? answer->text("error") : QCoreApplication::translate("Transfer", "The connection was lost"));
+        job.finish(TransferJob::Failed, answer->text("error"));
+}
+
+// The same file, to the last byte?
+bool same(const QString &one, const QString &other)
+{
+    QFile a(one);
+    QFile b(other);
+    if (!QFileInfo(other).isFile() || !a.open(QIODevice::ReadOnly) || !b.open(QIODevice::ReadOnly) || a.size() != b.size())
+        return false;
+    while (!a.atEnd()) {
+        const QByteArray piece = a.read(1 << 20);
+        if (piece.isEmpty() || piece != b.read(1 << 20))
+            return false;
+    }
+    return true;
 }
 
 namespace fs = std::filesystem;
@@ -111,7 +130,10 @@ QString noteOf(const Transfer *transfer) { return QStringLiteral("transfer-%1").
 void TransferJob::cancel()
 {
     const std::scoped_lock lock(mutex);
-    int expected = Running;
+    int expected = Waiting;
+    if (state.compare_exchange_strong(expected, Cancelled))
+        return;
+    expected = Running;
     if (!state.compare_exchange_strong(expected, Cancelled))
         return;
     if (socket)
@@ -130,6 +152,12 @@ void TransferJob::finish(State end, const QString &reason)
         error = reason;
 }
 
+void TransferJob::lose(const QString &reason)
+{
+    lost = true;
+    finish(Failed, reason);
+}
+
 bool TransferJob::attach(SecureSocket *now)
 {
     const std::scoped_lock lock(mutex);
@@ -146,6 +174,8 @@ Transfer::Transfer(std::shared_ptr<TransferJob> job, QObject *parent) : QObject(
 QString Transfer::title() const
 {
     const QStringList &names = m_job->names;
+    if (!m_job->body.isEmpty())
+        return names.value(0);
     return names.size() == 1 ? names.first().section(u'/', -1) : tr("%n files", nullptr, static_cast<int>(names.size()));
 }
 
@@ -155,6 +185,7 @@ QString Transfer::state() const
     case TransferJob::Done: return QStringLiteral("done");
     case TransferJob::Failed: return QStringLiteral("failed");
     case TransferJob::Cancelled: return QStringLiteral("cancelled");
+    case TransferJob::Waiting: return QStringLiteral("waiting");
     default: return QStringLiteral("running");
     }
 }
@@ -164,7 +195,11 @@ double Transfer::progress() const { return m_job->total > 0 ? double(m_done) / d
 QString Transfer::detail() const
 {
     switch (m_state) {
+    case TransferJob::Waiting:
+        return tr("Waits for %1").arg(m_job->whom);
     case TransferJob::Done:
+        if (!m_job->body.isEmpty())
+            return tr("Sent, %1").arg(QLocale().toString(m_ended.time(), QLocale::ShortFormat));
         return (incoming() ? tr("Received, %1") : tr("Sent, %1")).arg(sizeText(m_job->total)) + QStringLiteral(", ") + QLocale().toString(m_ended.time(), QLocale::ShortFormat);
     case TransferJob::Failed: {
         const std::scoped_lock lock(m_job->mutex);
@@ -216,6 +251,8 @@ void Transfer::refresh()
         return;
     const int state = m_job->state;
     m_done = m_job->done;
+    if (state == TransferJob::Waiting)
+        return begin(TransferJob::Waiting);
     const qint64 time = m_began.msecsTo(QDateTime::currentDateTime());
     if (time - m_lastTime >= 700) {
         const double now = double(m_done - m_lastDone) * 1000 / double(time - m_lastTime);
@@ -229,6 +266,25 @@ void Transfer::refresh()
         emit ended();
     }
     emit changed();
+}
+
+void Transfer::begin(TransferJob::State state)
+{
+    m_job->state = state;
+    m_state = state;
+    m_done = m_lastDone = m_lastTime = 0;
+    m_speed = 0;
+    m_began = QDateTime::currentDateTime();
+    emit changed();
+}
+
+void Transfer::cancel()
+{
+    m_job->cancel();
+    if (!waiting())
+        return;
+    m_state = TransferJob::Cancelled;
+    emit ended();
 }
 
 void Transfer::open() const
@@ -258,7 +314,215 @@ Transfers::Transfers(Phone *phone) : Feature(phone)
     });
     m_newsTimer.setSingleShot(true);
     connect(&m_newsTimer, &QTimer::timeout, this, [this] { say({}); });
+    m_flush.setSingleShot(true);
+    connect(&m_flush, &QTimer::timeout, this, &Transfers::flush);
+    m_hourly.setInterval(std::chrono::minutes(20));
+    connect(&m_hourly, &QTimer::timeout, this, &Transfers::expire);
+    m_hourly.start();
+    load();
 }
+
+// --- what waits until the phone is back -------------------------------------------------------------------------
+
+namespace {
+constexpr int kMostWaiting = 200;
+constexpr int kMostTries = 5;
+}  // namespace
+
+QString Transfers::file() const { return m_services.settings->folder() + QStringLiteral("/waiting-%1.json").arg(m_phone->hexId()); }
+
+bool Transfers::mayWait() const
+{
+    return m_services.settings->value(QStringLiteral("waitFor")).toInt() != 0
+        && std::ranges::count_if(m_list, [](const QObject *object) { return static_cast<const Transfer *>(object)->waiting(); }) < kMostWaiting;
+}
+
+void Transfers::connected()
+{
+    // the phone first says who it is and what it can do
+    m_flush.start(700);
+}
+
+void Transfers::flush()
+{
+    expire();
+    if (!m_phone->connected())
+        return;
+    // files one after the other, the oldest first
+    bool busy = std::ranges::any_of(m_list, [](const QObject *object) {
+        const auto *transfer = static_cast<const Transfer *>(object);
+        return transfer->running() && !transfer->incoming();
+    });
+    for (qsizetype i = m_list.size() - 1; i >= 0; --i) {
+        auto *transfer = static_cast<Transfer *>(m_list[i]);
+        if (!transfer->waiting())
+            continue;
+        const std::shared_ptr<TransferJob> &job = transfer->job();
+        if (!job->body.isEmpty()) {
+            m_phone->send(job->body[QStringLiteral("type")].toString(), job->body, job->blob);
+            transfer->begin(TransferJob::Running);
+            job->finish(TransferJob::Done);
+        } else if (!busy) {
+            busy = true;
+            start(transfer);
+        }
+    }
+    m_timer.start();
+    emit changed();
+}
+
+void Transfers::start(Transfer *transfer)
+{
+    const std::shared_ptr<TransferJob> &job = transfer->job();
+    QList<QUrl> urls;
+    for (const QString &source : std::as_const(job->sources))
+        urls += QUrl::fromLocalFile(source);
+    const QList<LocalFile> files = localFiles(urls);
+    transfer->begin(TransferJob::Running);
+    job->names.clear();
+    job->paths.clear();
+    job->total = 0;
+    job->done = 0;
+    job->lost = false;
+    ++job->tries;
+    for (const LocalFile &file : files) {
+        job->names += file.name;
+        job->paths += file.path;
+        job->total += file.size;
+    }
+    m_timer.start();
+    if (job->since > 0)
+        save();
+    if (files.isEmpty()) {
+        job->names = {QFileInfo(job->sources.value(0)).fileName()};
+        return job->finish(TransferJob::Failed, tr("It is not there any more"));
+    }
+    m_services.channel->openStream(
+        m_phone->id(),
+        [files, job](SecureSocket &socket) {
+            if (job->attach(&socket))
+                sendAll(files, socket, *job);
+        },
+        [job] { job->lose(QCoreApplication::translate("Transfer", "The phone did not answer")); });
+}
+
+void Transfers::wait(Transfer *transfer)
+{
+    const std::shared_ptr<TransferJob> &job = transfer->job();
+    job->whom = m_phone->name();
+    transfer->begin(TransferJob::Waiting);
+    save();
+    emit changed();
+    Notifier::Note note{.id = QStringLiteral("waiting-") + m_phone->hexId(),
+                        .title = tr("%1 is not there").arg(m_phone->name()),
+                        .body = tr("%1 is sent as soon as it is back").arg(transfer->title()),
+                        .actions = {{QStringLiteral("cancel"), tr("Do not send")}},
+                        .transient = true};
+    note.activated = [transfer = QPointer(transfer)](const QString &, const QString &) {
+        if (transfer && transfer->waiting())
+            transfer->cancel();
+    };
+    m_services.notifier->show(note);
+}
+
+bool Transfers::sendMessage(const QString &title, const QString &type, QJsonObject body, const QByteArray &blob)
+{
+    if (m_phone->connected()) {
+        send(type, body, blob);
+        return true;
+    }
+    if (!mayWait()) {
+        m_services.warn(tr("Nothing was sent"), tr("%1 is not connected").arg(m_phone->name()));
+        return false;
+    }
+    if (type == QLatin1String("clipboard")) {
+        // only what was copied last is of any use
+        for (QObject *object : QObjectList(m_list)) {
+            if (auto *old = static_cast<Transfer *>(object); old->waiting() && old->job()->body[QStringLiteral("type")].toString() == type)
+                drop(old);
+        }
+    }
+    const auto job = std::make_shared<TransferJob>();
+    body[QStringLiteral("type")] = type;
+    job->names = {title.simplified().left(120)};
+    job->body = body;
+    job->blob = blob;
+    job->since = QDateTime::currentMSecsSinceEpoch();
+    wait(add(job));
+    return true;
+}
+
+void Transfers::drop(Transfer *transfer)
+{
+    m_list.removeOne(transfer);
+    transfer->deleteLater();
+    save();
+    emit changed();
+}
+
+void Transfers::expire()
+{
+    const int hours = m_services.settings->value(QStringLiteral("waitFor")).toInt();
+    if (hours < 0)
+        return;
+    const qint64 oldest = QDateTime::currentMSecsSinceEpoch() - hours * qint64(3'600'000);
+    for (QObject *object : QObjectList(m_list)) {
+        auto *transfer = static_cast<Transfer *>(object);
+        if (!transfer->waiting() || transfer->job()->since >= oldest)
+            continue;
+        m_services.notifier->show({.id = noteOf(transfer), .title = tr("%1 was not sent").arg(transfer->title()), .body = tr("%1 was not there in time").arg(m_phone->name())});
+        drop(transfer);
+    }
+}
+
+void Transfers::load()
+{
+    QFile file(this->file());
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    for (const QJsonValue value : QJsonDocument::fromJson(file.readAll()).array()) {
+        const auto job = std::make_shared<TransferJob>();
+        job->names = {value[QStringLiteral("title")].toString()};
+        job->sources = value[QStringLiteral("files")].toVariant().toStringList();
+        job->body = value[QStringLiteral("body")].toObject();
+        job->blob = QByteArray::fromBase64(value[QStringLiteral("blob")].toString().toLatin1());
+        job->since = value[QStringLiteral("since")].toInteger();
+        job->tries = value[QStringLiteral("tries")].toInt();
+        job->whom = m_phone->name();
+        if (job->sources.isEmpty() == job->body.isEmpty())
+            continue;
+        add(job)->begin(TransferJob::Waiting);
+    }
+    // some of it may be too old by now
+    m_flush.start(1500);
+}
+
+void Transfers::save() const
+{
+    QJsonArray list;
+    for (qsizetype i = m_list.size() - 1; i >= 0; --i) {
+        const auto *transfer = static_cast<const Transfer *>(m_list[i]);
+        const std::shared_ptr<TransferJob> &job = transfer->job();
+        if (job->since == 0 || (!transfer->waiting() && !transfer->running()))
+            continue;
+        QJsonObject entry{{QStringLiteral("title"), transfer->title()}, {QStringLiteral("since"), job->since}, {QStringLiteral("tries"), job->tries}};
+        if (job->body.isEmpty())
+            entry[QStringLiteral("files")] = QJsonArray::fromStringList(job->sources);
+        else
+            entry[QStringLiteral("body")] = job->body;
+        if (!job->blob.isEmpty())
+            entry[QStringLiteral("blob")] = QString::fromLatin1(job->blob.toBase64());
+        list.append(entry);
+    }
+    if (list.isEmpty()) {
+        QFile::remove(file());
+        return;
+    }
+    QDir().mkpath(m_services.settings->folder());
+    writePrivate(file(), QJsonDocument(list).toJson(QJsonDocument::Compact));
+}
+
+void Transfers::forget() { QFile::remove(file()); }
 
 // --- photos and scans the phone is asked for ------------------------------------------------------------------
 
@@ -348,22 +612,19 @@ void Transfers::sendFiles(const QList<QUrl> &urls)
         return;
     if (files.isEmpty())
         return m_services.warn(tr("Nothing was sent"), tr("There are no files in it"));
-    if (!m_phone->connected())
+    if (!m_phone->connected() && !mayWait())
         return m_services.warn(tr("Nothing was sent"), tr("%1 is not connected").arg(m_phone->name()));
     const auto job = std::make_shared<TransferJob>();
-    for (const LocalFile &file : files) {
+    for (const LocalFile &file : files)
         job->names += file.name;
-        job->paths += file.path;
-        job->total += file.size;
-    }
-    m_services.channel->openStream(
-        m_phone->id(),
-        [files, job](SecureSocket &socket) {
-            if (job->attach(&socket))
-                sendAll(files, socket, *job);
-        },
-        [job] { job->finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The phone did not answer")); });
-    add(job);
+    for (const QUrl &url : urls)
+        job->sources += QFileInfo(url.toLocalFile()).absoluteFilePath();
+    if (mayWait())
+        job->since = QDateTime::currentMSecsSinceEpoch();
+    Transfer *transfer = add(job);
+    if (!m_phone->connected())
+        return wait(transfer);
+    start(transfer);
 }
 
 void Transfers::chooseFiles()
@@ -378,7 +639,7 @@ void Transfers::chooseFiles()
 void Transfers::clear()
 {
     for (QObject *object : std::exchange(m_list, {})) {
-        if (static_cast<Transfer *>(object)->running())
+        if (const auto *transfer = static_cast<Transfer *>(object); transfer->running() || transfer->waiting())
             m_list.append(object);
         else
             object->deleteLater();
@@ -399,6 +660,8 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
     if (QStorageInfo(folder).bytesAvailable() < job->total)
         return refuse(QCoreApplication::translate("Transfer", "There is not enough space on the PC"));
 
+    // the connection was lost the first time: what has arrived by then does not need to be there twice
+    const bool again = request.body[QStringLiteral("again")].toBool();
     QHash<QString, QString> folders;  // a folder that exists already gets a new name, once for all its files
     for (const QJsonValue value : request.body[QStringLiteral("files")].toArray()) {
         const QJsonObject entry = value.toObject();
@@ -406,12 +669,13 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
         if (const qsizetype slash = name.indexOf(u'/'); slash > 0) {
             const QString top = name.left(slash);
             if (!folders.contains(top))
-                folders[top] = freeName(folder, top);
+                folders[top] = again ? top : freeName(folder, top);
             name = folders[top] + name.mid(slash);
             QDir().mkpath(QFileInfo(folder + u'/' + name).path());
-        } else {
-            name = freeName(folder, name);
         }
+        const QString known = folder + u'/' + name;
+        if (again || !name.contains(u'/'))
+            name = freeName(folder, name);
         const QString path = folder + u'/' + name;
         QFile file(path + QStringLiteral(".part"));
         if (!file.open(QIODevice::WriteOnly))
@@ -433,7 +697,10 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
         if (const qint64 time = entry[QStringLiteral("time")].toInteger(); time > 0)
             file.setFileTime(QDateTime::fromMSecsSinceEpoch(time), QFileDevice::FileModificationTime);
         file.close();
-        if (!arrived || !written || !file.rename(path)) {
+        if (again && arrived && written && path != known && same(file.fileName(), known)) {
+            file.remove();
+            name = known.mid(folder.size() + 1);
+        } else if (!arrived || !written || !file.rename(path)) {
             file.remove();
             if (!arrived)
                 return job->finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The connection was lost"));
@@ -441,7 +708,7 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
                                   : QCoreApplication::translate("Transfer", "There is not enough space on the PC"));
         }
         const std::scoped_lock lock(job->mutex);
-        job->paths += path;
+        job->paths += folder + u'/' + name;
         if (const QString entry = folder + u'/' + name.section(u'/', 0, 0); !job->entries.contains(entry))
             job->entries += entry;
     }
@@ -454,8 +721,10 @@ Transfer *Transfers::add(std::shared_ptr<TransferJob> job)
     auto *transfer = new Transfer(std::move(job), this);
     connect(transfer, &Transfer::ended, this, [this, transfer] { announce(transfer); });
     m_list.prepend(transfer);
-    while (m_list.size() > 40 && !static_cast<Transfer *>(m_list.last())->running())
-        m_list.takeLast()->deleteLater();
+    for (qsizetype i = m_list.size() - 1; i > 0 && m_list.size() > 40; --i) {
+        if (const auto *old = static_cast<Transfer *>(m_list[i]); !old->running() && !old->waiting())
+            m_list.takeAt(i)->deleteLater();
+    }
     m_timer.start();
     emit changed();
     return transfer;
@@ -463,6 +732,19 @@ Transfer *Transfers::add(std::shared_ptr<TransferJob> job)
 
 void Transfers::announce(Transfer *transfer)
 {
+    if (const std::shared_ptr<TransferJob> &job = transfer->job(); job->since > 0) {
+        if (transfer->state() == QLatin1String("failed") && job->lost && job->tries < kMostTries && mayWait()) {
+            // it goes on as soon as the phone is back, perhaps in a moment
+            m_flush.start(3000);
+            return wait(transfer);
+        }
+        job->since = 0;
+        // the next one that has waited
+        m_flush.start(0);
+        if (transfer->state() == QLatin1String("cancelled") && job->tries == 0)
+            return drop(transfer);
+        save();
+    }
     if (transfer->state() == QLatin1String("failed")) {
         m_services.notifier->show({.id = noteOf(transfer), .title = tr("%1 was not transferred").arg(transfer->title()), .body = transfer->detail()});
         return;

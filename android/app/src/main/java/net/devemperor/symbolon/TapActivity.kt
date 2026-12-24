@@ -49,9 +49,9 @@ class TapActivity : ComponentActivity() {
             lifecycleScope.launch {
                 if (uris.isNotEmpty()) {
                     val sources = withContext(Dispatchers.IO) { hub.sharing.openSources(uris) }
-                    if (!connected(link)) return@launch
-                    hub.sharing.send(link, sources)
-                    if (sources.isNotEmpty()) Tool.tell(hub, R.string.sending_to, link)
+                    if (!hub.outbox.patient && !connected(link)) return@launch
+                    withContext(Dispatchers.IO) { hub.sharing.send(link, sources) }
+                    if (link.connected && sources.isNotEmpty()) Tool.tell(hub, R.string.sending_to, link)
                 }
                 finish()
             }

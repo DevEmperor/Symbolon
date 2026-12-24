@@ -22,6 +22,12 @@ bool isLink(const QString &text)
     static const QRegularExpression pattern(QStringLiteral("^(https?://|mailto:|geo:)\\S+$"), QRegularExpression::CaseInsensitiveOption);
     return pattern.match(text.trimmed()).hasMatch();
 }
+
+QString nameOf(const QJsonObject &clipboard)
+{
+    const QString text = clipboard[QStringLiteral("text")].toString();
+    return text.isEmpty() ? Share::tr("Picture from the clipboard") : text;
+}
 }  // namespace
 
 Share::Share(const Services &services, Phones *phones, Desktop *desktop, QObject *parent)
@@ -108,10 +114,14 @@ void Share::sendClipboard(Phone *phone)
     readClipboard([phone = QPointer(phone), secret = m_desktop->clipboard()->holdsSecret()](QJsonObject body, const QByteArray &blob) {
         if (!phone || body.isEmpty())
             return;
-        if (secret)
-            body[QStringLiteral("secret")] = true;  // it is not to show it
         body[QStringLiteral("asked")] = true;  // the phone says that it has arrived
-        phone->send(QStringLiteral("clipboard"), body, blob);
+        if (secret) {
+            // it is not to show it, and nothing secret waits on the disk of this PC
+            body[QStringLiteral("secret")] = true;
+            phone->send(QStringLiteral("clipboard"), body, blob);
+        } else {
+            phone->transfers()->sendMessage(nameOf(body), QStringLiteral("clipboard"), body, blob);
+        }
     });
 }
 
@@ -126,19 +136,17 @@ void Share::sendClip(Phone *phone, const QString &id)
         return;
     QJsonObject body = image.isEmpty() ? QJsonObject{{QStringLiteral("text"), text}} : QJsonObject{{QStringLiteral("image"), type}};
     body[QStringLiteral("asked")] = true;
-    phone->send(QStringLiteral("clipboard"), body, image);
+    phone->transfers()->sendMessage(nameOf(body), QStringLiteral("clipboard"), body, image);
 }
 
 void Share::sendText(Phone *phone, const QString &text)
 {
     if (!phone || text.trimmed().isEmpty())
         return;
-    if (isLink(text))
-        phone->send(QStringLiteral("link"), {{QStringLiteral("url"), text.trimmed()}});
-    else if (text.startsWith(QLatin1String("tel:")) || text.startsWith(QLatin1String("sms:")))
-        phone->send(QStringLiteral("link"), {{QStringLiteral("url"), text.trimmed()}});
+    if (isLink(text) || text.startsWith(QLatin1String("tel:")) || text.startsWith(QLatin1String("sms:")))
+        phone->transfers()->sendMessage(text, QStringLiteral("link"), {{QStringLiteral("url"), text.trimmed()}});
     else
-        phone->send(QStringLiteral("text"), {{QStringLiteral("text"), text}});
+        phone->transfers()->sendMessage(text, QStringLiteral("text"), {{QStringLiteral("text"), text}});
 }
 
 void Share::copy(const Clipboard::Content &content)

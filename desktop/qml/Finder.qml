@@ -19,12 +19,14 @@ Item {
             go("settings/connection", "Check the connection", "wifi", "speed test network firewall vpn problem trouble slow")
         ]
         const act = (text, icon, words, run) => list.push({ text: text, kind: "Action", icon: icon, words: words, run: run })
-        if (there) {
-            const name = phone.name
+        const name = phone ? phone.name : ""
+        if (phone) {
             act("Send files to " + name, "send", "share upload", () => phone.transfers.chooseFiles())
+            act("Send the clipboard", "clipboard", "copy paste", () => share.sendClipboard(phone))
+        }
+        if (there) {
             act("Take a photo on " + name, "camera", "picture camera", () => { app.page = "photos"; phone.transfers.ask("photo") })
             act("Scan a document with " + name, "scan", "pdf paper camera", () => { app.page = "photos"; phone.transfers.ask("scan") })
-            act("Send the clipboard", "clipboard", "copy paste", () => share.sendClipboard(phone))
             act(phone.ringing ? "Stop ringing" : "Ring " + name, "bell", "find lost where", () => phone.ring(!phone.ringing))
             act(phone.camera.state === "off" ? "Use the phone as camera" : "Stop the camera", "webcam", "webcam video", () => { if (phone.camera.state === "off") { app.page = "camera"; phone.camera.start() } else phone.camera.stop() })
             act(phone.microphone.state === "off" ? "Use the phone as microphone" : "Stop the microphone", "mic", "voice sound", () => { if (phone.microphone.state === "off") { app.page = "camera"; phone.microphone.start() } else phone.microphone.stop() })
@@ -82,7 +84,7 @@ Item {
         }
         rated.sort((a, b) => b[0] - a[0])
         // what was typed can also go to the phone
-        const more = there ? [{ text: "Copy “" + field.text + "” to the phone", kind: "Text", icon: "send", words: "", run: () => share.sendText(phone, field.text) }] : []
+        const more = phone ? [{ text: "Copy “" + field.text + "” to the phone", kind: "Text", icon: "send", words: "", run: () => share.sendText(phone, field.text) }] : []
         return rated.map(r => r[1]).concat(more)
     }
     function run(entry) {

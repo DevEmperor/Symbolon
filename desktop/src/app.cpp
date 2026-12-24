@@ -677,8 +677,10 @@ void App::forget(const QString &id)
     const Id gone = found->id;
     m_store.devices.erase(found);
     saveDevices();
-    if (const Phone *phone = m_phones->find(gone))
+    if (const Phone *phone = m_phones->find(gone)) {
         m_dolphin->forget(phone);
+        phone->transfers()->forget();
+    }
     m_channel->setDevices(m_store.devices);
     m_engine->removeDevice(gone);
     m_phones->remove(gone);

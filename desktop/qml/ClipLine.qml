@@ -67,7 +67,7 @@ AbstractButton {
             id: tools
             visible: line.hovered || line.visualFocus || line.activeFocus
             anchors { right: parent.right; rightMargin: -4; verticalCenter: parent.verticalCenter }
-            IconButton { visible: app.current && app.current.connected; iconName: "send"; iconSize: 16; tip: "Send to the phone"; onClicked: share.sendClip(app.current, line.clip.id) }
+            IconButton { visible: app.current !== null; iconName: "send"; iconSize: 16; tip: "Send to the phone"; onClicked: share.sendClip(app.current, line.clip.id) }
             IconButton { iconName: "pin"; iconSize: 16; tip: line.clip.pinned ? "Unpin" : "Pin"; tint: line.clip.pinned ? Theme.accent : "transparent"; onClicked: clips.pin(line.clip.id, !line.clip.pinned) }
         }
     }

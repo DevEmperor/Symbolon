@@ -28,7 +28,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "asked_pictures", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
 IN_VM = ["device_camera", "device_pad"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -47,9 +47,9 @@ from phone import expect
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")
 
 
-def upload(phone, files, asked=False):
+def upload(phone, files, asked=False, again=False):
     stream = Connection(phone.identity)
-    stream.send({"kind": "files", "asked": asked, "files": [{"name": n, "size": len(d), "time": 1_700_000_000_000} for n, d in files]})
+    stream.send({"kind": "files", "asked": asked, "again": again, "files": [{"name": n, "size": len(d), "time": 1_700_000_000_000} for n, d in files]})
     for _, data in files:
         if data:
             stream.write(data)
@@ -964,6 +964,101 @@ def asked_pictures(pc, phone, desktop):
 
     phone.say("picture-asked", how="off")
     expect(until(lambda: "switched off" in news()), "a phone that does not allow it says so")
+
+
+def waiting(pc, phone, desktop):
+    arrived = []
+
+    def take(stream, cut=0):
+        """What the phone does with files. With `cut` the connection breaks after so many bytes."""
+        request, got = stream.receive()[0], {}
+        if request["kind"] != "files":
+            # the first page wants to show the latest photos
+            again.streams.insert(0, functools.partial(take, cut=cut))
+            return stream.send({"ok": False, "error": "Not now"})
+        for file in request["files"]:
+            data = b""
+            while len(data) < file["size"]:
+                data += stream.read()
+                if cut and len(data) >= cut:
+                    stream.close()
+                    arrived.append((request["again"], None))
+                    return
+            got[file["name"]] = data
+        arrived.append((request["again"], got))
+        stream.send({"ok": True})
+
+    def states():
+        return [(t["title"], t["state"], t["detail"]) for t in pc.read("transfers", "list")]
+
+    os.makedirs(pc.folder + "/trip")
+    for name, size in (("one.txt", 10), ("trip/a.bin", 700_000), ("trip/b.txt", 3)):
+        with open(f"{pc.folder}/{name}", "wb") as file:
+            file.write(os.urandom(size))
+    phone.close()
+    until(lambda: not pc.read("phone", "connected"))
+    expect(pc.command("send", "one.txt")[0] == 0 and pc.command("send", "trip")[0] == 0 and pc.command("open", "https://example.org/a/b")[0] == 0 and pc.command("text", "hello", "you")[0] == 0, "everything can be sent while the phone is away")
+    expect(states() == [(name, "waiting", "Waits for Test phone") for name in ("hello you", "https://example.org/a/b", "2 files", "one.txt")], f"and waits: {states()}")
+    note = desktop.notifications.find("Test phone is not there")
+    expect(note and "hello you is sent as soon as it is back" in note["body"], "a notification says so")
+    desktop.notifications.press(note, "cancel")
+    expect(until(lambda: len(states()) == 3), "from there it can be called back")
+    expect(pc.command("ring")[0] == 1, "ringing cannot wait")
+    pc.stop()
+    kept = glob.glob(pc.folder + "/waiting-*.json")
+    expect(len(kept) == 1 and os.stat(kept[0]).st_mode & 0o777 == 0o600, "what waits is written down")
+    pc.start()
+    until(lambda: pc.read("app", "page") is not None, 5)
+    expect([s[1] for s in states()] == ["waiting"] * 3, "and still there after a restart")
+    pc.command("test-shot", "overview", pc.folder + "/away.png", "900", "800")
+
+    again = Phone(phone.identity)
+    again.streams += [take, take]
+    expect(until(lambda: len(arrived) == 2, 6), "when the phone is back, it all comes")
+    expect(len(arrived[0][1]["one.txt"]) == 10 and sorted(arrived[1][1]) == ["trip/a.bin", "trip/b.txt"] and again.wait("link")[0]["url"] == "https://example.org/a/b", "in the right order")
+    expect(until(lambda: [s[1] for s in states()] == ["done"] * 3) and not glob.glob(pc.folder + "/waiting-*.json"), f"and nothing waits any more: {states()}")
+
+    # lost in the middle
+    arrived.clear()
+    again.streams += [functools.partial(take, cut=300_000), take]
+    pc.command("send", "trip")
+    expect(until(lambda: len(arrived) == 2, 9) and arrived[0] == (False, None) and arrived[1][0] is True and len(arrived[1][1]["trip/a.bin"]) == 700_000, "a file that was cut off is sent once more")
+    expect(until(lambda: states()[0][1] == "done"), "and then it is there")
+    again.streams += [lambda stream: (stream.receive(), stream.send({"ok": False, "error": "The phone is full"}))]
+    pc.command("send", "one.txt")
+    expect(until(lambda: states()[0][1:] == ("failed", "The phone is full")), "if the phone says no, it is not asked again")
+
+    # the other way round: what has arrived already does not get a second copy
+    files = [("trip/x.txt", b"xx"), ("trip/y.txt", b"yy"), ("single.txt", b"s")]
+    upload(again, files)
+    upload(again, files, again=True)
+    expect(sorted(os.listdir(pc.downloads)) == ["single.txt", "trip"] and sorted(os.listdir(pc.downloads + "/trip")) == ["x.txt", "y.txt"], f"the same files once more after a lost connection: {os.listdir(pc.downloads)}")
+    upload(again, [("trip/x.txt", b"other"), ("single.txt", b"S")], again=True)
+    expect(sorted(os.listdir(pc.downloads)) == ["single (2).txt", "single.txt", "trip"] and sorted(os.listdir(pc.downloads + "/trip")) == ["x (2).txt", "x.txt", "y.txt"], "but what is different stays")
+    upload(again, files)
+    expect(sorted(os.listdir(pc.downloads)) == ["single (2).txt", "single (3).txt", "single.txt", "trip", "trip (2)"], "and what is sent twice on purpose is there twice")
+
+    # too late, or not wanted at all
+    again.close()
+    until(lambda: not pc.read("phone", "connected"))
+    pc.command("text", "late")
+    kept = glob.glob(pc.folder + "/waiting-*.json")[0]
+    pc.stop()
+    with open(kept) as file:
+        old = json.load(file)
+    old[0]["since"] -= 25 * 3_600_000
+    with open(kept, "w") as file:
+        json.dump(old, file)
+    pc.start()
+    until(lambda: pc.read("app", "page") is not None, 5)
+    expect(until(lambda: states() == [], 4) and desktop.notifications.find("late was not sent"), "after a day it is given up, and that is said")
+    pc.command("test-set", "waitFor", "0")
+    code, text = pc.command("text", "never")
+    expect(code == 1 and "not connected" in text and states() == [], "it can be switched off")
+    pc.command("test-set", "waitFor", "24")
+    pc.command("text", "for nobody")
+    pc.call("app", "forget", pc.read("phone", "id"))
+    expect(not glob.glob(pc.folder + "/waiting-*.json"), "a phone that was removed leaves nothing behind")
 
 
 def web_share(pc, phone, desktop):

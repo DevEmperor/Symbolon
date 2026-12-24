@@ -27,6 +27,7 @@ import net.devemperor.symbolon.features.Messages
 import net.devemperor.symbolon.features.Notes
 import net.devemperor.symbolon.features.Notifications
 import net.devemperor.symbolon.features.PcControl
+import net.devemperor.symbolon.features.Outbox
 import net.devemperor.symbolon.features.PcFiles
 import net.devemperor.symbolon.features.PcStatus
 import net.devemperor.symbolon.features.PhoneControl
@@ -85,6 +86,7 @@ class Hub(val app: Application) {
     val pcStatus = PcStatus(this)
     val clipboards = Clipboards(this)
     val sharing = Sharing(this)
+    val outbox = Outbox(this)
     val ringer = Ringer(this)
     val notifications = Notifications(this)
     val calls = Calls(this)
@@ -102,7 +104,7 @@ class Hub(val app: Application) {
     val notes = Notes(this)
     val speed = SpeedTest(this)
     private val features = listOf(
-        status, pcStatus, clipboards, sharing, ringer, notifications, calls, CallLog(this), messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
+        status, pcStatus, clipboards, sharing, outbox, ringer, notifications, calls, CallLog(this), messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
         Apps(this), photos, notes, speed,
     )
 
@@ -221,6 +223,7 @@ class Hub(val app: Application) {
         links.update { it - link }
         store.edit { remove("commands ${link.id}") }
         sharing.forget(link.id)
+        outbox.forget(link.id)
         terminals.forget(link.id)
         if (slides.pc.value == link.id) slides.end()
         savePcs()

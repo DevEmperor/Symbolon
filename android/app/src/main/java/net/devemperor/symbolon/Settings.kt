@@ -41,6 +41,8 @@ data class Settings(
     val battery: Boolean = true,
     /** Links from the PC open at once, not only after a tap on the notification. */
     val openLinks: Boolean = true,
+    /** So many hours, something waits for a PC that is away. -1 is for ever, 0 not at all. */
+    val waitFor: Int = 24,
     val notifications: Boolean = true,
     val calls: Boolean = true,
     val messages: Boolean = true,
@@ -94,6 +96,7 @@ data class Settings(
         putBoolean("clipboardOnOpen", clipboardOnOpen)
         putBoolean("battery", battery)
         putBoolean("openLinks", openLinks)
+        putInt("waitFor", waitFor)
         putBoolean("notifications", notifications)
         putBoolean("calls", calls)
         putBoolean("messages", messages)
@@ -135,6 +138,7 @@ data class Settings(
                 clipboardOnOpen = store.getBoolean("clipboardOnOpen", clipboardOnOpen),
                 battery = store.getBoolean("battery", battery),
                 openLinks = store.getBoolean("openLinks", openLinks),
+                waitFor = store.getInt("waitFor", waitFor),
                 notifications = store.getBoolean("notifications", notifications),
                 calls = store.getBoolean("calls", calls),
                 messages = store.getBoolean("messages", messages),

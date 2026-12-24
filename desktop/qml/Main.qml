@@ -152,7 +152,8 @@ Window {
         DropArea {
             id: drop
             anchors.fill: parent
-            enabled: !window.pairing && (app.current.connected || app.page === "share")
+            enabled: !window.pairing && (app.current !== null || app.page === "share")
+            readonly property bool there: app.current !== null && app.current.connected
             keys: ["text/uri-list"]
             // into the folder that is open, or simply to the phone
             readonly property bool intoFolder: app.page === "files" && app.current && app.current.files.path.length > 0
@@ -160,9 +161,9 @@ Window {
                 event.acceptProposedAction()
                 if (app.page === "share")
                     return web.add(event.urls)
-                if (app.page === "apps")
+                if (there && app.page === "apps")
                     return app.current.apps.install(event.urls)
-                if (intoFolder)
+                if (there && intoFolder)
                     return app.current.files.upload(event.urls)
                 app.current.transfers.sendFiles(event.urls)
                 app.page = "overview"

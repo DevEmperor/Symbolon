@@ -213,9 +213,11 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 
 ### Files
 
-* `{"kind":"files","files":[{"name","size","time"}],"asked"}`, then the contents one after the other in pieces of at most
-  256 KB. The receiver answers `{"ok":true}` or `{"ok":false,"error"}`. Names may contain folders (`a/b.txt`). The
-  receiver takes nothing that leads out of the target folder.
+* `{"kind":"files","files":[{"name","size","time"}],"asked","again"}`, then the contents one after the other in pieces of
+  at most 256 KB. The receiver answers `{"ok":true}` or `{"ok":false,"error"}`. Names may contain folders (`a/b.txt`). The
+  receiver takes nothing that leads out of the target folder. With `again`, the connection was lost the first time: a file
+  that is there already with the same content is not saved twice. Whoever sends keeps what it could not send, also over a
+  restart, and tries it when the other side is back. The other side does not need to know about that.
 * `{"kind":"browse"}`, then questions and answers in turn. The PC asks the phone: `roots`, `recent`, `list`, `stat`,
   `read`, `write`, `mkdir`, `delete`, `move`, `copy`, `thumb`. The phone asks the PC only for `list`, and only sees the
   home folder without hidden files.

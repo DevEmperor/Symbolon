@@ -418,6 +418,23 @@
     <string name="transfer_sent">Sent, %1$s</string>
     <string name="transfer_cancelled">Cancelled</string>
 
+    <!-- what waits for a PC that is away -->
+    <string name="waiting">Waiting for the PC</string>
+    <string name="waiting_begun">%1$s is not there. It is sent as soon as the PC is back</string>
+    <string name="waiting_link">Link</string>
+    <string name="waiting_text">Text</string>
+    <string name="waiting_remove">Do not send</string>
+    <string name="waiting_late">%1$s was not sent</string>
+    <string name="waiting_late_more">%1$s was not there in time</string>
+    <string name="waiting_for">When the PC is away</string>
+    <string name="waiting_never">Do not wait</string>
+    <string name="waiting_hour">1 hour</string>
+    <string name="waiting_day">1 day</string>
+    <string name="waiting_week">1 week</string>
+    <string name="waiting_ever">Always</string>
+    <string name="waiting_for_more">Files, links and texts wait this long and are sent as soon as it is back</string>
+    <string name="waiting_for_never">Nothing can be sent until it is back</string>
+
     <!-- sharing -->
     <string name="send_where">Send to</string>
     <string name="send_preparing">Connecting to the PC</string>

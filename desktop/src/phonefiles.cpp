@@ -164,7 +164,7 @@ PhoneFiles::~PhoneFiles()
     m_pool.clear();
     m_transferPool.clear();
     for (QObject *object : m_phone->transfers()->list())
-        static_cast<Transfer *>(object)->cancel();
+        static_cast<Transfer *>(object)->job()->cancel();  // what waits for the phone goes on waiting the next time
     m_pool.waitForDone();
     m_transferPool.waitForDone();
 }

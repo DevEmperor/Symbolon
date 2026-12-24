@@ -221,7 +221,13 @@ fun SharingSettings(model: AppModel, state: UiState) {
             Choice(R.string.feature_clipboard_open, R.string.feature_clipboard_open_more, s.clipboardOnOpen, R.drawable.ic_clipboard, Hue.PETROL) { on -> change { it.copy(clipboardOnOpen = on) } }
             PermissionChoice(R.string.feature_links, R.string.feature_links_more, s.openLinks, Permission.OVERLAY, icon = R.drawable.ic_link, hue = Hue.PETROL) { on -> change { it.copy(openLinks = on) } }
         }
-        Spacer(Modifier.height(10.dp))
+        Section(R.string.waiting_for)
+        Joined(
+            listOf(0 to R.string.waiting_never, 1 to R.string.waiting_hour, 24 to R.string.waiting_day, 168 to R.string.waiting_week, -1 to R.string.waiting_ever).map { (hours, name) -> Triple(hours, stringResource(name), null) },
+            s.waitFor, Modifier.fillMaxWidth(), colours.card,
+        ) { hours -> change { it.copy(waitFor = hours) } }
+        Hint(stringResource(if (s.waitFor == 0) R.string.waiting_for_never else R.string.waiting_for_more), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+        Spacer(Modifier.height(4.dp))
         Group { Choice(R.string.feature_pc_media, R.string.feature_pc_media_more, s.mediaNotification, R.drawable.ic_music, Hue.VIOLET) { on -> change { it.copy(mediaNotification = on) } } }
     }
 }

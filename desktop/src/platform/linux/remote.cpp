@@ -167,7 +167,17 @@ bool Remote::poke(const QStringList &words, bool call, QString &answer)
     if (!object)
         return false;
     if (!call) {
-        const QVariant value = object->property(words[1].toLatin1().constData());
+        QVariant value = object->property(words[1].toLatin1().constData());
+        if (value.metaType() == QMetaType::fromType<QObjectList>()) {
+            QVariantList rows;
+            for (const QObject *row : value.value<QObjectList>()) {
+                QVariantMap map;
+                for (int i = 0; i < row->metaObject()->propertyCount(); ++i)
+                    map[QString::fromLatin1(row->metaObject()->property(i).name())] = row->metaObject()->property(i).read(row);
+                rows.append(map);
+            }
+            value = rows;
+        }
         answer = QString::fromUtf8(QJsonDocument(QJsonArray{QJsonValue::fromVariant(value)}).toJson(QJsonDocument::Compact));
         return value.isValid();
     }
@@ -265,7 +275,10 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
             return 1;
         }
     }
-    if (!phone || !phone->connected()) {
+    // some things can wait until the phone is back
+    static const QStringList patient = {QStringLiteral("send"), QStringLiteral("open"), QStringLiteral("text"), QStringLiteral("clipboard")};
+    const bool waits = phone && !phone->connected() && patient.contains(name) && m_app->settings()->value(QStringLiteral("waitFor")).toInt() != 0;
+    if (!phone || (!phone->connected() && !waits)) {
         answer = phone ? QStringLiteral("%1 is not connected.\n").arg(phone->name()) : QStringLiteral("No phone is connected.\n");
         return 1;
     }
@@ -284,7 +297,7 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
     } else if (name == QLatin1String("open") && rest.size() == 1) {
         m_app->share()->sendText(phone, rest.first());
     } else if (name == QLatin1String("text") && !rest.isEmpty()) {
-        phone->send(QStringLiteral("text"), {{QStringLiteral("text"), rest.join(u' ')}});
+        phone->transfers()->sendMessage(rest.join(u' '), QStringLiteral("text"), {{QStringLiteral("text"), rest.join(u' ')}});
     } else if (name == QLatin1String("clipboard")) {
         m_app->share()->sendClipboard(phone);
     } else if (name == QLatin1String("ring")) {

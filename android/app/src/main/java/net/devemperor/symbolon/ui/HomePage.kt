@@ -93,6 +93,7 @@ fun HomePage(model: AppModel, state: UiState) {
         MissingPermissions(model)
     }
     val rest: @Composable ColumnScope.() -> Unit = {
+        Waits(model, link)
         Steering(model)
         if (there) ForEachOther(model, state, link)
         Transfers(model)
@@ -252,13 +253,16 @@ fun PowerDialog(info: PcInfo, close: () -> Unit, act: (String) -> Unit) {
 @Composable
 private fun PhoneHalf(model: AppModel, link: PcLink, there: Boolean) {
     val send = rememberSending(model, link)
-    Column(Modifier.alpha(if (there) 1f else 0.5f), Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
-            Tile(R.drawable.ic_file, stringResource(R.string.home_files), Half.PHONE, there) { send.files() }
-            Tile(R.drawable.ic_photos, stringResource(R.string.home_photos), Half.PHONE, there) { send.photos() }
-            Tile(R.drawable.ic_camera, stringResource(R.string.home_camera), Half.PHONE, there) { send.camera() }
+    val settings by model.hub.settings.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // files can wait until the PC is back
+        val able = there || settings.waitFor != 0
+        Row(Modifier.height(IntrinsicSize.Min).alpha(if (able) 1f else 0.5f), Arrangement.spacedBy(6.dp)) {
+            Tile(R.drawable.ic_file, stringResource(R.string.home_files), Half.PHONE, able) { send.files() }
+            Tile(R.drawable.ic_photos, stringResource(R.string.home_photos), Half.PHONE, able) { send.photos() }
+            Tile(R.drawable.ic_camera, stringResource(R.string.home_camera), Half.PHONE, able) { send.camera() }
         }
-        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min).alpha(if (there) 1f else 0.5f), Arrangement.spacedBy(6.dp)) {
             val wide = @Composable { icon: Int, name: Int, act: () -> Unit ->
                 Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 50.dp).press(RoundedCornerShape(14.dp), there, onClick = act).background(colours.phoneTile).padding(horizontal = 12.dp, vertical = 8.dp),
                     Arrangement.Center, Alignment.CenterVertically) {
@@ -417,6 +421,28 @@ private fun Commands(model: AppModel, link: PcLink) {
                 for (command in line) DeckKey(model, link, command, true, Modifier.weight(1f).fillMaxHeight().heightIn(min = 92.dp)) { press(command) }
                 repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+    }
+}
+
+/** What is sent as soon as the PC is back. */
+@Composable
+private fun Waits(model: AppModel, link: PcLink) {
+    val context = LocalContext.current
+    val all by model.hub.outbox.items.collectAsStateWithLifecycle()
+    val sending by model.hub.outbox.sending.collectAsStateWithLifecycle()
+    // what is on its way is among the transfers
+    val items = all.filter { it.pc == link.id && it.key !in sending }
+    if (items.isEmpty()) return
+    Section(R.string.waiting, Modifier.fillMaxWidth())
+    Group {
+        for (item in items) Row(Modifier.row().padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 6.dp).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+            Plate(if (item.message == null) fileIcon(item.title) else if (item.message.has("url")) R.drawable.ic_link else R.drawable.ic_text, Hue.PETROL)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp), Arrangement.spacedBy(2.dp)) {
+                Text(item.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Hint(if (item.message == null) Formatter.formatShortFileSize(context, item.size) else stringResource(if (item.message.has("url")) R.string.waiting_link else R.string.waiting_text))
+            }
+            IconAction(R.drawable.ic_close, stringResource(R.string.waiting_remove)) { model.hub.outbox.remove(item.key) }
         }
     }
 }

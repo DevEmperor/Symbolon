@@ -70,7 +70,8 @@ class SendActivity : ComponentActivity() {
         delay(400)
         val connected = links.filter { it.connected }
         when (connected.size) {
-            0 -> fail(R.string.not_connected)
+            // it can also wait for one that is away
+            0 -> if (hub.outbox.patient) choices.value = links else fail(R.string.not_connected)
             1 -> send(connected.single())
             else -> choices.value = connected
         }
@@ -78,16 +79,16 @@ class SendActivity : ComponentActivity() {
 
     private suspend fun send(pc: PcLink) {
         choices.value = null
-        withTimeoutOrNull(6000) { pc.state.first { it == LinkState.CONNECTED } } ?: return fail(R.string.not_connected)
+        val there = withTimeoutOrNull(if (hub.outbox.patient) 2500 else 6000) { pc.state.first { it == LinkState.CONNECTED } } != null
+        if (!there && !hub.outbox.patient) return fail(R.string.not_connected)
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
         }
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)
         if (uris.isNotEmpty()) {
-            val sources = withContext(Dispatchers.IO) { hub.sharing.openSources(uris) }
-            hub.sharing.send(pc, sources)
-            if (sources.isNotEmpty()) Toast.makeText(this, getString(R.string.sending_to, pc.pc.name), Toast.LENGTH_SHORT).show()
+            val sources = withContext(Dispatchers.IO) { hub.sharing.openSources(uris).also { hub.sharing.send(pc, it) } }
+            if (there && sources.isNotEmpty()) Toast.makeText(this, getString(R.string.sending_to, pc.pc.name), Toast.LENGTH_SHORT).show()
         } else if (!text.isNullOrBlank()) {
             hub.sharing.sendText(pc, text)
         }

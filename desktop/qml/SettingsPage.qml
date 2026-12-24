@@ -288,6 +288,16 @@ Item {
                 }
                 Switch { key: "askWhereToSave"; text: "Ask every time where to save"; detail: "The notification about a new file always offers another folder as well" }
                 Switch { key: "openLinks"; text: "Open links from the phone at once" }
+                Line {
+                    text: "When the phone is away"
+                    detail: settings.waitFor == 0 ? "Nothing can be sent until it is back" : "Files, links and texts wait this long and are sent as soon as it is back"
+                    clickable: false
+                }
+                Item {
+                    width: parent.width
+                    height: 46
+                    Choice { options: [{ id: 0, text: "Do not wait" }, { id: 1, text: "1 hour" }, { id: 24, text: "1 day" }, { id: 168, text: "1 week" }, { id: -1, text: "Always" }]; chosen: settings.waitFor; onPicked: id => settings.waitFor = id }
+                }
                 Switch { visible: app.dolphin; key: "showInDolphin"; text: "Show the phone in the sidebar of Dolphin"; detail: "While it is connected and allows access to its files" }
             }
             Group {

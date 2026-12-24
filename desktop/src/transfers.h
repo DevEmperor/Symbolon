@@ -17,7 +17,16 @@ namespace symbolon {
 
 // Shared between a connection's thread and the main thread.
 struct TransferJob {
-    enum State { Running, Done, Failed, Cancelled };
+    enum State { Running, Done, Failed, Cancelled, Waiting };
+
+    // What is needed to send it later or once more. Only for the main thread.
+    QStringList sources;        // the files and folders the user has chosen
+    QJsonObject body;           // or a message instead, with its type
+    QByteArray blob;
+    qint64 since = 0;           // ms since 1970. Not 0: it is kept until it has arrived
+    int tries = 0;
+    QString whom;               // whom it waits for
+    std::atomic<bool> lost = false;  // it failed only because the phone was gone
 
     bool incoming = false;
     std::atomic<qint64> total = 0;  // bytes
@@ -36,13 +45,15 @@ struct TransferJob {
 
     void cancel();
     void finish(State state, const QString &error = {});
+    void lose(const QString &error);    // the phone is gone
     bool attach(SecureSocket *socket);  // false if it was cancelled before
 };
 
 class Transfer : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString title READ title CONSTANT)
+    Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(bool incoming READ incoming CONSTANT)
+    Q_PROPERTY(bool files READ files CONSTANT)  // and not a text or a link
     Q_PROPERTY(QString state READ state NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     Q_PROPERTY(QString detail READ detail NOTIFY changed)
@@ -52,6 +63,7 @@ public:
 
     QString title() const;
     bool incoming() const { return m_job->incoming; }
+    bool files() const { return m_job->body.isEmpty(); }
     bool quiet() const { return m_job->quiet; }
     bool asked() const { return m_job->asked; }
     QString state() const;
@@ -67,8 +79,11 @@ public:
     int count() const { return static_cast<int>(m_job->names.size()); }
     void refresh();
     void moved(const QStringList &paths, const QStringList &entries);
+    const std::shared_ptr<TransferJob> &job() const { return m_job; }
+    bool waiting() const { return m_state == TransferJob::Waiting; }
+    void begin(TransferJob::State state);  // once more, or only later
 
-    Q_INVOKABLE void cancel() { m_job->cancel(); }
+    Q_INVOKABLE void cancel();
     Q_INVOKABLE void open() const;
     Q_INVOKABLE void showInFolder() const;
 
@@ -81,7 +96,7 @@ private:
     int m_state = TransferJob::Running;
     qint64 m_done = 0;
     double m_speed = 0;  // bytes per second
-    const QDateTime m_began = QDateTime::currentDateTime();
+    QDateTime m_began = QDateTime::currentDateTime();
     QDateTime m_ended;
     qint64 m_lastTime = 0;
     qint64 m_lastDone = 0;
@@ -102,8 +117,13 @@ public:
     // Opens the camera of the phone: "photo" or "scan". A photo also goes to the clipboard here.
     Q_INVOKABLE void ask(const QString &what);
     bool received(const Message &message) override;
+    void connected() override;
     void disconnected() override { say({}); }
     double progress() const;
+    // A text, a link or the clipboard. If the phone is not there, it waits like a file. False if it may not.
+    bool sendMessage(const QString &title, const QString &type, QJsonObject body, const QByteArray &blob = {});
+    // The phone was removed.
+    void forget();
 
     QObjectList list() const { return m_list; }
     bool running() const;
@@ -130,7 +150,19 @@ private:
     void announce(Transfer *transfer);
     void show(Transfer *transfer, bool quiet);
     void remember(const QString &folder);
+    // --- what waits until the phone is back
+    bool mayWait() const;
+    void wait(Transfer *transfer);
+    void flush();
+    void start(Transfer *transfer);
+    void expire();
+    void drop(Transfer *transfer);
+    QString file() const;
+    void load();
+    void save() const;
 
+    QTimer m_flush;
+    QTimer m_hourly;
     QObjectList m_list;  // newest first
     QTimer m_timer;
     QString m_news;

@@ -16,6 +16,7 @@ const QVariantHash kDefaults = {
     {QStringLiteral("askWhereToSave"), false},
     {QStringLiteral("recentFolders"), QStringList()},          // where files were moved to, the latest first
     {QStringLiteral("openLinks"), true},
+    {QStringLiteral("waitFor"), 24},                           // hours that something waits for a phone that is away, -1 for ever, 0 not at all
     {QStringLiteral("clipboardToPhone"), true},
     {QStringLiteral("clipboardFromPhone"), true},
     {QStringLiteral("showNotifications"), true},

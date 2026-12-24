@@ -50,7 +50,7 @@ Item {
             Joint {
                 id: hero
                 width: parent.width
-                height: width < 620 ? 172 : 196
+                height: width < 620 && !(music.visible && clip.visible) ? 172 : 196
                 points: page.phone.seam
                 closed: page.there
                 searching: !page.there
@@ -124,7 +124,6 @@ Item {
                     AbstractButton {
                         id: clip
                         visible: clips.latest.id !== undefined
-                        enabled: page.there
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                         height: 46
                         hoverEnabled: true
@@ -254,10 +253,8 @@ Item {
                 id: quick
                 width: parent.width
                 spacing: 2
-                enabled: page.there
-                opacity: enabled ? 1 : 0.45
                 readonly property var actions: [
-                    { text: "Send files", icon: "send", hue: "petrol", run: () => page.phone.transfers.chooseFiles() },
+                    { text: "Send files", icon: "send", hue: "petrol", away: settings.waitFor != 0, run: () => page.phone.transfers.chooseFiles() },
                     { text: "Show screen", icon: "phone", hue: "blue", run: () => app.page = "control" },
                     { text: "Photos", icon: "photos", hue: "violet", run: () => app.page = "photos" },
                     { text: page.phone.ringing ? "Stop ringing" : "Ring phone", icon: "bell", hue: "amber", run: () => page.phone.ring(!page.phone.ringing) }
@@ -267,6 +264,8 @@ Item {
                     QuickAction {
                         required property int index
                         readonly property var what: quick.actions[index]
+                        enabled: page.there || what.away === true
+                        opacity: enabled ? 1 : 0.45
                         width: (quick.width - 2 * (quick.actions.length - 1)) / quick.actions.length
                         text: what.text
                         iconName: what.icon
