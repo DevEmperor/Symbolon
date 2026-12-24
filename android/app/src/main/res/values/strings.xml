@@ -34,6 +34,17 @@
     <string name="scan_help">Point the camera at the code that Symbolon shows on the PC</string>
     <string name="scan_other">This code is not from Symbolon. The right one is on the PC, under “Pair a phone”</string>
     <string name="scan_no_camera">The camera cannot be used at the moment</string>
+    <string name="cast_screen_asks">Show this screen on %s?</string>
+    <string name="cast_camera_asks">Use this phone as the camera of %s?</string>
+    <string name="cast_microphone_asks">Use this phone as the microphone of %s?</string>
+    <string name="cast_more">It ends when you stop it here or on the PC</string>
+    <string name="cast_tap">Tap to answer</string>
+    <string name="cast_screen_runs">%s shows this screen</string>
+    <string name="cast_camera_runs">%s uses the camera</string>
+    <string name="cast_microphone_runs">%s uses the microphone</string>
+    <string name="cast_stop">Stop</string>
+    <string name="feature_casts">Ask for the screen and the camera</string>
+    <string name="feature_casts_more">And for the microphone. You agree each time</string>
     <string name="pair_with">Pair with %s?</string>
     <string name="pair_with_more">This phone and the PC can then use each other. Only do this if the code is from a PC you trust</string>
     <string name="pair_with_yes">Pair</string>

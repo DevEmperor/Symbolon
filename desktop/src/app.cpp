@@ -10,6 +10,7 @@
 #include "pcfiles.h"
 #include "pcnotifications.h"
 #include "pcstatus.h"
+#include "phonecast.h"
 #include "phonefiles.h"
 #include "players.h"
 #include "power.h"
@@ -19,6 +20,7 @@
 #include "syncedlist.h"
 #include "terminals.h"
 #include "transfers.h"
+#include "videoview.h"
 
 #include <QAction>
 #include <QApplication>
@@ -237,6 +239,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
 App::~App()
 {
     // from the outside to the inside: what still waits for an answer of a phone has to let go before the connections end
+    m_mirrorWindow.reset();
     m_window.reset();
     m_dolphin.reset();
     m_laser.reset();
@@ -607,6 +610,7 @@ void App::createTray()
         });
         m_phoneActions.append(action);
     };
+    forPhone(tr("Show the screen of the phone"), [this](Phone *) { openMirror(); });
     forPhone(tr("Send files…"), [](Phone *phone) { phone->transfers()->chooseFiles(); });
     forPhone(tr("Send the clipboard"), [this](Phone *phone) { m_share->sendClipboard(phone); });
     forPhone(tr("Ring the phone"), [](Phone *phone) { phone->ring(!phone->ringing()); });
@@ -647,29 +651,72 @@ void App::updateTray()
         action->setEnabled(m_current && m_current->connected());
 }
 
-void App::loadWindow()
+std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
 {
     qmlRegisterType<SyncedList>("Symbolon", 1, 0, "SyncedList");
     qmlRegisterType<QrItem>("Symbolon", 1, 0, "QrCode");
-    m_window = std::make_unique<QQmlApplicationEngine>();
-    m_window->rootContext()->setContextProperty(QStringLiteral("app"), this);
-    m_window->rootContext()->setContextProperty(QStringLiteral("settings"), m_settings.get());
-    m_window->rootContext()->setContextProperty(QStringLiteral("share"), m_share.get());
-    m_window->rootContext()->setContextProperty(QStringLiteral("commands"), m_commands.get());
-    m_window->rootContext()->setContextProperty(QStringLiteral("look"), m_look.get());
-    m_window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
-    m_window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
-    m_window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);
-    m_window->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+    qmlRegisterType<VideoView>("Symbolon", 1, 0, "VideoView");
+    auto window = std::make_unique<QQmlApplicationEngine>();
+    window->rootContext()->setContextProperty(QStringLiteral("app"), this);
+    window->rootContext()->setContextProperty(QStringLiteral("settings"), m_settings.get());
+    window->rootContext()->setContextProperty(QStringLiteral("share"), m_share.get());
+    window->rootContext()->setContextProperty(QStringLiteral("commands"), m_commands.get());
+    window->rootContext()->setContextProperty(QStringLiteral("look"), m_look.get());
+    window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
+    window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
+    window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);
+    window->load(QUrl(QStringLiteral("qrc:/qml/%1.qml").arg(name)));
+    return window;
+}
+
+void App::openMirror()
+{
+    if (!m_current || m_mirrorWindow)
+        return;
+    m_mirrored = m_current;
+    PhoneCast *cast = m_mirrored->mirror();
+    if (cast->state() == QLatin1String("off"))
+        cast->start();
+    cast->setPaused(false);
+    m_mirrorWindow = load(QStringLiteral("MirrorWindow"));
+    connect(cast, &PhoneCast::changed, m_mirrorWindow.get(), [this, cast] {
+        if (cast->state() != QLatin1String("off"))
+            return;
+        // the window goes, so something else has to say why
+        if (!cast->problem().isEmpty())
+            m_services.warn(tr("The screen of %1 is no longer shown").arg(m_mirrored->name()), cast->problem());
+        closeMirror(false);
+    });
+    connect(m_mirrored, &QObject::destroyed, m_mirrorWindow.get(), [this] { closeMirror(false); });
+    emit mirrorChanged();
+}
+
+void App::closeMirror(bool back)
+{
+    if (!m_mirrorWindow)
+        return;
+    const QPointer<Phone> phone = std::exchange(m_mirrored, nullptr);
+    // it is asked for from inside of this window
+    m_mirrorWindow.release()->deleteLater();
+    emit mirrorChanged();
+    if (back && phone) {
+        setCurrent(phone);
+        showPage(QStringLiteral("control"));
+    } else if (phone) {
+        phone->mirror()->stop();
+    }
 }
 
 QString App::shoot(const QString &page, const QString &file, int width, int height)
 {
-    showPage(page);
-    auto *window = qobject_cast<QQuickWindow *>(m_window->rootObjects().value(0));
+    if (page != QLatin1String("mirror"))
+        showPage(page);
+    const auto &engine = page == QLatin1String("mirror") ? m_mirrorWindow : m_window;
+    auto *window = engine ? qobject_cast<QQuickWindow *>(engine->rootObjects().value(0)) : nullptr;
     if (!window)
         return QStringLiteral("no window");
-    window->resize(width, height);
+    if (width > 0)
+        window->resize(width, height);
     QEventLoop loop;
     QTimer::singleShot(700, &loop, &QEventLoop::quit);
     loop.exec();
@@ -679,7 +726,7 @@ QString App::shoot(const QString &page, const QString &file, int width, int heig
 void App::showWindow()
 {
     if (!m_window)
-        loadWindow();
+        m_window = load(QStringLiteral("Main"));
     if (m_window->rootObjects().isEmpty())
         return;
     // without a phone, there is nothing else to do here
@@ -703,6 +750,11 @@ void App::showPage(const QString &page)
 
 void App::windowClosed()
 {
+    // nobody sees it any more, so the phone need not send it
+    for (Phone *phone : m_phones->all()) {
+        if (phone != m_mirrored)
+            phone->mirror()->stop();
+    }
     // the window is rarely needed; without it the program is a good deal smaller
     QTimer::singleShot(0, this, [this] {
         m_window.reset();

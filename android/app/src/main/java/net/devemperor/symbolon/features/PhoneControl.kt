@@ -16,7 +16,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -24,10 +23,11 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import kotlin.math.abs
-import kotlin.math.hypot
+import kotlin.math.roundToInt
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.PcLink
+import net.devemperor.symbolon.media.Cast
 import net.devemperor.symbolon.net.Message
 import org.json.JSONObject
 
@@ -54,12 +54,8 @@ class PhoneControlService : AccessibilityService() {
     private var x = 0f
     private var y = 0f
 
-    // the gesture that is being drawn while the button is held
-    private var path: Path? = null
-    private var began = 0L
-    private var way = 0f
-    private var held = false
-    private var steering: PcLink? = null  // the PC whose window shows a picture of this screen
+    private var finger: Finger? = null    // while the button is held
+    private var steering: PcLink? = null  // the PC whose window stands for this screen
 
     private val hide = Runnable { hidePointer() }
 
@@ -90,8 +86,8 @@ class PhoneControlService : AccessibilityService() {
 
     fun end(pc: PcLink) {
         if (steering == pc) steering = null
-        path = null
-        held = false
+        finger?.lift()
+        finger = null
         hidePointer()
     }
 
@@ -100,7 +96,10 @@ class PhoneControlService : AccessibilityService() {
         val kind = message.text("kind")
         // with the app lock, nobody but the owner uses Symbolon itself. The PC can still leave it
         val hub = Hub.of(this)
-        if (hub.settings.value.lock && hub.visible && kind != "begin" && kind != "end" && body.optString("key") !in listOf("home", "lock")) return
+        val locked = hub.settings.value.lock && hub.visible
+        // a PC does not answer its own question
+        val asking = hub.casts.all.value.any { it.waiting }
+        if ((locked || asking) && kind !in listOf("begin", "end", "up") && body.optString("key") !in listOf("home", "lock")) return
         when (kind) {
             "begin" -> {
                 steering = pc
@@ -112,6 +111,7 @@ class PhoneControlService : AccessibilityService() {
             "down" -> press()
             "up" -> release()
             "scroll" -> scroll(body.optDouble("dx").toFloat(), body.optDouble("dy").toFloat())
+            "zoom" -> zoom(body.optDouble("by", 1.0).toFloat().coerceIn(0.2f, 5f))
             "text" -> type(body.optString("text"))
             "erase" -> erase(body.optInt("count", 1).coerceIn(1, 10_000))
             "enter" -> enter()
@@ -121,8 +121,20 @@ class PhoneControlService : AccessibilityService() {
                 "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
                 "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
                 "lock" -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+                "switches" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+                "power" -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
                 "left" -> caret(-1)
                 "right" -> caret(1)
+                "up" -> press(KeyEvent.KEYCODE_DPAD_UP)
+                "down" -> press(KeyEvent.KEYCODE_DPAD_DOWN)
+                "start" -> press(KeyEvent.KEYCODE_MOVE_HOME)
+                "end" -> press(KeyEvent.KEYCODE_MOVE_END)
+                "tab" -> press(KeyEvent.KEYCODE_TAB)
+                "delete" -> press(KeyEvent.KEYCODE_FORWARD_DEL)
+                "all" -> menu(android.R.id.selectAll)
+                "undo" -> menu(android.R.id.undo)
+                "copy" -> copy(pc, false)
+                "cut" -> copy(pc, true)
             }
         }
     }
@@ -132,8 +144,12 @@ class PhoneControlService : AccessibilityService() {
     @Suppress("DEPRECATION")
     private fun screen() = Point().also { windows.defaultDisplay.getRealSize(it) }
 
+    /** The PC sees the screen itself, and its own pointer on it. */
+    private val seen get() = Hub.of(this).casts.all.value.any { it.agreed && it.source == Cast.Source.SCREEN }
+
     private fun showPointer() {
         main.removeCallbacks(hide)
+        if (seen) return hidePointer()
         main.postDelayed(hide, 8000)
         if (pointer != null) return
         val size = screen()
@@ -165,45 +181,101 @@ class PhoneControlService : AccessibilityService() {
     private fun place(newX: Float, newY: Float) {
         showPointer()
         val size = screen()
-        val oldX = x
-        val oldY = y
         x = newX.coerceIn(0f, size.x - 1f)
         y = newY.coerceIn(0f, size.y - 1f)
         pointer?.place(x, y)
-        if (held) {
-            way += hypot(x - oldX, y - oldY)
-            path?.lineTo(x, y)
-        }
+        finger?.move(x, y)
     }
 
     private fun press() {
         showPointer()
-        held = true
-        way = 0f
-        began = SystemClock.uptimeMillis()
-        path = Path().apply { moveTo(x, y) }
+        finger?.lift()
+        finger = Finger(x, y).apply { step() }
         pointer?.pressed(true)
     }
 
-    /** Android only takes whole gestures, so a click or a drag is handed over when the button is let go. */
     private fun release() {
         pointer?.pressed(false)
-        val path = path ?: return
-        this.path = null
-        held = false
-        val duration = SystemClock.uptimeMillis() - began
-        if (way < 6 * density) {
-            // the finger does not have to be moved for a tap; a long one opens menus
-            val spot = Path().apply { moveTo(x, y) }
-            gesture(spot, if (duration > 450) 700 else 60)
-        } else {
-            gesture(path, duration.coerceIn(60, 3000))
+        finger?.lift()
+        finger = null
+    }
+
+    /**
+     * A finger that stays on the glass until the button is let go. Android takes such a gesture in pieces, and each one has
+     * to begin exactly where the one before has ended. That is why all places are whole pixels.
+     */
+    private inner class Finger(x: Float, y: Float) {
+        private var at = Point(x.roundToInt(), y.roundToInt())
+        private val way = ArrayList<Point>()
+        private var stroke: GestureDescription.StrokeDescription? = null
+        private var busy = false
+        private var lifted = false
+        private var over = false
+
+        fun move(x: Float, y: Float) {
+            val to = Point(x.roundToInt(), y.roundToInt())
+            if (to == (way.lastOrNull() ?: at)) return
+            way += to
+            if (!busy) step()
+        }
+
+        fun lift() {
+            lifted = true
+            if (!busy) step()
+        }
+
+        fun step() {
+            if (over) return
+            val path = Path().apply { moveTo(at.x.toFloat(), at.y.toFloat()) }
+            way.forEach { path.lineTo(it.x.toFloat(), it.y.toFloat()) }
+            at = way.lastOrNull() ?: at
+            way.clear()
+            over = lifted
+            busy = true
+            val piece = stroke?.continueStroke(path, 0, PIECE, !lifted) ?: GestureDescription.StrokeDescription(path, 0, PIECE, !lifted)
+            stroke = piece
+            val sent = runCatching {
+                dispatchGesture(GestureDescription.Builder().addStroke(piece).build(), object : GestureResultCallback() {
+                    override fun onCompleted(gesture: GestureDescription) {
+                        busy = false
+                        if (lifted || way.isNotEmpty()) step()
+                    }
+
+                    // somebody touches the phone itself, and that counts more
+                    override fun onCancelled(gesture: GestureDescription) { over = true }
+                }, main)
+            }.getOrDefault(false)
+            if (!sent) over = true
         }
     }
 
-    private fun gesture(path: Path, duration: Long) {
-        val stroke = GestureDescription.StrokeDescription(path, 0, duration)
-        runCatching { dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null) }
+    private fun gesture(duration: Long, vararg paths: Path) {
+        val gesture = GestureDescription.Builder()
+        paths.forEach { gesture.addStroke(GestureDescription.StrokeDescription(it, 0, duration)) }
+        runCatching { dispatchGesture(gesture.build(), null, null) }
+    }
+
+    private var zoomBy = 1f
+    private var zooming = false
+
+    /** Two fingers around the pointer, further apart or closer together. */
+    private fun zoom(by: Float) {
+        zoomBy *= by
+        if (zooming) return
+        zooming = true
+        main.postDelayed({
+            zooming = false
+            val size = screen()
+            val part = zoomBy.coerceIn(0.25f, 4f)
+            zoomBy = 1f
+            val room = minOf(size.x, size.y) * 0.32f
+            val from = if (part > 1) room / part else room
+            val to = if (part > 1) room else room * part
+            val cx = x.coerceIn(room + 2, size.x - room - 2)
+            val cy = y.coerceIn(room + 2, size.y - room - 2)
+            fun line(side: Int) = Path().apply { moveTo(cx + side * from * 0.7f, cy + side * from * 0.7f); lineTo(cx + side * to * 0.7f, cy + side * to * 0.7f) }
+            gesture(160, line(-1), line(1))
+        }, 80)
     }
 
     private var scrollX = 0f
@@ -226,9 +298,11 @@ class PhoneControlService : AccessibilityService() {
             val toY = (fromY + scrollY).coerceIn(1f, size.y - 2f)
             scrollX = 0f
             scrollY = 0f
-            if (abs(toX - fromX) + abs(toY - fromY) > 2) gesture(Path().apply { moveTo(fromX, fromY); lineTo(toX, toY) }, 110)
+            if (abs(toX - fromX) + abs(toY - fromY) > 2) gesture(110, Path().apply { moveTo(fromX, fromY); lineTo(toX, toY) })
         }, 60)
     }
+
+    private companion object { const val PIECE = 16L }  // ms
 
     // --- keyboard -------------------------------------------------------------------------------------------
 
@@ -262,13 +336,40 @@ class PhoneControlService : AccessibilityService() {
     }
 
     private fun caret(by: Int) {
-        if (Build.VERSION.SDK_INT >= 33) inputMethod?.currentInputConnection?.let { connection ->
-            val code = if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        if (!press(if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)) change { old, from, _ -> old to (from + by).coerceIn(0, old.length) }
+    }
+
+    /** A key as on a real keyboard. Before Android 13, there is no way to press one. */
+    private fun press(code: Int): Boolean {
+        val connection = (if (Build.VERSION.SDK_INT >= 33) inputMethod?.currentInputConnection else null) ?: return false
+        if (Build.VERSION.SDK_INT >= 33) {
             connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
             connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-            return
         }
-        change { old, from, _ -> old to (from + by).coerceIn(0, old.length) }
+        return true
+    }
+
+    private fun menu(action: Int) {
+        if (Build.VERSION.SDK_INT >= 33) inputMethod?.currentInputConnection?.performContextMenuAction(action)
+        else if (action == android.R.id.selectAll) field()?.let {
+            it.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, it.text?.length ?: 0)
+            })
+        }
+    }
+
+    /** What is selected goes straight to the clipboard of the PC, since Android shows its own to nobody in the background. */
+    private fun copy(pc: PcLink, cut: Boolean) {
+        val field = field() ?: return
+        // a password stays where it is
+        if (field.isPassword) return
+        val text = field.text ?: return
+        val from = minOf(field.textSelectionStart, field.textSelectionEnd)
+        val to = maxOf(field.textSelectionStart, field.textSelectionEnd)
+        if (from !in 0..<to || to > text.length) return
+        pc.send("clipboard", JSONObject().put("text", text.substring(from, to)))
+        field.performAction(if (cut) AccessibilityNodeInfo.ACTION_CUT else AccessibilityNodeInfo.ACTION_COPY)
     }
 
     /** Before Android 13: replaces the whole text of the field. */

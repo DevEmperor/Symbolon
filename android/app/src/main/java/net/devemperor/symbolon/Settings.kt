@@ -56,6 +56,8 @@ data class Settings(
     val terminalSize: Float = 12f,
     /** The PC may switch the torch, the sound and the like. */
     val switches: Boolean = true,
+    /** The PC may ask for the screen, the camera and the microphone. Each time, somebody has to agree here. */
+    val casts: Boolean = true,
 ) {
     fun save(store: SharedPreferences) = store.edit {
         putString("theme", theme)
@@ -63,6 +65,7 @@ data class Settings(
         putBoolean("calm", calm)
         putString("startWith", startWith.name)
         putBoolean("switches", switches)
+        putBoolean("casts", casts)
         putFloat("pointerSpeed", pointerSpeed)
         putBoolean("tapToClick", tapToClick)
         putFloat("scrollSpeed", scrollSpeed)
@@ -97,6 +100,7 @@ data class Settings(
                 calm = store.getBoolean("calm", calm),
                 startWith = StartWith.entries.find { it.name == store.getString("startWith", null) } ?: startWith,
                 switches = store.getBoolean("switches", switches),
+                casts = store.getBoolean("casts", casts),
                 pointerSpeed = store.getFloat("pointerSpeed", pointerSpeed),
                 tapToClick = store.getBoolean("tapToClick", tapToClick),
                 scrollSpeed = store.getFloat("scrollSpeed", scrollSpeed),

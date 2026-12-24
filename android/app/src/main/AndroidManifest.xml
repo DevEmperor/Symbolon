@@ -37,6 +37,11 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- a photo for the PC, the code that pairs, and the phone as a webcam -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- the screen, the sound and the microphone of the phone on the PC -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -132,6 +137,18 @@
             android:name=".LinkService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".media.CastService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|camera|microphone" />
+        <receiver android:name=".media.Casts$Stop" android:exported="false" />
+        <activity
+            android:name=".media.CastActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Symbolon.Over" />
 
         <service
             android:name=".features.ClipboardTile"

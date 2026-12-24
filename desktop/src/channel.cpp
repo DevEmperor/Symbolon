@@ -12,6 +12,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -118,6 +119,12 @@ bool SecureSocket::writeMessage(const Message &message)
 }
 
 void SecureSocket::setTimeout(int seconds) { setSocketTimeout(m_fd, SO_RCVTIMEO, seconds); }
+
+bool SecureSocket::pending() const
+{
+    int bytes = 0;
+    return ::ioctl(m_fd, FIONREAD, &bytes) == 0 && bytes > 4;
+}
 
 void SecureSocket::shutdown() { ::shutdown(m_fd, SHUT_RDWR); }
 

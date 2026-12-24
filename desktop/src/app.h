@@ -65,6 +65,7 @@ class App : public QObject {
     Q_PROPERTY(QString page READ page WRITE setPage NOTIFY pageChanged)
     Q_PROPERTY(bool dark READ dark NOTIFY paletteChanged)
     Q_PROPERTY(QColor accent READ accent NOTIFY paletteChanged)
+    Q_PROPERTY(symbolon::Phone *mirrored READ mirrored NOTIFY mirrorChanged)  // whose screen has a window of its own
 
 public:
     explicit App(Options options, QObject *parent = nullptr);
@@ -96,6 +97,7 @@ public:
     void setPage(const QString &page);
     bool dark() const;
     QColor accent() const;
+    Phone *mirrored() const { return m_mirrored; }
 
     Services &services() { return m_services; }
     Phones *phoneList() { return m_phones.get(); }
@@ -108,6 +110,9 @@ public:
     Q_INVOKABLE void answerPairing(bool accept);
     Q_INVOKABLE void forget(const QString &id);
     Q_INVOKABLE void windowClosed();
+    // The screen of the current phone in a window of its own, and back into the main window, or away.
+    Q_INVOKABLE void openMirror();
+    Q_INVOKABLE void closeMirror(bool back);
     Q_INVOKABLE void copyText(const QString &text);
     // Types what is on the clipboard of this PC on the phone.
     Q_INVOKABLE void pasteTo(symbolon::Phone *phone);
@@ -127,6 +132,7 @@ signals:
     void currentChanged();
     void pageChanged();
     void paletteChanged();
+    void mirrorChanged();
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -141,7 +147,7 @@ private:
     void knock();
     void createTray();
     void updateTray();
-    void loadWindow();
+    std::unique_ptr<QQmlApplicationEngine> load(const QString &name);
     void saveDevices();
 
     Options m_options;
@@ -168,6 +174,8 @@ private:
     QString m_downloadFolder;  // for the threads that receive files
     std::atomic<bool> m_allowBrowsing = false;
     std::unique_ptr<QQmlApplicationEngine> m_window;
+    std::unique_ptr<QQmlApplicationEngine> m_mirrorWindow;
+    QPointer<Phone> m_mirrored;
     std::unique_ptr<QMenu> m_menu;
     QSystemTrayIcon *m_tray = nullptr;
     QAction *m_statusAction = nullptr;

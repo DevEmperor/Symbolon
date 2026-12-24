@@ -231,6 +231,7 @@ fun RightsSettings(model: AppModel, state: UiState) {
         Group {
             PermissionChoice(R.string.feature_files, R.string.feature_files_more, s.browsing, Permission.FILES, icon = R.drawable.ic_folder, hue = Hue.PETROL) { on -> change { it.copy(browsing = on) } }
             PermissionChoice(R.string.feature_control, R.string.feature_control_more, s.control, Permission.CONTROL, icon = R.drawable.ic_pointer, hue = Hue.BLUE) { on -> change { it.copy(control = on) } }
+            Choice(R.string.feature_casts, R.string.feature_casts_more, s.casts, R.drawable.ic_cast, Hue.BLUE) { on -> change { it.copy(casts = on) } }
             Choice(R.string.feature_switches, R.string.feature_switches_more, s.switches, R.drawable.ic_sliders, Hue.ROSE) { on -> change { it.copy(switches = on) } }
             PermissionChoice(R.string.feature_phone_media, null, s.phoneMedia, Permission.NOTIFICATIONS, icon = R.drawable.ic_music, hue = Hue.VIOLET) { on -> change { it.copy(phoneMedia = on) } }
             Choice(R.string.feature_battery, null, s.battery, R.drawable.ic_bolt, Hue.MOSS) { on -> change { it.copy(battery = on) } }

@@ -44,6 +44,9 @@ const QVariantHash kDefaults = {
     {QStringLiteral("homeHidden"), QStringList()},
     {QStringLiteral("clipHistory"), true},
     {QStringLiteral("clipCount"), 50},
+    // the screen of the phone on this PC
+    {QStringLiteral("mirrorQuality"), QStringLiteral("balanced")},  // or "light", "sharp"
+    {QStringLiteral("mirrorSound"), true},
 };
 }  // namespace
 

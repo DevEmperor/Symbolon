@@ -7,6 +7,7 @@
 
 import base64
 import functools
+import glob
 import hashlib
 import http.client
 import json
@@ -22,7 +23,7 @@ import time
 import urllib.parse
 import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal"]
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror"]
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
     os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * GROUPS.index(sys.argv[2])))
@@ -1058,6 +1059,171 @@ def terminal(pc, phone, desktop):
     expect(not Screen(phone, sign, grant=one.grant).ok, "and nothing opens any more")
     expect(public.hex() not in open(os.path.join(pc.folder, "devices.json")).read(), "it is forgotten")
     expect(pc.call("terminal", "allow", True) and Screen(phone, sign).ok, "it can be given again in the settings")
+
+
+FORMAT, PICTURE, KEY, SOUND, SEEN, WANT_KEY, CHANGE, END, ALIVE = range(9)
+
+
+def film(size, frames=30, colour="red"):
+    """Pictures as the encoder of a phone makes them: the first one stands on its own, the others build on it."""
+    data = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color={colour}:s={size}:r=30,drawbox=x=0:y=0:w=iw/2:h=ih/2:c=blue:t=fill", "-frames:v", str(frames),
+                           "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "999", "-x264-params", "aud=1:threads=1", "-pix_fmt", "yuv420p",
+                           "-colorspace", "bt709", "-f", "h264", "-"], capture_output=True, check=True).stdout
+    return [b"\0\0\0\1\x09" + part for part in data.split(b"\0\0\0\1\x09")[1:]]
+
+
+class Film:
+    """The phone's end of a media stream."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.number = 0
+        self.arrived = []
+        self.request = stream.receive()[0]
+
+    def agree(self):
+        self.stream.send({"ok": True})
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        try:
+            while True:
+                packet = self.stream.read()
+                self.arrived.append((packet[0], packet[1:]))
+        except (ConnectionError, OSError):
+            self.arrived.append((None, b""))
+
+    def send(self, kind, data=b"", time=0):
+        self.number += 1
+        self.stream.write(struct.pack(">BII", kind, self.number, time & 0xFFFFFFFF) + data)
+
+    def format(self, **what):
+        self.send(FORMAT, json.dumps(what).encode())
+
+    def play(self, pictures, start=0):
+        for i, picture in enumerate(pictures):
+            self.send(PICTURE if i else KEY, picture, start + i * 33_333)
+
+    def seen(self):
+        return [struct.unpack(">I", data)[0] for kind, data in self.arrived if kind == SEEN]
+
+    def kinds(self):
+        return [kind for kind, _ in self.arrived]
+
+
+def colour_at(path, x, y):
+    data = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", f"crop=1:1:iw*{x}:ih*{y}", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    return tuple(data[:3])
+
+
+def near(colour, wanted):
+    return len(colour) == 3 and all(abs(a - b) < 14 for a, b in zip(colour, wanted))
+
+
+def mirror(pc, phone, desktop):
+    films = []
+
+    def begin():
+        phone.streams.append(lambda stream: films.append(Film(stream)))
+        before = len(films)
+        expect(pc.call("mirror", "start"), "the screen is asked for")
+        return until(lambda: films[before] if len(films) > before else None)
+
+    # --- nobody agrees
+    film_ = begin()
+    expect(film_.request["kind"] == "screen" and film_.request["size"] == 1600 and film_.request["sound"], "the request says what it should be like")
+    expect(pc.read("mirror", "state") == "asking", "it waits for the answer")
+    film_.stream.send({"ok": False, "error": "refused"})
+    expect(until(lambda: pc.read("mirror", "state") == "off") and "Nobody agreed" in pc.read("mirror", "problem"), "a refusal is told")
+
+    # --- a picture
+    upright = film("432x960")
+    film_ = begin()
+    film_.agree()
+    film_.format(width=432, height=960, screenWidth=1080, screenHeight=2400, sound=True)
+    film_.play(upright[:10])
+    expect(until(lambda: pc.read("mirror", "state") == "running"), "it runs")
+    expect(until(lambda: film_.seen() == list(range(1, 12))), "every packet is confirmed, in order")
+    expect(pc.read("mirror", "format")["height"] == 960, "the size is known")
+    expect(pc.call("mirror", "capture"), "a picture is saved")
+    shot = until(lambda: next(iter(glob.glob(pc.downloads + "/*.png")), None))
+    expect(shot and near(colour_at(shot, 0.2, 0.2), (0, 0, 255)) and near(colour_at(shot, 0.8, 0.8), (255, 0, 0)), f"it shows the right colours: {shot and colour_at(shot, 0.8, 0.8)}")
+    expect(until(lambda: desktop.notifications.find("Picture saved")), "and that is told")
+
+    # --- damaged and missing pictures
+    film_.arrived.clear()
+    film_.send(PICTURE, b"\0\0\0\1\x41" + os.urandom(900))
+    expect(until(lambda: WANT_KEY in film_.kinds()), "after a damaged picture it asks for a new start")
+    film_.arrived.clear()
+    film_.send(PICTURE, upright[11])
+    expect(until(lambda: WANT_KEY in film_.kinds()), "and does not go on before it comes")
+
+    # --- recording, with a turn of the phone in the middle
+    film_.arrived.clear()
+    expect(pc.call("mirror", "record", True), "a recording begins")
+    expect(until(lambda: WANT_KEY in film_.kinds()), "it needs a picture that stands on its own")
+    lying = film("960x432", colour="green")
+    tone = b"".join(struct.pack("<hh", 8000 if i // 50 % 2 else -8000, 0) for i in range(480))
+    now = 0xFFFFFFFF - 400_000  # the clock runs over in between
+    for i in range(30):
+        film_.send(PICTURE if i else KEY, upright[i], now + i * 33_333)
+        for j in range(3):
+            film_.send(SOUND, tone, now + i * 33_333 + j * 10_000 + (i * 3 + j) * 1111 // 1000)
+    film_.format(width=960, height=432, screenWidth=2400, screenHeight=1080, sound=True)
+    film_.play(lying, now + 1_100_000)
+    expect(until(lambda: pc.read("mirror", "format")["width"] == 960), "the phone has been turned")
+    expect(until(lambda: film_.seen() and film_.seen()[-1] == film_.number), "everything has arrived")
+    expect(pc.read("mirror", "recording") is True, "it is recording")
+    expect(pc.call("mirror", "record", False), "the recording ends")
+    videos = until(lambda: len(glob.glob(pc.downloads + "/*.mp4")) == 2 and sorted(glob.glob(pc.downloads + "/*.mp4"), key=os.path.getmtime)) or []
+    expect(len(videos) == 2, "each way of holding the phone has a file of its own")
+    for path, width in zip(videos, (432, 960)):
+        about = json.loads(subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json", path], capture_output=True, text=True).stdout)
+        video = next(s for s in about["streams"] if s["codec_type"] == "video")
+        expect(video["width"] == width and int(video["nb_read_frames"]) == 30, f"{width} wide with {video.get('nb_read_frames')} pictures")
+        expect(0.9 < float(video["duration"]) < 1.1, f"it lasts a second: {video['duration']}")
+        expect(width == 960 or any(s["codec_type"] == "audio" for s in about["streams"]), "with the sound that came")
+        bad = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "null", "-"], capture_output=True, text=True).stderr
+        expect(not bad, "nothing is wrong with the file" + bad[:200])
+
+    # --- pause, sizes, the end
+    film_.arrived.clear()
+    pc.command("test-shot", "control", pc.folder + "/screen.png", "1100", "760")
+    pc.command("test-shot", "overview", pc.folder + "/x.png", "900", "600")
+    changes = [json.loads(data) for kind, data in film_.arrived if kind == CHANGE]
+    expect({"pause": True} in changes, f"away from the page, the phone pauses: {changes}")
+    film_.send(END, b"locked")
+    expect(until(lambda: pc.read("mirror", "state") == "off") and "locked" in pc.read("mirror", "problem"), "the phone says why it has ended")
+
+    # --- in a window of its own
+    film_ = begin()
+    film_.agree()
+    film_.format(width=432, height=960, screenWidth=1080, screenHeight=2400, sound=False)
+    film_.play(upright[:3])
+    until(lambda: pc.read("mirror", "state") == "running")
+    expect(pc.call("app", "openMirror"), "a window of its own")
+    code, text = pc.command("test-shot", "mirror", pc.folder + "/mirror.png", "0", "0")
+    expect(code == 0 and os.path.exists(pc.folder + "/mirror.png"), "it can be seen: " + text)
+    film_.arrived.clear()
+    pc.call("app", "windowClosed")
+    time.sleep(0.3)
+    expect(pc.read("mirror", "state") == "running", "it stays when the main window is closed")
+    pc.call("app", "closeMirror", False)
+    expect(until(lambda: pc.read("mirror", "state") == "off") and until(lambda: END in film_.kinds() or None in film_.kinds()), "and ends with its own window")
+
+    # --- the connection breaks, and the program ends in the middle
+    film_ = begin()
+    film_.agree()
+    film_.format(width=432, height=960, sound=False)
+    film_.play(upright[:3])
+    until(lambda: pc.read("mirror", "state") == "running")
+    film_.stream.socket.close()
+    expect(until(lambda: "interrupted" in (pc.read("mirror", "problem") or "")), "a broken connection is told")
+    film_ = begin()
+    film_.agree()
+    film_.format(width=432, height=960, sound=False)
+    film_.play(upright[:3])
+    until(lambda: pc.read("mirror", "state") == "running")
 
 
 def main():

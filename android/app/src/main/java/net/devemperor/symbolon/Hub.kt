@@ -33,6 +33,7 @@ import net.devemperor.symbolon.features.Slides
 import net.devemperor.symbolon.features.Status
 import net.devemperor.symbolon.features.Terminals
 import net.devemperor.symbolon.features.Widgets
+import net.devemperor.symbolon.media.Casts
 import net.devemperor.symbolon.net.Crypto
 import net.devemperor.symbolon.net.LocalNetwork
 import net.devemperor.symbolon.net.Message
@@ -89,8 +90,9 @@ class Hub(val app: Application) {
     val phoneControl = PhoneControl(this)
     val terminals = Terminals(this)
     private val controls = Controls(this)
+    val casts = Casts(this)
     private val features = listOf(
-        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls,
+        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts,
     )
 
     val lock = AppLock(this)
@@ -271,7 +273,9 @@ class Hub(val app: Application) {
             Permission.NOTIFICATIONS to !s.notifications, Permission.CALLS to !s.calls, Permission.SMS to !s.messages,
             Permission.FILES to !s.browsing, Permission.CONTROL to !s.control,
         )
-        val can = Permission.entries.associate { it.key to if (off[it] == true) "off" else if (it.granted(app)) "yes" else "permission" }
+        val can = Permission.entries.associate { it.key to if (off[it] == true) "off" else if (it.granted(app)) "yes" else "permission" } +
+            // for these, somebody agrees each time
+            ("casts" to if (s.casts) "yes" else "off")
         if (link == null && can == told) return
         told = can
         for (to in link?.let(::listOf) ?: links.value) to.send("can", JSONObject(can))
@@ -295,6 +299,7 @@ class Hub(val app: Application) {
         }
         if (before.battery != settings.battery) status.switched()
         if (before.switches != settings.switches) controls.switched()
+        if (before.casts && !settings.casts) casts.stop()
         if (before.notifications != settings.notifications) notifications.switched()
         if (before.calls != settings.calls) calls.switched()
         if (before.phoneMedia != settings.phoneMedia || before.mediaNotification != settings.mediaNotification) media.switched()

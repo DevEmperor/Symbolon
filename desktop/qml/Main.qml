@@ -63,7 +63,7 @@ Window {
             active: !window.pairing
             readonly property var pages: ({
                 overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", files: "FilesPage.qml",
-                clipboard: "ClipboardPage.qml", control: "ControlPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
+                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
             })
             // "settings/look" is a part of "settings"
             source: window.pairing ? "" : pages[app.page.split("/")[0]] ?? "HomePage.qml"

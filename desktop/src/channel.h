@@ -44,6 +44,7 @@ public:
     std::optional<Message> readMessage();
     bool writeMessage(const Message &message);
     void setTimeout(int seconds);  // for reading
+    bool pending() const;          // more has already arrived
     void shutdown();               // from any thread: ends a blocked read or write
 
 private:

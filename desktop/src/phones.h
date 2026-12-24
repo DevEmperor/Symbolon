@@ -18,6 +18,7 @@ class Controls;
 class Messages;
 class Notifier;
 class Phone;
+class PhoneCast;
 class PhoneFiles;
 class PhoneMedia;
 class PhoneNotifications;
@@ -84,6 +85,9 @@ class Phone : public QObject {
     Q_PROPERTY(QObject *media READ mediaObject CONSTANT)
     Q_PROPERTY(QObject *files READ filesObject CONSTANT)
     Q_PROPERTY(QObject *terminal READ terminalObject CONSTANT)
+    Q_PROPERTY(QObject *mirror READ mirrorObject CONSTANT)
+    Q_PROPERTY(QObject *camera READ cameraObject CONSTANT)
+    Q_PROPERTY(QObject *microphone READ microphoneObject CONSTANT)
 
 public:
     Phone(const Services &services, const Id &id, QString name, QObject *parent);
@@ -94,6 +98,9 @@ public:
     PhoneFiles *files() const { return m_files; }
     Terminal *terminal() const { return m_terminal; }
     Controls *controls() const { return m_controls; }
+    PhoneCast *mirror() const { return m_mirror; }
+    PhoneCast *camera() const { return m_camera; }
+    PhoneCast *microphone() const { return m_microphone; }
     QObject *controlsObject() const;
     QObject *transfersObject() const;
     QObject *notificationsObject() const;
@@ -102,6 +109,9 @@ public:
     QObject *mediaObject() const;
     QObject *filesObject() const;
     QObject *terminalObject() const;
+    QObject *mirrorObject() const;
+    QObject *cameraObject() const;
+    QObject *microphoneObject() const;
 
     const Id &id() const { return m_id; }
     QString hexId() const { return toHex(m_id); }
@@ -173,6 +183,9 @@ private:
     PhoneMedia *m_media;
     PhoneFiles *m_files;
     Terminal *m_terminal;
+    PhoneCast *m_mirror;
+    PhoneCast *m_camera;
+    PhoneCast *m_microphone;
 };
 
 class Phones : public QObject {
