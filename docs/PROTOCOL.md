@@ -161,6 +161,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `notifications` | keys of all that are there |
 | `notification` | key, package, app, time, title, text, clearable, actions, reply (what the empty field says), replyLabel, silent, known, and a PNG |
 | `notification-gone` | key |
+| `live` | something that runs, such as a delivery or a download: key, app, title, text, progress (0 to 1), running (no measure), until (end of a countdown), or gone. At most once a second for each. The PNG only comes with the first one |
 | `call` | state (ringing, talking, missed, over), number, name, time, and a picture |
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below |
 | `call-log`, `face`, `dialled`, `calls-changed` | calls (id, number, name, kind in/out/missed/declined/blocked, time, seconds), older, more / number and a picture / how: calling, ready (the number stands in the phone app), failed |

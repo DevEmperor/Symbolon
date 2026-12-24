@@ -16,6 +16,7 @@
 #include "players.h"
 #include "power.h"
 #include "qritem.h"
+#include "quiet.h"
 #include "screenshow.h"
 #include "share.h"
 #include "sound.h"
@@ -108,6 +109,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_store = Store::load(m_options.storePath);
     m_settings = std::make_unique<Settings>(QFileInfo(m_options.storePath).absolutePath() + QStringLiteral("/settings.json"));
     m_look = std::make_unique<Look>(m_settings.get());
+    m_quiet = new Quiet(m_settings.get(), this);
     m_notifier = std::make_unique<Notifier>();
     m_channel = std::make_unique<ChannelServer>();
     m_channel->setDevices(m_store.devices);
@@ -137,6 +139,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         setCurrent(phone);
         showPage(page);
     };
+    m_services.quiet = [this] { return m_quiet->on() || (m_settings->on("quietLocked") && m_pcStatus && m_pcStatus->locked()); };
     m_services.holdMusic = [this](const QString &phone, bool on) { m_players->hold(phone, on); };
     m_shells = std::make_unique<ShellDesks>();
     m_services.shells = m_shells.get();
@@ -646,6 +649,10 @@ void App::createTray()
     forPhone(tr("Send the clipboard"), [this](Phone *phone) { m_share->sendClipboard(phone); });
     forPhone(tr("Ring the phone"), [](Phone *phone) { phone->ring(!phone->ringing()); });
     m_menu->addSeparator();
+    m_quietAction = m_menu->addAction(tr("No pop-ups for an hour"));
+    m_quietAction->setCheckable(true);
+    connect(m_quietAction, &QAction::triggered, this, [this](bool on) { on ? m_quiet->pause(60) : m_quiet->resume(); });
+    connect(m_quiet, &Quiet::changed, this, &App::updateTray);
     m_pauseAction = m_menu->addAction(tr("Pause mouse and keyboard"));
     m_pauseAction->setCheckable(true);
     connect(m_pauseAction, &QAction::toggled, this, &App::setPaused);
@@ -678,6 +685,8 @@ void App::updateTray()
     m_tray->setToolTip(QStringLiteral("Symbolon\n") + status);
     m_statusAction->setText(lines.isEmpty() ? status : lines.first());
     m_pauseAction->setChecked(m_paused);
+    m_quietAction->setChecked(m_quiet->on());
+    m_quietAction->setText(m_quiet->on() ? tr("No pop-ups %1").arg(m_quiet->text()) : tr("No pop-ups for an hour"));
     for (QAction *action : std::as_const(m_phoneActions))
         action->setEnabled(m_current && m_current->connected());
 }
@@ -693,6 +702,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
     window->rootContext()->setContextProperty(QStringLiteral("share"), m_share.get());
     window->rootContext()->setContextProperty(QStringLiteral("commands"), m_commands.get());
     window->rootContext()->setContextProperty(QStringLiteral("look"), m_look.get());
+    window->rootContext()->setContextProperty(QStringLiteral("quiet"), m_quiet);
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
     window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);

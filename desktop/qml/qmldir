@@ -20,6 +20,7 @@ Missing 1.0 Missing.qml
 NavItem 1.0 NavItem.qml
 Note 1.0 Note.qml
 Page 1.0 Page.qml
+LiveRow 1.0 LiveRow.qml
 PageTitle 1.0 PageTitle.qml
 PhoneDrawing 1.0 PhoneDrawing.qml
 PhoneStage 1.0 PhoneStage.qml

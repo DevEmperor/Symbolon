@@ -21,6 +21,7 @@ import androidx.core.content.edit
 import androidx.core.graphics.drawable.toBitmap
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
@@ -47,7 +48,7 @@ enum class Share { ALL, NAME, NONE }
 /** The notifications of the phone on the PC, with their buttons and answers, and those of the PC here. */
 class Notifications(hub: Hub) : Feature(hub) {
     private var listener: NotificationListener? = null
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = Executors.newSingleThreadScheduledExecutor()
     /** What the PCs know, to leave out updates that change nothing. */
     private val sent = HashMap<String, String>()
     /** The apps that are not shared completely, by package. */
@@ -76,6 +77,15 @@ class Notifications(hub: Hub) : Feature(hub) {
         val all = active()
         pc.send("notifications", JSONObject().put("keys", JSONArray(all.map { it.key })))
         for (note in all.sortedBy { it.postTime }) describe(note)?.let { (body, picture) -> pc.send("notification", body.put("known", true), picture) }
+        val now = if (hub.settings.value.notifications) runCatching { listener?.activeNotifications }.getOrNull().orEmpty().filter { runs(it) } else emptyList()
+        for (key in running.keys.filter { key -> now.none { it.key == key } }) {
+            running -= key
+            hub.broadcast("live", JSONObject().put("key", key).put("gone", true))
+        }
+        for (note in now) {
+            running.getOrPut(note.key) { "" to 0L }
+            sayRunning(note, pc)
+        }
     }
 
     /** Who has something to say at the moment, also parts of the system without an icon on the home screen. */
@@ -89,14 +99,77 @@ class Notifications(hub: Hub) : Feature(hub) {
 
     private fun wanted(note: StatusBarNotification): Boolean {
         val flags = note.notification.flags
-        if (note.packageName == context.packageName || share(note.packageName) == Share.NONE) return false
+        if (note.packageName == context.packageName || share(note.packageName) == Share.NONE || runs(note)) return false
         if (flags and (Notification.FLAG_LOCAL_ONLY or Notification.FLAG_GROUP_SUMMARY) != 0) return false
         // music, navigation, downloads: things that run, not news
         if (flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0) return false
         return note.notification.category !in setOf(Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_SERVICE, Notification.CATEGORY_PROGRESS, Notification.CATEGORY_CALL)
     }
 
+    // --- what runs: a delivery, a route, a timer, a download --------------------------------------------------
+
+    /** What was last said about each of them, and when. */
+    private val running = HashMap<String, Pair<String, Long>>()
+    private val later = HashSet<String>()
+
+    private fun runs(note: StatusBarNotification): Boolean {
+        val notification = note.notification
+        val flags = notification.flags
+        if (note.packageName == context.packageName || share(note.packageName) != Share.ALL || flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
+        val extras = notification.extras
+        val measured = extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)
+        if (flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) == 0) return measured && notification.category == Notification.CATEGORY_PROGRESS
+        return measured || countdown(notification) > 0 || extras.getBoolean("android.requestPromotedOngoing") ||
+            notification.category in setOf(Notification.CATEGORY_NAVIGATION, Notification.CATEGORY_STOPWATCH, Notification.CATEGORY_WORKOUT)
+    }
+
+    /** When it ends, for a timer. */
+    private fun countdown(notification: Notification) = with(notification) {
+        if (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)) `when` else 0L
+    }
+
+    /** At most one message a second for each, because downloads count every percent. */
+    private fun tellRunning(note: StatusBarNotification) = work {
+        val said = running[note.key]
+        val wait = if (said == null) 0 else said.second + 1000 - System.currentTimeMillis()
+        if (wait <= 0) {
+            sayRunning(note, null)
+        } else if (later.add(note.key)) {
+            // the state it has by then
+            worker.schedule({
+                later -= note.key
+                runCatching {
+                    val now = listener?.getActiveNotifications(arrayOf(note.key))?.firstOrNull()
+                    if (now != null && running.containsKey(note.key)) sayRunning(now, null)
+                }
+            }, wait, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** To one PC, or to all of them if something has changed. */
+    private fun sayRunning(note: StatusBarNotification, pc: PcLink?) {
+        val notification = note.notification
+        val extras = notification.extras
+        val most = extras.getInt(Notification.EXTRA_PROGRESS_MAX)
+        val open = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)
+        val (title, text) = words(notification)
+        val body = JSONObject().put("key", note.key).put("app", appName(context, note.packageName)).put("title", title).put("text", text.take(300))
+        if (most > 0 && !open) body.put("progress", extras.getInt(Notification.EXTRA_PROGRESS).toDouble() / most)
+        if (open) body.put("running", true)
+        countdown(notification).takeIf { it > 0 }?.let { body.put("until", it) }
+        if (pc != null) {
+            pc.send("live", body, picture(note, true))
+            return
+        }
+        val before = running[note.key]
+        if (before?.first == body.toString()) return
+        running[note.key] = body.toString() to System.currentTimeMillis()
+        hub.broadcast("live", body, if (before == null) picture(note, true) else ByteArray(0))
+    }
+
     fun posted(note: StatusBarNotification) {
+        if (hub.settings.value.notifications && runs(note)) return tellRunning(note)
+        if (running.containsKey(note.key)) stopped(note)
         if (!hub.settings.value.notifications || !wanted(note)) return
         work {
             val (body, picture) = describe(note) ?: return@work
@@ -109,7 +182,12 @@ class Notifications(hub: Hub) : Feature(hub) {
         }
     }
 
+    private fun stopped(note: StatusBarNotification) = work {
+        if (running.remove(note.key) != null) hub.broadcast("live", JSONObject().put("key", note.key).put("gone", true))
+    }
+
     fun gone(note: StatusBarNotification) = work {
+        if (running.remove(note.key) != null) hub.broadcast("live", JSONObject().put("key", note.key).put("gone", true))
         if (sent.remove(note.key) != null || wanted(note)) hub.broadcast("notification-gone", JSONObject().put("key", note.key))
     }
 

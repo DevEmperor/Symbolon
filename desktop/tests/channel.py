@@ -145,12 +145,18 @@ class Pc:
         self.start()
 
     def start(self):
-        self.process = subprocess.Popen([self.program, "--log", self.log, "--port", str(PORT), "--store", os.path.join(self.folder, "devices.json"),
-                                         "--accept-all", "--background"], env=self.env)
+        with open(os.path.join(self.folder, "errors"), "a") as errors:
+            self.process = subprocess.Popen([self.program, "--log", self.log, "--port", str(PORT), "--store", os.path.join(self.folder, "devices.json"),
+                                             "--accept-all", "--background"], env=self.env, stderr=errors)
 
     def stop(self):
         self.process.terminate()
-        return self.process.wait(8)
+        code = self.process.wait(8)
+        with open(os.path.join(self.folder, "errors")) as file:
+            errors = [line for line in file.read().splitlines() if "QPlatformNative" not in line]
+        print(*errors, sep="\n")
+        expect(not any("qrc:/" in line for line in errors), "the window has nothing to complain about")
+        return code
 
     def command(self, *arguments):
         done = subprocess.run([self.program, *arguments], env=self.env, capture_output=True, text=True, timeout=10, cwd=self.folder)

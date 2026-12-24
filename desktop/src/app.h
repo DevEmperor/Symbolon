@@ -30,6 +30,7 @@ class Look;
 class Notifier;
 class PcNotifications;
 class PcStatus;
+class Quiet;
 class Players;
 class Power;
 class Share;
@@ -155,6 +156,7 @@ private:
     Services m_services;
     std::unique_ptr<Settings> m_settings;
     std::unique_ptr<Look> m_look;
+    Quiet *m_quiet = nullptr;
     std::unique_ptr<Notifier> m_notifier;
     std::unique_ptr<ShellDesks> m_shells;  // the threads of the connections use them
     std::unique_ptr<ChannelServer> m_channel;
@@ -179,6 +181,7 @@ private:
     std::unique_ptr<QMenu> m_menu;
     QSystemTrayIcon *m_tray = nullptr;
     QAction *m_statusAction = nullptr;
+    QAction *m_quietAction = nullptr;
     QAction *m_pauseAction = nullptr;
     QList<QAction *> m_phoneActions;
     QTimer m_pairingTimeout;

@@ -26,7 +26,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps"]
+          "call_log", "apps", "history", "pages"]
 IN_VM = ["device_camera"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -234,6 +234,104 @@ def call_log(pc, phone, desktop):
     pc.call("calls", "watch", False)
     phone.say("calls-changed")
     expect(not phone.wait("call-log", 0.5)[0], "nobody looks, nothing is asked")
+
+
+def pages(pc, phone, desktop):
+    """Every page, wide and narrow, light and dark. Whatever QML complains about is found at the end of every group."""
+    now = int(time.time() * 1000)
+    phone.say("can", **{what: "yes" for what in ("notifications", "calls", "messages", "files", "apps", "screen", "camera")})
+    phone.say("notification", PNG, key="1", package="x", app="Chat", time=now, title="Anna", text="Hello", clearable=True, reply="Reply", replyLabel="Reply", actions=[{"index": 0, "label": "Read"}])
+    phone.say("notification", PNG, key="2", package="x", app="Chat", time=now, title="Ben", text="Hello", clearable=True)
+    phone.say("notification-gone", key="2")
+    phone.say("live", PNG, key="a", app="Pizza", title="On the way", text="10 min", progress=0.25)
+    phone.say("battery", level=80, charging=False)
+    main = open(os.path.join(os.path.dirname(KDE), "../qml/Main.qml")).read()
+    names = re.findall(r"(\w+):", re.search(r"pages: \(\{(.*?)\}\)", main, re.S)[1])
+    names += ["settings/" + name for name in ("look", "sharing", "notices", "rights", "phones", "program")]
+    expect(len(names) > 14, f"{len(names)} pages")
+    picture = os.path.join(pc.folder, "page.png")
+    for look, width, height in (("light", 1080, 720), ("dark", 600, 640)):
+        pc.command("test-set", "appearance", look)
+        for name in names:
+            code, text = pc.command("test-shot", name, picture, str(width), str(height))
+            expect(code == 0 and os.path.getsize(picture) > 5000, f"{name} {text}".strip())
+            os.remove(picture)
+
+
+def history(pc, phone, desktop):
+    notes = desktop.notifications
+    now = int(time.time() * 1000)
+
+    def note(key, app="Chat", title="Hello", ago=0, **more):
+        phone.say("notification", PNG, key=key, package="x", app=app, time=now - ago * 1000, title=title, text="Some words", clearable=True, **more)
+
+    earlier = lambda: [n["title"] for n in pc.read("notifications", "earlier")]
+    note("1", title="First", ago=20)
+    note("2", title="Second", ago=10)
+    note("3", app="Mail", title="Third")
+    expect(until(lambda: len(pc.read("notifications", "list")) == 3) and earlier() == [], "nothing earlier yet")
+    phone.say("notification-gone", key="2")
+    pc.call("notifications", "dismiss", "1")
+    expect(until(lambda: earlier() == ["Second", "First"]), "what is gone can be read later, the latest first")
+    entry = pc.read("notifications", "earlier")[0]
+    expect(entry["day"] == "Today" and entry["app"] == "Chat" and entry["icon"].startswith("data:"), "with everything about it")
+
+    # --- a lost connection
+    phone.close()
+    expect(until(lambda: earlier() == ["Third", "Second", "First"]), "a lost connection keeps them, too")
+    phone = Phone(phone.identity)
+    phone.say("notifications", keys=["3"])
+    note("3", app="Mail", title="Third", known=True)
+    expect(until(lambda: len(pc.read("notifications", "list")) == 1 and earlier() == ["Second", "First"]), "what is still there comes back from there")
+
+    # --- which apps
+    pc.call("settings", "setListed", "hiddenApps", "Mail", True)
+    note("4", app="Mail", title="Hidden")
+    note("5", title="Shown")
+    expect(until(lambda: notes.find("Shown")) and not notes.find("Hidden") and [n["title"] for n in pc.read("notifications", "list")] == ["Shown"], "an app that is not shown here")
+    pc.call("settings", "setListed", "hiddenApps", "Mail", False)
+    expect(len(pc.read("notifications", "list")) == 3, "and is again")
+
+    # --- a pause
+    expect(not pc.read("quiet", "on"), "pop-ups come")
+    pc.call("quiet", "pause", 30)
+    note("6", title="Silently")
+    expect(until(lambda: "Silently" in [n["title"] for n in pc.read("notifications", "list")]) and not notes.find("Silently"), "during a pause they do not")
+    expect(re.match(r"until (tomorrow, )?\d", pc.read("quiet", "text")) is not None, f"which has an end: {pc.read('quiet', 'text')}")
+    pc.call("quiet", "pause", 0)
+    expect(pc.read("quiet", "text") == "until you end it", "or none")
+    pc.call("quiet", "pauseUntilMorning")
+    expect(pc.read("quiet", "on") and "7" in pc.read("quiet", "text"), "or in the morning")
+    pc.call("quiet", "resume")
+    note("7", title="Loudly")
+    expect(until(lambda: notes.find("Loudly")), "afterwards they come again")
+    pc.call("settings", "set", "quietUntil", int(time.time() * 1000) + 700)
+    expect(pc.read("quiet", "on") and until(lambda: not pc.read("quiet", "on")), "it ends by itself")
+
+    # --- what runs
+    live = lambda: pc.read("notifications", "live")
+    phone.say("live", PNG, key="a", app="Pizza", title="On the way", text="10 min", progress=0.25)
+    phone.say("live", key="b", app="Store", title="Download", text="", running=True)
+    expect(until(lambda: len(live()) == 2) and live()[0]["progress"] == 0.25 and live()[1]["progress"] == -1, "things that run")
+    phone.say("live", key="a", app="Pizza", title="Nearly there", text="2 min", progress=0.9)
+    expect(until(lambda: live()[0]["title"] == "Nearly there") and live()[0]["icon"].startswith("data:"), "keep their picture")
+    phone.say("live", key="b", gone=True)
+    expect(until(lambda: len(live()) == 1), "until they are over")
+
+    # --- battery
+    pc.call("settings", "set", "lowBatteryAt", 30)
+    phone.say("battery", level=28, charging=False)
+    expect(until(lambda: notes.find("needs charging")), "low is what the user says it is")
+    pc.call("settings", "set", "fullBattery", True)
+    phone.say("battery", level=79, charging=True)
+    expect(not until(lambda: notes.find("is charged"), 0.4), "not full yet")
+    phone.say("battery", level=80, charging=True)
+    expect(until(lambda: notes.find("is charged")) and not notes.find("needs charging"), "charged enough")
+    phone.say("battery", level=81, charging=False)
+    expect(until(lambda: not notes.find("is charged")), "unplugged")
+    pc.call("notifications", "forget")
+    expect(earlier() == [], "the past can be forgotten")
+    phone.close()
 
 
 def apps(pc, phone, desktop):

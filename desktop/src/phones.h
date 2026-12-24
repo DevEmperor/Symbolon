@@ -37,6 +37,7 @@ struct Services {
     std::function<void(const QString &)> note;        // tests: what would have happened
     std::function<void(const QString &)> copy;        // puts a text on the clipboard of this PC
     std::function<void(Phone *, const QString &)> showPage;  // opens the window
+    std::function<bool()> quiet;                             // no pop-ups at the moment
     std::function<void(const QString &, bool)> holdMusic;    // pauses what is playing while this phone is in a call, and goes on with it
     ShellDesks *shells = nullptr;
     std::function<QString(const Id &)> terminalKey;          // the key whose owner may open a terminal, or nothing
@@ -178,6 +179,7 @@ private:
     int m_battery = -1;
     bool m_charging = false;
     bool m_warnedAboutBattery = false;
+    bool m_toldItIsFull = false;
     QString m_network;
     int m_signalBars = -1;
     bool m_ringing = false;

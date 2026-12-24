@@ -2,11 +2,18 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Symbolon
 
-// The notifications that are on the phone at the moment
+// The notifications that are on the phone at the moment, what runs there, and what was there earlier
 Item {
     id: page
     readonly property var phone: app.current
     readonly property var list: phone.notifications.list
+    readonly property var live: settings.showLive ? phone.notifications.live : []
+    readonly property var earlier: phone.notifications.earlier
+    readonly property bool looksBack: app.page === "notifications/earlier" && earlier.length > 0
+    readonly property var found: {
+        const wanted = search.text.trim().toLowerCase()
+        return wanted.length === 0 ? earlier : earlier.filter(n => (n.app + "\n" + n.title + "\n" + n.text).toLowerCase().indexOf(wanted) >= 0)
+    }
     // answers that are being written, by key: an entry that is scrolled away does not exist for a while
     readonly property var answers: ({})
 
@@ -15,11 +22,49 @@ Item {
         width: parent.width
         title: "Notifications"
         TextButton {
-            visible: page.list.length > 0
+            visible: page.looksBack || page.list.some(n => n.clearable)
             implicitHeight: 32
             flat: true
-            text: "Dismiss all"
-            onClicked: page.phone.notifications.dismissAll()
+            text: page.looksBack ? "Clear" : "Dismiss all"
+            onClicked: page.looksBack ? page.phone.notifications.forget() : page.phone.notifications.dismissAll()
+        }
+        IconButton {
+            id: moon
+            iconName: quiet.on ? "bell-off" : "moon"
+            tint: quiet.on ? Theme.accent : "transparent"
+            tip: quiet.on ? "No pop-ups " + quiet.text : "Pause the pop-ups"
+            onClicked: quiet.on ? quiet.resume() : pauseMenu.popup(moon, moon.width - pauseMenu.implicitWidth, moon.height)
+        }
+    }
+    PopupMenu {
+        id: pauseMenu
+        implicitWidth: 220
+        PopupItem { text: "For 30 minutes"; onTriggered: quiet.pause(30) }
+        PopupItem { text: "For 2 hours"; onTriggered: quiet.pause(120) }
+        PopupItem { text: "Until 7 in the morning"; onTriggered: quiet.pauseUntilMorning() }
+        PopupItem { text: "Until I end it"; onTriggered: quiet.pause(0) }
+    }
+
+    Item {
+        id: bar
+        visible: !missing.blocked && page.earlier.length > 0
+        anchors { left: parent.left; right: parent.right; leftMargin: 26; rightMargin: 26; top: head.bottom }
+        height: visible ? 48 : 0
+        Choice {
+            id: when
+            options: [{ id: false, text: page.list.length > 0 ? "Now (" + page.list.length + ")" : "Now" }, { id: true, text: "Earlier" }]
+            chosen: page.looksBack
+            onPicked: id => app.page = id ? "notifications/earlier" : "notifications"
+        }
+        Field {
+            id: search
+            visible: page.looksBack
+            anchors { left: when.right; leftMargin: 14 }
+            width: Math.min(parent.width - when.width - 14, 720 - when.width - 14)
+            implicitHeight: 36
+            iconName: "search"
+            placeholderText: "Search"
+            onVisibleChanged: if (!visible) clear()
         }
     }
     Missing {
@@ -29,17 +74,132 @@ Item {
         permission: "to read notifications"
     }
     Empty {
-        visible: !missing.blocked && page.list.length === 0
+        visible: !missing.blocked && !page.looksBack && page.list.length === 0 && page.live.length === 0
         y: page.height * 0.3
         iconName: "bell"
         title: "No notifications"
         text: "What appears on " + page.phone.name + " is shown here as well"
     }
+    Empty {
+        visible: !missing.blocked && page.looksBack && page.found.length === 0
+        y: page.height * 0.3
+        iconName: "search"
+        title: "Nothing found"
+        text: "None of the earlier notifications contains this"
+    }
 
+    // --- earlier ---------------------------------------------------------------------------------------------
+    ListView {
+        id: pastView
+        visible: !missing.blocked && page.looksBack
+        anchors { left: parent.left; right: parent.right; top: bar.bottom; bottom: parent.bottom; leftMargin: 18 }
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: Bar {}
+        bottomMargin: 20
+        model: SyncedList { list: page.looksBack ? page.found.map(n => Object.assign({}, n, { key: String(n.id) })) : [] }
+        delegate: Column {
+            id: old
+            required property var modelData
+            required property int index
+            readonly property var before: index > 0 ? page.found[index - 1] : null
+            width: Math.min(pastView.width - 24, 736)
+            Text {
+                visible: !old.before || old.before.day !== old.modelData.day
+                leftPadding: 8
+                topPadding: old.index === 0 ? 6 : 18
+                bottomPadding: 6
+                text: old.modelData.day
+                color: Theme.textDim
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
+            AbstractButton {
+                id: oldRow
+                property bool open: false
+                width: parent.width
+                implicitHeight: oldWords.height + 20
+                hoverEnabled: true
+                Accessible.name: old.modelData.title + " " + old.modelData.text
+                onClicked: open = !open
+                background: Rectangle { radius: Theme.radiusSmall + 3; color: oldRow.pressed ? Theme.surfacePressed : oldRow.hovered || oldRow.visualFocus ? Theme.surface : "transparent" }
+                contentItem: Item {
+                    Image { id: oldFace; x: 8; y: 12; width: 32; height: 32; source: old.modelData.icon; sourceSize: Qt.size(64, 64); fillMode: Image.PreserveAspectFit }
+                    Column {
+                        id: oldWords
+                        anchors { left: oldFace.right; leftMargin: 14; right: parent.right; rightMargin: oldTools.visible ? 78 : 8 }
+                        y: 10
+                        spacing: 2
+                        Item {
+                            width: parent.width
+                            height: oldName.height
+                            Text { id: oldName; width: parent.width - (oldTools.visible ? 0 : oldTime.width + 10); text: old.modelData.title.length ? old.modelData.title : old.modelData.app; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium; elide: Text.ElideRight }
+                            Text { id: oldTime; visible: !oldTools.visible; anchors { right: parent.right; baseline: oldName.baseline }
+                                text: old.modelData.title.length && old.modelData.title !== old.modelData.app ? old.modelData.app + ", " + old.modelData.clock : old.modelData.clock; color: Theme.textFaint; font.pixelSize: 12 }
+                        }
+                        Text {
+                            visible: text.length > 0
+                            width: parent.width
+                            text: oldRow.open ? old.modelData.text : old.modelData.text.replace(/\s+/g, " ")
+                            textFormat: Text.PlainText
+                            color: Theme.textDim
+                            font.pixelSize: 13
+                            wrapMode: oldRow.open ? Text.Wrap : Text.NoWrap
+                            maximumLineCount: oldRow.open ? 40 : 1
+                            elide: Text.ElideRight
+                        }
+                    }
+                    Row {
+                        id: oldTools
+                        visible: oldRow.hovered || oldRow.visualFocus
+                        anchors { right: parent.right; rightMargin: 4; top: parent.top; topMargin: 6 }
+                        IconButton { iconName: "copy"; tip: "Copy"; onClicked: app.copyText([old.modelData.title, old.modelData.text].filter(t => t.length > 0).join("\n")) }
+                        IconButton {
+                            id: oldMore
+                            iconName: "more"
+                            tip: "Pop-ups of this app"
+                            onClicked: {
+                                menu.app = old.modelData.app
+                                menu.popup(oldMore, oldMore.width - menu.implicitWidth, oldMore.height)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- now -------------------------------------------------------------------------------------------------
     ListView {
         id: view
-        visible: !missing.blocked
-        anchors { fill: parent; topMargin: head.height; leftMargin: 26 }
+        visible: !missing.blocked && !page.looksBack
+        anchors { left: parent.left; right: parent.right; top: bar.bottom; bottom: parent.bottom; leftMargin: 26 }
+        // what appears on top may not push itself out of sight
+        property bool atTop: true
+        onMovementEnded: atTop = atYBeginning
+        header: Item {
+            width: Math.min(view.width - 26, 720)
+            height: page.live.length > 0 ? running.height + 16 : 0
+            onHeightChanged: if (view.atTop) Qt.callLater(view.positionViewAtBeginning)
+            visible: page.live.length > 0
+            Rectangle {
+                width: parent.width
+                height: running.height
+                radius: Theme.radiusCard
+                color: Theme.plate("moss")
+                Column {
+                    id: running
+                    x: 16
+                    width: parent.width - 32
+                    topPadding: 8
+                    bottomPadding: 8
+                    Repeater {
+                        model: SyncedList { list: page.live; key: "key" }
+                        LiveRow { required property var modelData; entry: modelData }
+                    }
+                }
+            }
+        }
         clip: true
         model: SyncedList { list: page.list }
         boundsBehavior: Flickable.StopAtBounds
@@ -187,7 +347,7 @@ Item {
                 IconButton {
                     id: more
                     iconName: "more"
-                    tip: "More"
+                    tip: "Pop-ups of this app"
                     onClicked: {
                         menu.app = entry.modelData.app
                         menu.popup(more, more.width - menu.implicitWidth, more.height)
@@ -206,11 +366,14 @@ Item {
     PopupMenu {
         id: menu
         property string app
-        readonly property bool quiet: settings.quietApps.indexOf(app) >= 0
-        implicitWidth: 290
-        PopupItem {
-            text: menu.quiet ? "Show pop-ups from " + menu.app : "No pop-ups from " + menu.app
-            onTriggered: settings.setListed("quietApps", menu.app, !menu.quiet)
+        readonly property string rule: settings.hiddenApps.indexOf(app) >= 0 ? "hidden" : settings.quietApps.indexOf(app) >= 0 ? "quiet" : "all"
+        implicitWidth: 300
+        function choose(rule) {
+            settings.setListed("quietApps", app, rule === "quiet")
+            settings.setListed("hiddenApps", app, rule === "hidden")
         }
+        PopupItem { iconName: "bell"; text: menu.app + " with pop-ups"; chosen: menu.rule === "all"; onTriggered: menu.choose("all") }
+        PopupItem { iconName: "bell-off"; text: "Without pop-ups"; chosen: menu.rule === "quiet"; onTriggered: menu.choose("quiet") }
+        PopupItem { iconName: "eye-off"; text: "Not on this PC"; chosen: menu.rule === "hidden"; onTriggered: menu.choose("hidden") }
     }
 }

@@ -151,13 +151,23 @@ void Phone::batteryArrived(const Message &message)
     m_battery = message.body[QStringLiteral("level")].toInt(-1);
     m_charging = message.body[QStringLiteral("charging")].toBool();
     const QString id = QStringLiteral("battery-") + hexId();
-    const bool low = m_battery >= 0 && m_battery <= 15 && !m_charging;
+    const int lowAt = m_services.settings->value(QStringLiteral("lowBatteryAt")).toInt();
+    const int fullAt = m_services.settings->value(QStringLiteral("fullBatteryAt")).toInt();
+    const bool low = m_battery >= 0 && m_battery <= lowAt && !m_charging;
     if (low && !m_warnedAboutBattery && m_services.settings->on("lowBattery")) {
         m_services.notifier->show({.id = id, .title = tr("%1 needs charging").arg(m_name), .body = tr("%1% left").arg(m_battery), .icon = QStringLiteral("battery-low")});
         m_warnedAboutBattery = true;
-    } else if (m_warnedAboutBattery && (m_charging || m_battery > 20)) {
+    } else if (m_warnedAboutBattery && (m_charging || m_battery > lowAt + 5)) {
         m_services.notifier->close(id);
         m_warnedAboutBattery = false;
+    }
+    const bool full = m_charging && m_battery >= fullAt;
+    if (full && !m_toldItIsFull && m_services.settings->on("fullBattery")) {
+        m_services.notifier->show({.id = id, .title = tr("%1 is charged").arg(m_name), .body = tr("%1% now, you can unplug it").arg(m_battery), .icon = QStringLiteral("battery-full")});
+        m_toldItIsFull = true;
+    } else if (m_toldItIsFull && !m_charging) {
+        m_services.notifier->close(id);
+        m_toldItIsFull = false;
     }
 }
 

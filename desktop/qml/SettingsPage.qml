@@ -336,10 +336,28 @@ Item {
             Group {
                 Switch { key: "showNotifications"; text: "Show notifications of the phone" }
                 Names { visible: settings.showNotifications && entries.length > 0; key: "quietApps"; title: "No pop-ups" }
+                Names { visible: entries.length > 0; key: "hiddenApps"; title: "Not shown on this PC" }
+                Switch { visible: settings.showNotifications; key: "quietLocked"; text: "No pop-ups while this PC is locked" }
+                Switch { key: "showLive"; text: "Show what is running on the phone"; detail: "Deliveries, routes, timers and downloads with their progress" }
                 Switch { key: "showCalls"; text: "Show incoming calls" }
                 Switch { key: "pauseOnCall"; text: "Pause music during a call" }
                 Switch { key: "phoneMedia"; text: "Music of the phone in the media controls"; detail: "Media keys and the player of the panel work with it" }
-                Switch { key: "lowBattery"; text: "Tell me when the battery of the phone is nearly empty" }
+            }
+            Group {
+                Switch { key: "lowBattery"; text: "Tell me when the battery of the phone runs low" }
+                Line {
+                    visible: settings.lowBattery
+                    clickable: false
+                    text: "Low means"
+                    Choice { options: [10, 15, 20, 30].map(n => ({ id: n, text: n + "%" })); chosen: settings.lowBatteryAt; onPicked: id => settings.lowBatteryAt = id }
+                }
+                Switch { key: "fullBattery"; text: "Tell me when the phone is charged" }
+                Line {
+                    visible: settings.fullBattery
+                    clickable: false
+                    text: "Charged means"
+                    Choice { options: [80, 90, 100].map(n => ({ id: n, text: n + "%" })); chosen: settings.fullBatteryAt; onPicked: id => settings.fullBatteryAt = id }
+                }
             }
             Group {
                 Switch { key: "notificationsToPhone"; text: "Show notifications of this PC on the phone" }

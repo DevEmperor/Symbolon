@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import Symbolon
 
 // The first page: the pair on top, below it what is going on, then the cards as the user has put them
 Item {
@@ -11,12 +12,13 @@ Item {
 
     // --- which cards there are, and in which order -----------------------------------------------------------
     readonly property var known: ({
+        live: { title: "Running on the phone", part: liveCard },
         notifications: { title: "Notifications", part: notificationsCard }, controls: { title: "Phone controls", part: controlsCard },
         media: { title: "Playing on the phone", part: mediaCard }, photos: { title: "Newest photos", part: photosCard },
         clipboard: { title: "Clipboard", part: clipboardCard }, transfers: { title: "Transfers", part: transfersCard },
         commands: { title: "Commands", part: commandsCard }, terminals: { title: "Terminals on the phone", part: terminalsCard }
     })
-    readonly property var usual: ["notifications", "controls", "media", "photos", "clipboard", "transfers", "commands", "terminals"]
+    readonly property var usual: ["live", "notifications", "controls", "media", "photos", "clipboard", "transfers", "commands", "terminals"]
     readonly property var order: {
         const chosen = settings.homeOrder.filter(id => usual.indexOf(id) >= 0)
         return chosen.concat(usual.filter(id => chosen.indexOf(id) < 0))
@@ -434,6 +436,21 @@ Item {
 
     // --- the cards themselves -----------------------------------------------------------------------------------
     // Each says with `worth` whether it has something to show at the moment.
+
+    Component {
+        id: liveCard
+        Card {
+            id: card
+            readonly property bool worth: page.there && settings.showLive && page.phone.notifications.live.length > 0
+            title: "Running on the phone"
+            iconName: "play"
+            hue: "moss"
+            Repeater {
+                model: SyncedList { list: page.phone.notifications.live; key: "key" }
+                LiveRow { required property var modelData; entry: modelData; width: card.width - 32 }
+            }
+        }
+    }
 
     Component {
         id: notificationsCard

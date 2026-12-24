@@ -4,6 +4,7 @@
 #include "commands.h"
 #include "dolphin.h"
 #include "phonefiles.h"
+#include "quiet.h"
 #include "share.h"
 #include "transfers.h"
 
@@ -98,6 +99,10 @@ bool Remote::poke(const QStringList &words, bool call, QString &answer)
         object = m_app->current();
     else if (words[0] == QLatin1String("commands"))
         object = m_app->commands();
+    else if (words[0] == QLatin1String("settings"))
+        object = m_app->services().settings;
+    else if (words[0] == QLatin1String("quiet"))
+        object = m_app->findChild<Quiet *>();
     else if (m_app->current())
         object = m_app->current()->property(words[0].toLatin1().constData()).value<QObject *>();
     if (!object)

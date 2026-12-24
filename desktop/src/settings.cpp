@@ -20,6 +20,10 @@ const QVariantHash kDefaults = {
     {QStringLiteral("clipboardFromPhone"), true},
     {QStringLiteral("showNotifications"), true},
     {QStringLiteral("quietApps"), QStringList()},              // names of apps on the phone that do not pop up here
+    {QStringLiteral("hiddenApps"), QStringList()},             // and those that are not shown here at all
+    {QStringLiteral("quietUntil"), 0LL},                       // no pop-ups until then
+    {QStringLiteral("quietLocked"), false},                    // and none while the screen is locked
+    {QStringLiteral("showLive"), true},                        // things that run on the phone, such as a delivery
     {QStringLiteral("notificationsToPhone"), false},
     {QStringLiteral("notificationsOnlyLocked"), true},
     {QStringLiteral("quietPcApps"), QStringList()},
@@ -28,6 +32,9 @@ const QVariantHash kDefaults = {
     {QStringLiteral("pauseOnCall"), true},
     {QStringLiteral("phoneMedia"), true},
     {QStringLiteral("lowBattery"), true},
+    {QStringLiteral("lowBatteryAt"), 15},
+    {QStringLiteral("fullBattery"), false},
+    {QStringLiteral("fullBatteryAt"), 80},
     {QStringLiteral("allowBrowsing"), true},
     {QStringLiteral("allowPower"), true},
     {QStringLiteral("allowUnlock"), false},

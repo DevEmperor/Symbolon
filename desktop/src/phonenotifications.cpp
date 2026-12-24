@@ -3,22 +3,33 @@
 #include "notifier.h"
 #include "texts.h"
 
+#include <QDateTime>
 #include <QImage>
 #include <QJsonArray>
+#include <QLocale>
 
 #include <algorithm>
 
 namespace symbolon {
 
-PhoneNotifications::PhoneNotifications(Phone *phone) : Feature(phone) {}
+PhoneNotifications::PhoneNotifications(Phone *phone) : Feature(phone)
+{
+    connect(m_services.settings, &Settings::changed, this, [this](const QString &key) {
+        if (key == QLatin1String("hiddenApps"))
+            emit changed();
+    });
+}
 
 QString PhoneNotifications::noteOf(const QString &key) const { return QStringLiteral("phone-%1-%2").arg(m_phone->hexId(), key); }
 
 QVariantList PhoneNotifications::list() const
 {
+    const QStringList hidden = m_services.settings->list("hiddenApps");
     QList<const Entry *> entries;
-    for (const Entry &entry : m_entries)
-        entries.append(&entry);
+    for (const Entry &entry : m_entries) {
+        if (!hidden.contains(entry.shown.value(QStringLiteral("app")).toString()))
+            entries.append(&entry);
+    }
     std::ranges::sort(entries, std::greater(), &Entry::time);
     QVariantList list;
     for (const Entry *entry : std::as_const(entries)) {
@@ -29,13 +40,77 @@ QVariantList PhoneNotifications::list() const
     return list;
 }
 
+QVariantList PhoneNotifications::earlier() const
+{
+    const QStringList hidden = m_services.settings->list("hiddenApps");
+    const QDate today = QDate::currentDate();
+    QVariantList list;
+    for (const Entry &entry : m_earlier) {
+        if (hidden.contains(entry.shown.value(QStringLiteral("app")).toString()))
+            continue;
+        QVariantMap shown = entry.shown;
+        const QDateTime time = QDateTime::fromMSecsSinceEpoch(entry.time);
+        shown[QStringLiteral("day")] = time.date() == today ? tr("Today") : timeText(entry.time);
+        shown[QStringLiteral("clock")] = QLocale().toString(time.time(), QLocale::ShortFormat);
+        list.append(shown);
+    }
+    return list;
+}
+
+void PhoneNotifications::keep(const Entry &entry)
+{
+    constexpr int most = 300;
+    Entry kept = entry;
+    kept.shown[QStringLiteral("id")] = ++m_kept;
+    // by time, because all of them come at once when the connection ends
+    m_earlier.insert(std::ranges::upper_bound(m_earlier, kept.time, std::greater(), &Entry::time), kept);
+    if (m_earlier.size() > most)
+        m_earlier.removeLast();
+}
+
+void PhoneNotifications::forget()
+{
+    m_earlier.clear();
+    emit changed();
+}
+
 void PhoneNotifications::disconnected()
 {
     // their buttons would do nothing now
-    for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
+    for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
         m_services.notifier->close(noteOf(it.key()));
+        keep(it.value());
+    }
     m_entries.clear();
+    m_live.clear();
     emit changed();
+    emit liveChanged();
+}
+
+void PhoneNotifications::lives(const Message &message)
+{
+    const QString key = message.text("key");
+    const auto same = [&key](const QVariant &entry) { return entry.toMap().value(QStringLiteral("key")).toString() == key; };
+    const auto found = std::ranges::find_if(m_live, same);
+    if (message.body[QStringLiteral("gone")].toBool()) {
+        if (found == m_live.end())
+            return;
+        m_live.erase(found);
+    } else {
+        QVariantMap entry{{QStringLiteral("key"), key}};
+        for (const char *name : {"app", "title", "text"})
+            entry[QLatin1String(name)] = message.text(name);
+        entry[QStringLiteral("progress")] = message.body[QStringLiteral("progress")].toDouble(-1);
+        entry[QStringLiteral("running")] = message.body[QStringLiteral("running")].toBool();
+        entry[QStringLiteral("until")] = double(message.body[QStringLiteral("until")].toInteger());
+        // the picture only comes with the first message
+        entry[QStringLiteral("icon")] = message.blob.isEmpty() && found != m_live.end() ? found->toMap().value(QStringLiteral("icon")) : dataUrl(message.blob);
+        if (found != m_live.end())
+            *found = entry;
+        else if (m_live.size() < 20)
+            m_live.append(entry);
+    }
+    emit liveChanged();
 }
 
 bool PhoneNotifications::received(const Message &message)
@@ -45,6 +120,8 @@ bool PhoneNotifications::received(const Message &message)
         arrived(message);
     } else if (type == QLatin1String("notification-gone")) {
         gone(message.text("key"));
+    } else if (type == QLatin1String("live")) {
+        lives(message);
     } else if (type == QLatin1String("notifications")) {
         // the ones that are there now; everything else has disappeared while the phone was away
         QStringList there;
@@ -76,10 +153,20 @@ void PhoneNotifications::arrived(const Message &message)
         {QStringLiteral("icon"), dataUrl(message.blob)}, {QStringLiteral("code"), code},
     };
     m_entries[key] = entry;
+    // it was only away because the phone was
+    m_earlier.removeIf([&](const Entry &before) { return before.time == entry.time && before.shown.value(QStringLiteral("key")).toString() == key; });
     emit changed();
 
-    if (message.body[QStringLiteral("known")].toBool() || !m_services.settings->on("showNotifications") || m_services.settings->list("quietApps").contains(app))
-        return;
+    const Settings &settings = *m_services.settings;
+    if (!message.body[QStringLiteral("known")].toBool() && settings.on("showNotifications") && !settings.list("quietApps").contains(app) && !settings.list("hiddenApps").contains(app)
+        && !(m_services.quiet && m_services.quiet()))
+        popUp(message, entry);
+}
+
+void PhoneNotifications::popUp(const Message &message, const Entry &entry)
+{
+    const auto word = [&entry](const char *name) { return entry.shown.value(QLatin1String(name)).toString(); };
+    const QString key = word("key"), app = word("app"), title = word("title"), text = word("text"), code = word("code");
     Notifier::Note note{.id = noteOf(key), .app = app, .title = title, .body = text, .image = QImage::fromData(message.blob), .origin = m_phone->name(),
                         .replyHint = message.text("reply"), .replyLabel = message.text("replyLabel")};
     if (!code.isEmpty())
@@ -111,8 +198,9 @@ void PhoneNotifications::arrived(const Message &message)
 
 void PhoneNotifications::gone(const QString &key)
 {
-    if (!m_entries.remove(key))
+    if (!m_entries.contains(key))
         return;
+    keep(m_entries.take(key));
     m_services.notifier->close(noteOf(key));
     emit changed();
 }
