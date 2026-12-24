@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.devemperor.symbolon.core.TextMirror
+import net.devemperor.symbolon.media.Recorder
 import net.devemperor.symbolon.net.Link
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Invitation
@@ -46,6 +47,8 @@ enum class Screen(val parent: Screen? = null) {
     PHOTO(MAIN),
     /** Paper that becomes a file on the PC. */
     SCAN(MAIN),
+    /** A voice memo for the PC. */
+    RECORDER(MAIN),
     TERMINAL(MAIN),
     TABLET(MAIN),
     GAMEPAD(MAIN),
@@ -54,6 +57,8 @@ enum class Screen(val parent: Screen? = null) {
     CAMERA(MAIN),
     NOTES(MAIN),
     NOTE(NOTES),
+    /** Which cards the start page has, and in which order. */
+    HOME_CARDS(MAIN),
     // the cards of the settings are on the page "More", and some of these pages are also opened from elsewhere
     SET_LOOK(MAIN),
     SET_TOUCHPAD(MAIN),
@@ -120,6 +125,9 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
     val state: StateFlow<UiState> = mutableState
     val pairing = MutableStateFlow<Pairing?>(null)
     val invited = MutableStateFlow<Invitation?>(null)
+
+    /** Here, so that turning the phone does not end a recording. */
+    val recorder by lazy { Recorder(application, viewModelScope) }
 
     private val mirror = TextMirror()
     private var visible = false
@@ -365,6 +373,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
     }
 
     override fun onCleared() {
+        recorder.discard()
         link.disconnect()
         network.stayAwake(false)
         hub.disappeared(this)

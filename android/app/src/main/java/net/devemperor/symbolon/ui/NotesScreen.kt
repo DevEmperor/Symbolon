@@ -72,6 +72,9 @@ import net.devemperor.symbolon.R
 import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.features.Note
 
+/** As they lie on the table: the pinned ones first, then the newest. */
+fun sorted(notes: Collection<Note>): List<Note> = notes.filterNot { it.gone }.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.made })
+
 /** Sheets of paper on a table. The same ones lie on the PC. */
 @Composable
 fun NotesScreen(model: AppModel) {
@@ -79,7 +82,7 @@ fun NotesScreen(model: AppModel) {
     val all by notes.all.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf("") }
     var removed by remember { mutableStateOf<String?>(null) }
-    val list = remember(all) { all.values.filterNot { it.gone }.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.made }) }
+    val list = remember(all) { sorted(all.values) }
     val shown = remember(list, search) { list.filter { it.text.contains(search.trim(), ignoreCase = true) } }
     // the one that was just deleted, here or on its own page
     LaunchedEffect(all) {

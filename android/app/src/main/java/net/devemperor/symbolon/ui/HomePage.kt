@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +58,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +66,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.devemperor.symbolon.AppModel
+import net.devemperor.symbolon.HomeCard
 import net.devemperor.symbolon.Identity
 import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.Permission
@@ -94,10 +98,16 @@ fun HomePage(model: AppModel, state: UiState) {
     }
     val rest: @Composable ColumnScope.() -> Unit = {
         Waits(model, link)
-        Steering(model)
-        if (there) ForEachOther(model, state, link)
-        Transfers(model)
-        if (there) Commands(model, link)
+        for (card in state.settings.homeOrder) if (card !in state.settings.homeHidden) key(card) {
+            when (card) {
+                HomeCard.STEERING -> Steering(model)
+                HomeCard.FOR_EACH_OTHER -> if (there) ForEachOther(model, state, link)
+                HomeCard.NOTES -> LatestNotes(model)
+                HomeCard.TRANSFERS -> Transfers(model)
+                HomeCard.COMMANDS -> if (there) Commands(model, link)
+            }
+        }
+        WordButton(stringResource(R.string.home_arrange), Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp)) { model.show(Screen.HOME_CARDS) }
     }
     BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
         if (maxWidth > 640.dp) Row(Modifier.widthIn(max = 1180.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
@@ -401,6 +411,73 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.trace(mark: androidx.compos
     }
     drawPath(pointer, accent)
     drawPath(pointer, accent, style = Stroke(3 * density, join = StrokeJoin.Round))
+}
+
+/** The newest notes, side by side. */
+@Composable
+private fun LatestNotes(model: AppModel) {
+    val notes = model.hub.notes
+    val all by notes.all.collectAsStateWithLifecycle()
+    val latest = remember(all) { sorted(all.values).take(8) }
+    if (latest.isEmpty()) return
+    val write = { id: String? ->
+        notes.open = id
+        model.show(Screen.NOTE)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Section(R.string.notes, Modifier.weight(1f))
+        WordButton(stringResource(R.string.notes_all), Modifier.padding(top = 12.dp)) { model.show(Screen.NOTES) }
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+        val name = stringResource(R.string.notes_write)
+        Box(Modifier.width(56.dp).fillMaxHeight().press(RoundedCornerShape(18.dp)) { write(null) }.background(colours.card), Alignment.Center) { Ic(R.drawable.ic_plus, name, tint = colours.hue(Hue.AMBER)) }
+        for (note in latest) Column(
+            Modifier.width(if (latest.size == 1) 250.dp else 164.dp).fillMaxHeight().heightIn(min = 96.dp).press(RoundedCornerShape(18.dp)) { write(note.id) }.background(colours.plate(Hue.of(note.hue))).padding(14.dp),
+            Arrangement.spacedBy(2.dp),
+        ) {
+            val lines = note.lines.filter { it.text.isNotBlank() }
+            lines.take(4).forEachIndexed { index, line ->
+                Text(line.text, color = if (line.done) colours.dim else colours.text, fontSize = 15.sp, lineHeight = 20.sp, maxLines = maxOf(1, 5 - minOf(4, lines.size)), overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (line.done) TextDecoration.LineThrough else null, fontWeight = if (index == 0 && note.lines.size > 1) FontWeight.SemiBold else null)
+            }
+        }
+    }
+}
+
+/** The page on which the cards below the pair are sorted and hidden. */
+@Composable
+fun HomeCards(model: AppModel, state: UiState) {
+    val order = state.settings.homeOrder
+    val hidden = state.settings.homeHidden
+    fun swap(at: Int, to: Int) = model.change { it.copy(homeOrder = order.toMutableList().apply { add(to, removeAt(at)) }) }
+    Page(stringResource(R.string.home_cards), model::back) {
+        Hint(stringResource(R.string.home_cards_more), Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp))
+        Group {
+            order.forEachIndexed { index, card ->
+                key(card) {
+                    val (icon, hue, title) = when (card) {
+                        HomeCard.STEERING -> Triple(R.drawable.ic_touchpad, Hue.BLUE, R.string.home_steering)
+                        HomeCard.FOR_EACH_OTHER -> Triple(R.drawable.ic_monitor, Hue.VIOLET, R.string.home_each_other)
+                        HomeCard.NOTES -> Triple(R.drawable.ic_note, Hue.AMBER, R.string.notes)
+                        HomeCard.TRANSFERS -> Triple(R.drawable.ic_swap, Hue.PETROL, R.string.transfers)
+                        HomeCard.COMMANDS -> Triple(R.drawable.ic_deck, Hue.ROSE, R.string.commands)
+                    }
+                    val shown = card !in hidden
+                    val name = stringResource(title)
+                    Row(Modifier.row().padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 6.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).alpha(if (shown) 1f else 0.5f), verticalAlignment = Alignment.CenterVertically) {
+                            Plate(icon, hue)
+                            Text(name, Modifier.padding(horizontal = 14.dp), fontSize = 16.sp, lineHeight = 21.sp)
+                        }
+                        IconAction(R.drawable.ic_up, stringResource(R.string.home_card_up, name), enabled = index > 0) { swap(index, index - 1) }
+                        IconAction(R.drawable.ic_down, stringResource(R.string.home_card_down, name), enabled = index < order.lastIndex) { swap(index, index + 1) }
+                        IconAction(if (shown) R.drawable.ic_eye else R.drawable.ic_eye_off, stringResource(if (shown) R.string.home_card_hide else R.string.home_card_show, name),
+                            tint = if (shown) colours.accent else colours.dim) { model.change { it.copy(homeHidden = if (shown) hidden + card else hidden - card) } }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

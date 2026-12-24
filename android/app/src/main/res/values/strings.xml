@@ -119,6 +119,15 @@
         <item quantity="one">%1$d permission is missing</item>
         <item quantity="other">%1$d permissions are missing</item>
     </plurals>
+    <string name="home_arrange">Arrange this page</string>
+    <string name="home_cards">Start page</string>
+    <string name="home_cards_more">Move up what you use most, and hide what you do not need</string>
+    <string name="home_steering">Touchpad and keyboard</string>
+    <string name="home_each_other">Screen, sound and camera</string>
+    <string name="home_card_up">Move “%1$s” up</string>
+    <string name="home_card_down">Move “%1$s” down</string>
+    <string name="home_card_hide">Hide “%1$s”</string>
+    <string name="home_card_show">Show “%1$s”</string>
     <string name="home_missing_more">See what works with it</string>
     <string name="home_missing_hide">Hide this</string>
 
@@ -273,6 +282,7 @@
     <!-- notes -->
     <string name="notes">Notes</string>
     <string name="notes_more">The same on phone and PC</string>
+    <string name="notes_all">All notes</string>
     <string name="notes_write">Write a note</string>
     <string name="notes_search">Search notes</string>
     <string name="notes_none">No notes yet</string>
@@ -317,6 +327,21 @@
     <string name="scan_document">One PDF</string>
     <string name="scan_pictures">Pictures</string>
     <string name="scan_as_picture">As a picture instead of a PDF</string>
+    <string name="recorder">Voice memo</string>
+    <string name="recorder_more">Say it, and it is a file on the PC</string>
+    <string name="recorder_empty">Tap the microphone and speak</string>
+    <string name="recorder_running">Recording</string>
+    <string name="recorder_paused">Paused</string>
+    <string name="recorder_done">Listen to it, or send it right away</string>
+    <string name="recorder_sent">It is on its way to the PC. Tap the microphone for the next one</string>
+    <string name="recorder_failed">The microphone cannot be used at the moment</string>
+    <string name="recorder_start">Record</string>
+    <string name="recorder_pause">Pause</string>
+    <string name="recorder_go_on">Go on recording</string>
+    <string name="recorder_stop">Finish the recording</string>
+    <string name="recorder_play">Listen</string>
+    <string name="recorder_hush">Stop listening</string>
+    <string name="recorder_discard">Discard the recording</string>
     <string name="scan_send">Send to %1$s</string>
     <string name="scan_sending">Preparing for %1$s</string>
     <string name="scan_works">One moment</string>

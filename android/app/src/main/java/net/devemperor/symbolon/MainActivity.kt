@@ -58,9 +58,11 @@ import net.devemperor.symbolon.ui.NoteScreen
 import net.devemperor.symbolon.ui.NotesScreen
 import net.devemperor.symbolon.ui.NoticesSettings
 import net.devemperor.symbolon.ui.HelloScreen
+import net.devemperor.symbolon.ui.HomeCards
 import net.devemperor.symbolon.ui.PcScreenPage
 import net.devemperor.symbolon.ui.PermissionsScreen
 import net.devemperor.symbolon.ui.PhotoScreen
+import net.devemperor.symbolon.ui.RecorderScreen
 import net.devemperor.symbolon.ui.RightsSettings
 import net.devemperor.symbolon.ui.ScanScreen
 import net.devemperor.symbolon.ui.SharingSettings
@@ -136,11 +138,13 @@ class MainActivity : ComponentActivity() {
                         Screen.MAIN -> MainScreen(model, state, onPad = { pad = it })
                         Screen.HELLO -> HelloScreen(model, state)
                         Screen.TRY -> TryScreen(model, state)
+                        Screen.HOME_CARDS -> HomeCards(model, state)
                         Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
                         Screen.COMMAND, Screen.DECK_OUTPUT -> CommandScreen(model, state)
                         Screen.DECK -> DeckScreen(model, state)
                         Screen.PHOTO -> PhotoScreen(model, state)
                         Screen.SCAN -> ScanScreen(model, state)
+                        Screen.RECORDER -> RecorderScreen(model, state)
                         Screen.DESK -> DeskScreen(model, state)
                         Screen.SET_DESK -> DeskSettings(model, state)
                         Screen.TERMINAL -> TerminalScreen(model, state)

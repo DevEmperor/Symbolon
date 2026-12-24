@@ -9,6 +9,16 @@ enum class Appearance { SYSTEM, DARK, LIGHT }
 /** What the app shows when it is opened. */
 enum class StartWith { HOME, TOUCHPAD, LAST }
 
+/** What stands on the start page below the pair, in its first order. */
+enum class HomeCard {
+    STEERING, FOR_EACH_OTHER, NOTES, TRANSFERS, COMMANDS;
+
+    companion object {
+        /** Whatever was not there yet when the order was chosen comes last. */
+        fun order(names: String): List<HomeCard> = (names.split(',').mapNotNull { name -> entries.find { it.name == name } } + entries).distinct()
+    }
+}
+
 /** Everything that can be changed on the settings pages. What needs a permission only works once Android agrees. */
 data class Settings(
     // look
@@ -17,6 +27,8 @@ data class Settings(
     /** No animations, even if the phone itself has them. */
     val calm: Boolean = false,
     val startWith: StartWith = StartWith.HOME,
+    val homeOrder: List<HomeCard> = HomeCard.entries,
+    val homeHidden: Set<HomeCard> = emptySet(),
     // touchpad
     val pointerSpeed: Float = 1f,
     val tapToClick: Boolean = true,
@@ -77,6 +89,8 @@ data class Settings(
         putString("appearance", appearance.name)
         putBoolean("calm", calm)
         putString("startWith", startWith.name)
+        putString("homeOrder", homeOrder.joinToString(",") { it.name })
+        putStringSet("homeHidden", homeHidden.map { it.name }.toSet())
         putBoolean("switches", switches)
         putBoolean("casts", casts)
         putBoolean("apps", apps)
@@ -119,6 +133,8 @@ data class Settings(
                 appearance = Appearance.entries.find { it.name == store.getString("appearance", null) } ?: appearance,
                 calm = store.getBoolean("calm", calm),
                 startWith = StartWith.entries.find { it.name == store.getString("startWith", null) } ?: startWith,
+                homeOrder = HomeCard.order(store.getString("homeOrder", "")!!),
+                homeHidden = store.getStringSet("homeHidden", emptySet())!!.let { hidden -> HomeCard.entries.filter { it.name in hidden }.toSet() },
                 switches = store.getBoolean("switches", switches),
                 casts = store.getBoolean("casts", casts),
                 apps = store.getBoolean("apps", apps),
