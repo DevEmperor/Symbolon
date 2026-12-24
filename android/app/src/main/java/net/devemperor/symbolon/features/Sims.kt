@@ -66,6 +66,7 @@ class Sims(hub: Hub) : Feature(hub) {
             .put("sims", JSONArray(cards.mapIndexed { i, card -> JSONObject().put("id", card.subscriptionId).put("name", names[i]) }))
             .put("sms", SubscriptionManager.getDefaultSmsSubscriptionId())
             .put("call", SubscriptionManager.getDefaultVoiceSubscriptionId())
+            .put("mms", hub.messages.mmsLimit())
     }
 
     /** For a card that is not there any more, the usual one. */

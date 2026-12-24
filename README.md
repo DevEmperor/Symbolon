@@ -86,8 +86,9 @@ photos are copied to a folder of the PC, sorted by year and month. "Take a photo
 phone, and the result is on the PC.
 
 **Notifications, calls and messages:** answer and dismiss notifications on the PC, copy one-time codes, see how far a
-delivery or a download is. Accept, decline and dial calls, look through the list of calls, write SMS, and choose the SIM card
-if the phone has two. Each app can be left out, or only show that there is something.
+delivery or a download is. Accept, decline and dial calls, look through the list of calls, write SMS, send pictures and sound
+as MMS, write to a group, and choose the SIM card if the phone has two. Each app can be left out, or only show that there is
+something.
 
 **Copies of the phone:** contacts as a file that every address book reads (vCard), SMS and the list of calls as XML files.
 Each is saved on the PC when you press the button.

@@ -67,6 +67,7 @@ ICONS = {
     "star": "M12 3.400l2.600 5.400 5.900.8-4.300 4.100 1.100 5.900L12 16.700l-5.300 2.900 1.100-5.900-4.300-4.100 5.900-.8z",
     "pin": "M9 3.500h6l-.7 5.800 3.200 3.400v1.800h-11v-1.800l3.200-3.400zM12 14.500v6",
     "person": circle(12, 8, 4) + "M4.500 20.200a7.500 7.500 0 0 1 15 0",
+    "person-add": circle(10, 8, 4) + "M2.800 20.200a7.300 7.300 0 0 1 14.400 0M19 7.500v6M16 10.500h6",
     "dialpad": "".join(circle(x, y, 0.8) for y in (5.5, 12, 18.5) for x in (5.5, 12, 18.5)),
     "call-in": "M20 4l-5.500 5.500M14.500 5v4.500H19M7.900 4.300l1.700 3.900a1.200 1.200 0 0 1-.3 1.300l-1.500 1.500a12 12 0 0 0 5.200 5.200l1.500-1.500a1.200 1.200 0 0 1 1.300-.3l3.900 1.700a1.200 1.200 0 0 1 .7 1.300 3.700 3.700 0 0 1-3.700 3.100A13.200 13.200 0 0 1 3.500 7.300a3.700 3.700 0 0 1 3.100-3.700 1.200 1.200 0 0 1 1.300.7z",
     "call-out": "M14.500 9.500L20 4M15.500 4H20v4.500M7.900 4.300l1.700 3.900a1.200 1.200 0 0 1-.3 1.300l-1.500 1.500a12 12 0 0 0 5.200 5.200l1.500-1.500a1.200 1.200 0 0 1 1.300-.3l3.900 1.700a1.200 1.200 0 0 1 .7 1.300 3.700 3.700 0 0 1-3.700 3.100A13.200 13.200 0 0 1 3.500 7.300a3.700 3.700 0 0 1 3.100-3.700 1.200 1.200 0 0 1 1.300.7z",
@@ -156,7 +157,7 @@ def main():
         vector(name, path)
     others = [name[:-4] for name in sorted(os.listdir(svg)) if name.endswith(".svg") and name[:-4] not in ICONS]
     # the media buttons of the phone are filled, because they also stand in the notifications and widgets
-    for name in set(others) - {"play", "pause", "next", "previous"}:
+    for name in set(others) - {"play", "pause", "next", "previous", "tray"}:
         with open(os.path.join(svg, name + ".svg")) as file:
             vector(name, drawn(file.read()))
     print(len(ICONS), "icons for both,", len(others), "taken over from the PC")

@@ -542,7 +542,7 @@
     <string name="permission_contacts">Contacts</string>
     <string name="permission_contacts_why">Shows names instead of numbers on the PC</string>
     <string name="permission_sms">Text messages</string>
-    <string name="permission_sms_why">Reads and writes SMS on the PC</string>
+    <string name="permission_sms_why">Reads and writes SMS and MMS on the PC</string>
     <string name="permission_notifications">Read notifications</string>
     <string name="permission_notifications_why">Shows the notifications and the music of this phone on the PC</string>
     <string name="permission_files">All files</string>
@@ -567,7 +567,7 @@
     <string name="feature_calls">Show calls on the PC</string>
     <string name="feature_calls_more">You can accept and decline them there</string>
     <string name="feature_sms">Text messages on the PC</string>
-    <string name="feature_sms_more">You can read and write SMS there</string>
+    <string name="feature_sms_more">You can read and write SMS and MMS there</string>
     <string name="feature_pc_media">Show what the PC plays</string>
     <string name="feature_pc_media_more">With buttons in the notifications and on the lock screen</string>
     <string name="feature_phone_media">Control the music of this phone from the PC</string>

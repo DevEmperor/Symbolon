@@ -150,7 +150,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 |---|---|
 | `hello` | name, model, version |
 | `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app) |
-| `sims` | sims: the SIM cards (id, name). sms, call: the ids of the ones the phone usually takes. Empty without the permission for calls |
+| `sims` | sims: the SIM cards (id, name). sms, call: the ids of the ones the phone usually takes. Empty without the permission for calls. mms: how many bytes a picture message may have, 0 = the phone cannot send any |
 | `phone-screen` | width, height |
 | `phone-shape` | what the phone looks like, for the drawing on the PC, and its wallpaper as a small picture |
 | `controls` | state: torch, ringer, dnd, rotate, brightness, music and so on, only what has changed. can: for each of them `yes`, or which permission is missing |
@@ -166,7 +166,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `notification-gone` | key |
 | `live` | something that runs, such as a delivery or a download: key, app, title, text, progress (0 to 1), running (no measure), until (end of a countdown), or gone. At most once a second for each. The PNG only comes with the first one |
 | `call` | state (ringing, talking, missed, over), number, name, time, and a picture |
-| `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below |
+| `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below. A message has id, text, mine, failed, from, time, sim, pictures (numbers of the parts) and others (part, kind, name) |
 | `call-log`, `face`, `dialled`, `calls-changed` | calls (id, number, name, kind in/out/missed/declined/blocked, time, seconds), older, more / number and a picture / how: calling, ready (the number stands in the phone app), failed |
 | `apps`, `app-icon`, `app-started`, `apps-changed` | apps (id, name, own) / id and a PNG / id, how: open, waiting (in the notifications), failed |
 | `copy-made` | what, error: the answer to `make-copy` |
@@ -202,7 +202,9 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `notification-dismiss`, `notification-action`, `notification-reply` | key, index, text |
 | `pc-notification` | id, app, title, text, and a PNG |
 | `call-action` | accept, decline, silence, decline-with-text |
-| `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, sim, query. An unknown sim, such as -1, means the usual one |
+| `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, sim, query. An unknown sim, such as -1, means the usual one. `sms-send` also has parts (ids of files that came with `sms-part`) and group. With either of them it goes out as one MMS to all, otherwise as an SMS to each |
+| `sms-part` | id, name, kind, and the file. The phone keeps it for the next `sms-send` that names it, at most ten and 40 MB for each PC, and forgets all of them when the PC is gone |
+| `sms-save` | part: a file that came with a message. The phone sends it as `files` |
 | `call-log`, `face`, `dial` | before / number / number, sim. Codes with `*` and `#` are only put into the phone app |
 | `apps`, `app-icons`, `app-start`, `app-page` | nothing / ids / id / id, what: info, remove |
 | `make-copy` | what: contacts, messages or calls. The phone writes them into a file, sends it as `files`, and answers `copy-made` with what and error (empty, or `empty`, `off`, `permission`, `failed`) |

@@ -4,4 +4,6 @@
     <cache-path name="clipboard" path="clipboard/" />
     <!-- What the camera app has just taken for the PC -->
     <cache-path name="photos" path="photos/" />
+    <!-- Picture messages, for the part of Android that sends them -->
+    <cache-path name="mms" path="mms/" />
 </paths>

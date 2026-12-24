@@ -14,8 +14,10 @@ import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.Telephony
 import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import net.devemperor.symbolon.Feature
@@ -81,9 +83,20 @@ class Messages(hub: Hub) : Feature(hub) {
                 pc.send("sms-messages", JSONObject().put("thread", thread).put("older", body.has("before")).put("more", list.length() >= 40).put("messages", list))
             })
             "sms-picture" -> ({ picture(body.getLong("part"))?.let { pc.send("sms-picture", JSONObject().put("part", body.getLong("part")), it) } })
+            "sms-save" -> ({ save(pc, body.getLong("part")) })
+            "sms-part" -> ({ keep(pc, message.text("id"), MmsPart(message.text("kind"), message.text("name"), message.blob)) })
             "sms-send" -> ({
-                val to = body.getJSONArray("to").let { list -> (0 until list.length()).map(list::getString) }
-                sendText(to, body.getString("text"), body.optInt("sim", -1)) { error -> pc.send("sms-sent", JSONObject().put("ok", error == null).put("error", error ?: "")) }
+                val to = body.getJSONArray("to").strings()
+                val text = body.optString("text")
+                val sim = body.optInt("sim", -1)
+                val wanted = body.optJSONArray("parts")?.strings().orEmpty()
+                val files = synchronized(waiting) { waiting.remove(pc.id) }.orEmpty().let { all -> wanted.mapNotNull(all::get) }
+                val done = { error: String? -> pc.send("sms-sent", JSONObject().put("ok", error == null).put("error", error ?: "")).let { } }
+                when {
+                    files.size < wanted.size -> done("The files did not arrive completely, try it again")
+                    files.isEmpty() && !body.optBoolean("group") -> sendText(to, text, sim, done)
+                    to.isNotEmpty() -> mms.send(sim, to, text, files, done)
+                }
             })
             "contacts" -> ({ pc.send("contacts", JSONObject().put("query", body.optString("query")).put("contacts", contacts(body.optString("query")))) })
             else -> return false
@@ -93,6 +106,28 @@ class Messages(hub: Hub) : Feature(hub) {
         worker.execute { runCatching(work).onFailure { Log.w("Symbolon", "${message.type} failed", it) } }
         return true
     }
+
+    // --- files that go out ----------------------------------------------------------------------------------
+
+    private val mms = MmsSender(hub)
+    /** What the PCs have sent for their next message, by the id of the PC and their own. */
+    private val waiting = HashMap<String, LinkedHashMap<String, MmsPart>>()
+
+    private fun keep(pc: PcLink, id: String, part: MmsPart) = synchronized(waiting) {
+        val parts = waiting.getOrPut(pc.id, ::LinkedHashMap)
+        // a PC that never sends the message must not fill the memory
+        if (parts.size >= MOST_PARTS || parts.values.sumOf { it.data.size } + part.data.size > MOST_BYTES) parts.clear()
+        parts[id] = part
+    }
+
+    override fun disconnected(pc: PcLink) {
+        synchronized(waiting) { waiting.remove(pc.id) }
+    }
+
+    /** What fits into one picture message, for the PC. */
+    fun mmsLimit() = mms.limit(hub.sims.writer(-1))
+
+    private fun JSONArray.strings() = List(length()) { getString(it) }
 
     // --- conversations --------------------------------------------------------------------------------------
 
@@ -109,7 +144,9 @@ class Messages(hub: Hub) : Feature(hub) {
         resolver.query(all, columns, "message_count > 0", null, "date DESC LIMIT 300").rows { row ->
             val to = row.getString(3).orEmpty().split(' ').mapNotNull(numbers::get).filter { it.isNotEmpty() }
             if (to.isEmpty()) return@rows
-            result.put(JSONObject().put("id", row.getLong(0)).put("time", row.getLong(1)).put("text", row.getString(2).orEmpty())
+            // Android only knows the subject of a picture message. Looking into it takes a moment, so only for the ones on top
+            val text = row.getString(2).orEmpty().ifEmpty { if (result.length() < 40) newestMms(row.getLong(0)) else "" }
+            result.put(JSONObject().put("id", row.getLong(0)).put("time", row.getLong(1)).put("text", text)
                 .put("unread", row.getInt(4) == 0).put("name", to.joinToString { nameOf(it) }).put("to", JSONArray(to)))
         }
         return result
@@ -127,29 +164,80 @@ class Messages(hub: Hub) : Feature(hub) {
                 .put("mine", type != Telephony.Sms.MESSAGE_TYPE_INBOX).put("failed", type == Telephony.Sms.MESSAGE_TYPE_FAILED)
                 .put("from", if (type == Telephony.Sms.MESSAGE_TYPE_INBOX) nameOf(row.getString(1).orEmpty()) else ""))
         }
+        // 128 was sent, 132 was received. Android does not show the ones that are not loaded yet
         val mms = resolver.query(
-            Telephony.Mms.CONTENT_URI, arrayOf("_id", "date", "msg_box", "sub"), "thread_id = ? AND date < ? AND m_type IN (128, 132)",
+            Telephony.Mms.CONTENT_URI, arrayOf("_id", "date", "msg_box", "sub", "sub_cs", "sub_id"), "thread_id = ? AND date < ? AND m_type IN (128, 132)",
             arrayOf(thread.toString(), (if (before == Long.MAX_VALUE) before else (before + 999) / 1000).toString()), "date DESC LIMIT $count",
-        ).rows { row -> mms(row.getLong(0), row.getLong(1) * 1000, row.getInt(2) != Telephony.Mms.MESSAGE_BOX_INBOX) }.filter { it.time < before }
+        ).rows { row ->
+            val box = row.getInt(2)
+            val entry = Entry(row.getLong(1) * 1000, content(row.getLong(0), box != Telephony.Mms.MESSAGE_BOX_INBOX, subject(row.getString(3), row.getInt(4))))
+            entry.body.put("sim", if (row.isNull(5)) -1 else row.getInt(5)).put("failed", box == Telephony.Mms.MESSAGE_BOX_FAILED)
+            entry
+        }.filter { it.time < before }
         val newest = (sms + mms).sortedByDescending { it.time }.take(count).reversed()
         return JSONArray(newest.map { it.body.put("time", it.time) })
     }
 
-    private fun mms(id: Long, time: Long, mine: Boolean): Entry {
-        val text = StringBuilder()
+    /** The database keeps the bytes of the subject as if they were Latin letters. */
+    private fun subject(raw: String?, charset: Int): String {
+        val text = raw?.toByteArray(Charsets.ISO_8859_1)?.toString(if (charset == 0 || charset == 106) Charsets.UTF_8 else Charsets.ISO_8859_1)?.trim().orEmpty()
+        // some phones write that there is none
+        return if (text.lowercase().filter(Char::isLetter) == "nosubject") "" else text
+    }
+
+    /** What is in a picture message. */
+    private fun content(id: Long, mine: Boolean, subject: String = ""): JSONObject {
+        val text = StringBuilder(subject)
         val pictures = JSONArray()
         val others = JSONArray()
-        resolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text", "name"), "mid = ?", arrayOf(id.toString()), null).rows { part ->
+        resolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text", "name", "cl", "_data"), "mid = ?", arrayOf(id.toString()), "seq").rows { part ->
             val type = part.getString(1).orEmpty()
             when {
-                type == "text/plain" -> text.append(part.getString(2).orEmpty())
+                type == "text/plain" -> {
+                    if (text.isNotEmpty()) text.append('\n')
+                    text.append(part.getString(2) ?: if (part.isNull(5)) "" else runCatching { read(part.getLong(0))?.decodeToString() }.getOrNull().orEmpty())
+                }
                 type.startsWith("image/") -> pictures.put(part.getLong(0))
-                type != "application/smil" -> others.put(type.substringBefore('/'))
+                type != "application/smil" -> others.put(
+                    JSONObject().put("part", part.getLong(0)).put("kind", type).put("name", (part.getString(3) ?: part.getString(4)).orEmpty()),
+                )
             }
         }
         var from = ""
         if (!mine) resolver.query(Uri.parse("content://mms/$id/addr"), arrayOf("address"), "type = 137", null, null).rows { from = nameOf(it.getString(0).orEmpty()) }
-        return Entry(time, JSONObject().put("id", "m$id").put("text", text.toString()).put("mine", mine).put("from", from).put("pictures", pictures).put("others", others))
+        return JSONObject().put("id", "m$id").put("text", text.toString()).put("mine", mine).put("from", from).put("pictures", pictures).put("others", others)
+    }
+
+    /** In one line, for the list of the conversations. */
+    private fun newestMms(thread: Long): String {
+        val (id, subject) = resolver.query(
+            Telephony.Mms.CONTENT_URI, arrayOf("_id", "sub", "sub_cs"), "thread_id = ? AND m_type IN (128, 132)", arrayOf(thread.toString()), "date DESC LIMIT 1",
+        ).rows { it.getLong(0) to subject(it.getString(1), it.getInt(2)) }.firstOrNull() ?: return ""
+        val content = content(id, mine = true, subject)
+        return content.getString("text").ifEmpty {
+            when {
+                content.getJSONArray("pictures").length() > 1 -> "Pictures"
+                content.getJSONArray("pictures").length() == 1 -> "Picture"
+                content.getJSONArray("others").length() > 0 -> "Attachment"
+                else -> "Picture message"
+            }
+        }
+    }
+
+    private fun part(id: Long): Uri = Uri.parse("content://mms/part/$id")
+    private fun read(id: Long): ByteArray? = resolver.openInputStream(part(id))?.use { it.readBytes() }
+
+    /** Sends the whole file to the PC, as any other file. */
+    private fun save(pc: PcLink, id: Long) {
+        val (type, given) = resolver.query(part(id), arrayOf("ct", "name", "cl"), null, null, null).rows { it.getString(0).orEmpty() to (it.getString(1) ?: it.getString(2)).orEmpty() }.firstOrNull() ?: return
+        val end = given.substringAfterLast('.', "").takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
+            ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: type.substringAfter('/').filter(Char::isLetterOrDigit)
+        val stem = given.substringAfterLast('/').substringBeforeLast('.').ifBlank { type.substringBefore('/') }
+        val file = File(File(context.cacheDir, "mms").apply { mkdirs() }, "$stem.$end")
+        file.writeBytes(read(id) ?: return)
+        // what is open can be read even when it is gone
+        hub.sharing.sendFile(pc, file)
+        file.delete()
     }
 
     private fun picture(part: Long): ByteArray? {
@@ -217,5 +305,10 @@ class Messages(hub: Hub) : Feature(hub) {
             runCatching { context.unregisterReceiver(receiver) }
             done("The phone could not send the message")
         }
+    }
+
+    private companion object {
+        const val MOST_PARTS = 10
+        const val MOST_BYTES = 40 * 1024 * 1024
     }
 }

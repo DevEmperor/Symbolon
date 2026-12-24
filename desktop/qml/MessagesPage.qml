@@ -24,8 +24,19 @@ Item {
     Component.onCompleted: watch(messages)
     Component.onDestruction: if (watched) watched.watch(false)
 
+    // whoever is chosen next joins the open conversation
+    property bool adding: false
+    // the picture that is shown large, as the number of its part
+    property var shown: null
+    Connections {
+        target: page.messages
+        function onThreadChanged() { page.adding = false; page.shown = null }
+    }
+
     function choose(thread, person) {
-        if (thread)
+        if (adding)
+            messages.addPerson(thread ? thread.to[0] : person.number, thread ? thread.name : person.name.startsWith("Write to ") ? "" : person.name)
+        else if (thread)
             messages.open(thread.id)
         else
             messages.write(person.number, person.name.startsWith("Write to ") ? "" : person.name)
@@ -36,7 +47,7 @@ Item {
     // conversations first, then people without one
     readonly property var found: {
         const word = wanted.toLowerCase()
-        let lines = messages.threads.filter(t => !word || t.name.toLowerCase().includes(word) || t.to.some(n => n.includes(word))).map(t => ({ key: "t" + t.id, thread: t }))
+        let lines = messages.threads.filter(t => !adding || t.to.length === 1 && messages.to.indexOf(t.to[0]) < 0).filter(t => !word ||t.name.toLowerCase().includes(word) || t.to.some(n => n.includes(word))).map(t => ({ key: "t" + t.id, thread: t }))
         if (!word)
             return lines
         // somebody with a conversation is not shown a second time; numbers are compared without the country code
@@ -71,11 +82,14 @@ Item {
             id: search
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
             iconName: "search"
-            placeholderText: "Name or number"
+            placeholderText: page.adding ? "Who else?" : "Name or number"
             onTextChanged: contactTimer.restart()
             // Escape empties the search first, before it closes the window
-            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && text.length > 0
-            Keys.onEscapePressed: clear()
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && (text.length > 0 || page.adding)
+            Keys.onEscapePressed: {
+                page.adding = false
+                clear()
+            }
         }
         Timer {
             id: contactTimer
@@ -174,6 +188,17 @@ Item {
             id: head
             width: parent.width
             title: page.messages.name
+            IconButton {
+                visible: page.messages.thread !== 0
+                iconName: "person-add"
+                tip: "Add somebody"
+                tint: page.adding ? Theme.accent : "transparent"
+                onClicked: {
+                    page.adding = !page.adding
+                    if (page.adding)
+                        search.forceActiveFocus()
+                }
+            }
         }
 
         // the lines stay the same objects while older ones come in, so nothing jumps
@@ -252,6 +277,39 @@ Item {
                             height: implicitHeight * shrink
                             source: frame.source
                             mipmap: true
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: page.shown = frame.modelData }
+                        }
+                        // round corners, see Picture.qml
+                        Rectangle {
+                            visible: picture.status === Image.Ready
+                            anchors { fill: picture; margins: -8 }
+                            radius: 22
+                            color: "transparent"
+                            border { width: 8; color: Theme.bg }
+                        }
+                    }
+                }
+                Repeater {
+                    model: message.entry ? message.entry.others : []
+                    AbstractButton {
+                        id: other
+                        required property var modelData
+                        readonly property string sort: modelData.kind.split("/")[0]
+                        readonly property string label: modelData.name || (sort === "video" ? "Video" : sort === "audio" ? "Sound" : modelData.kind.toLowerCase().includes("vcard") ? "Contact" : "File")
+                        anchors.right: message.mine ? parent.right : undefined
+                        implicitWidth: Math.min(280, 58 + label_.implicitWidth)
+                        implicitHeight: 46
+                        hoverEnabled: true
+                        Accessible.name: "Save " + label
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: "Save on this PC"
+                        onClicked: page.messages.save(modelData.part)
+                        background: Rectangle { radius: 14; color: other.pressed ? Theme.surfacePressed : other.hovered ? Theme.surfaceHover : Theme.surface; border { width: other.visualFocus ? 2 : 0; color: Theme.accent } }
+                        contentItem: Item {
+                            Icon { id: sign; anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter } iconName: other.sort === "video" ? "video" : other.sort === "audio" ? "music" : other.label === "Contact" ? "person" : "file"; size: 20; color: Theme.accent }
+                            Text { id: label_; anchors { left: sign.right; leftMargin: 10; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: other.label; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 13; elide: Text.ElideMiddle }
                         }
                     }
                 }
@@ -267,7 +325,7 @@ Item {
                         x: 13
                         y: 8
                         width: parent.width - 26
-                        text: message.entry ? message.entry.text + (message.entry.others.length ? (message.entry.text ? "\n" : "") + message.entry.others.join(", ") : "") : ""
+                        text: message.entry ? message.entry.text : ""
                         textFormat: TextEdit.PlainText
                         color: message.mine ? "#ffffff" : Theme.text
                         selectionColor: message.mine ? Theme.bg : Theme.accentStrong
@@ -308,12 +366,65 @@ Item {
                 wrapMode: Text.WordWrap
             }
             SimChoice { phone: app.current; chosen: page.messages.sim; onPicked: id => page.messages.sim = id }
+            Choice {
+                visible: page.messages.to.length > 1 && page.messages.attached.length === 0
+                height: visible ? implicitHeight : 0
+                options: [{ id: false, text: "One SMS to each" }, { id: true, text: "One MMS to all" }]
+                chosen: page.messages.together
+                onPicked: id => page.messages.together = id
+            }
+            Note {
+                visible: page.messages.mms
+                width: parent.width
+                text: "Goes out as an MMS, which can cost extra"
+            }
+            Flow {
+                visible: page.messages.attached.length > 0
+                width: parent.width
+                spacing: 6
+                Repeater {
+                    model: SyncedList { list: page.messages.attached.map(file => Object.assign({ key: file.id }, file)) }
+                    Rectangle {
+                        id: file
+                        required property var modelData
+                        width: modelData.thumb ? 68 : Math.min(220, 74 + fileName.implicitWidth)
+                        height: 68
+                        radius: 12
+                        color: Theme.surface
+                        Picture { visible: file.modelData.thumb.length > 0; anchors.fill: parent; radius: 12; ground: Theme.bg; source: file.modelData.thumb }
+                        Icon { id: fileIcon; visible: !file.modelData.thumb; x: 14; anchors.verticalCenter: parent.verticalCenter; iconName: file.modelData.kind.startsWith("video/") ? "video" : file.modelData.kind.startsWith("audio/") ? "music" : "person"; size: 20; color: Theme.accent }
+                        Text { id: fileName; visible: fileIcon.visible; anchors { left: fileIcon.right; leftMargin: 9; right: parent.right; rightMargin: 30; verticalCenter: parent.verticalCenter } text: file.modelData.name; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 13; elide: Text.ElideMiddle }
+                        AbstractButton {
+                            id: away
+                            anchors { right: parent.right; top: parent.top }
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            hoverEnabled: true
+                            Accessible.name: "Remove " + file.modelData.name
+                            onClicked: page.messages.detach(file.modelData.id)
+                            background: Item { Rectangle { anchors.centerIn: parent; width: 22; height: 22; radius: 11; color: away.hovered || away.visualFocus ? "#e6201c1c" : "#a6201c1c" } }
+                            contentItem: Item { Icon { anchors.centerIn: parent; iconName: "close"; size: 12; color: "#ffffff" } }
+                        }
+                    }
+                }
+            }
             Row {
                 width: parent.width
                 spacing: 6
+                IconButton {
+                    id: plus
+                    visible: (app.current.sims.mms ?? 1) > 0
+                    anchors.bottom: parent.bottom
+                    implicitWidth: 42
+                    implicitHeight: 42
+                    iconName: "image"
+                    iconSize: 20
+                    tip: "Add pictures"
+                    onClicked: page.messages.chooseFiles()
+                }
                 ScrollView {
                     id: scroll
-                    width: parent.width - 48
+                    width: parent.width - 48 - (plus.visible ? 48 : 0)
                     height: Math.min(130, Math.max(42, input.implicitHeight))
                     TextArea {
                         id: input
@@ -334,6 +445,8 @@ Item {
                             if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
                                 event.accepted = true
                                 page.messages.sendText(text)
+                            } else if (event.matches(StandardKey.Paste)) {
+                                event.accepted = page.messages.paste()
                             }
                         }
                         background: null
@@ -351,9 +464,47 @@ Item {
                     iconName: "plane"
                     iconSize: 20
                     tip: "Send"
-                    enabled: input.text.trim().length > 0 && !page.messages.sending
+                    enabled: (input.text.trim().length > 0 || page.messages.attached.length > 0) && !page.messages.sending
                     opacity: enabled ? 1 : 0.4
                     onClicked: page.messages.sendText(input.text)
+                }
+            }
+        }
+    }
+
+    // --- one picture ----------------------------------------------------------------------------------------
+    Rectangle {
+        id: large
+        visible: page.shown !== null
+        anchors.fill: parent
+        radius: Theme.radius
+        color: "#0c0a0a"
+        MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: page.shown = null; onWheel: event => event.accepted = true }
+        Shortcut { enabled: large.visible; sequence: "Escape"; onActivated: page.shown = null }
+        Image {
+            anchors { fill: parent; margins: 20; topMargin: 56 }
+            source: page.shown !== null ? page.messages.pictures[String(page.shown)] ?? "" : ""
+            fillMode: Image.PreserveAspectFit
+            mipmap: true
+        }
+        Row {
+            anchors { right: parent.right; rightMargin: 134; top: parent.top; topMargin: 12 }
+            spacing: 4
+            Repeater {
+                model: [{ icon: "receive", tip: "Save on this PC", run: () => page.messages.save(page.shown) }, { icon: "close", tip: "Back", run: () => page.shown = null }]
+                AbstractButton {
+                    id: tool
+                    required property var modelData
+                    implicitWidth: 40
+                    implicitHeight: 40
+                    hoverEnabled: true
+                    Accessible.name: modelData.tip
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: modelData.tip
+                    onClicked: modelData.run()
+                    background: Rectangle { radius: 20; color: tool.pressed ? "#80ffffff" : tool.hovered || tool.visualFocus ? "#50ffffff" : "transparent" }
+                    contentItem: Item { Icon { anchors.centerIn: parent; iconName: tool.modelData.icon; size: 18; color: "#ffffff" } }
                 }
             }
         }

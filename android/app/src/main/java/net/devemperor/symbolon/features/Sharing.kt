@@ -257,6 +257,9 @@ class Sharing(hub: Hub) : Feature(hub) {
     /** What this app has made itself: a photo or a scan. Blocks. */
     fun sendOwn(pc: PcLink, files: List<File>) = send(pc, files.filter { it.length() > 0 }.map { source(it) }, asked = asked.also { asked = null } == pc.id)
 
+    /** The file may be deleted right after this. */
+    fun sendFile(pc: PcLink, file: File) = send(pc, listOf(source(file)))
+
     private fun source(file: File, name: String = file.name) =
         Source(name, file.length(), file.lastModified(), AssetFileDescriptor(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY), 0, file.length()))
 

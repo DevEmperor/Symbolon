@@ -161,12 +161,15 @@ Window {
             keys: ["text/uri-list"]
             // into the folder that is open, or simply to the phone
             readonly property bool intoFolder: app.page === "files" && app.current && app.current.files.path.length > 0
+            readonly property bool intoMessage: app.page === "messages" && app.current !== null && app.current.messages.thread !== 0
             onDropped: event => {
                 event.acceptProposedAction()
                 if (app.page === "share")
                     return web.add(event.urls)
                 if (there && app.page === "apps")
                     return app.current.apps.install(event.urls)
+                if (intoMessage)
+                    return app.current.messages.attach(event.urls)
                 if (there && intoFolder)
                     return app.current.files.upload(event.urls)
                 app.current.transfers.sendFiles(event.urls)
@@ -183,7 +186,7 @@ Window {
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             Text {
                 anchors.centerIn: parent
-                text: app.page === "share" ? "Share with any device" : !app.current ? "" : app.page === "apps" ? "Install on " + app.current.name : drop.intoFolder ? "Copy to " + app.current.files.path.split("/").pop() : "Send to " + app.current.name
+                text: app.page === "share" ? "Share with any device" : !app.current ? "" : app.page === "apps" ? "Install on " + app.current.name : drop.intoMessage ? "Add to the message" : drop.intoFolder ? "Copy to " + app.current.files.path.split("/").pop() : "Send to " + app.current.name
                 textFormat: Text.PlainText
                 color: Theme.text
                 font.pixelSize: 21

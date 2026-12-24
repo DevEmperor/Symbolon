@@ -723,6 +723,58 @@ def messages(pc, phone, desktop):
     expect(phone.wait("sms-threads")[0], "a change on the phone asks again")
     phone.say("sms-threads", threads=[{"id": 9, "time": now, "text": "Hi Dana", "unread": 0, "name": "Dana", "to": ["+491715551234"]}, *threads])
     expect(until(lambda: pc.read("messages", "thread") == 9), "and the new conversation has its number")
+
+    # --- pictures and groups
+    folder = tempfile.mkdtemp()
+    def file(name, data):
+        with open(f"{folder}/{name}", "wb") as out:
+            out.write(data)
+        return f"{folder}/{name}"
+    pc.call("messages", "attach", [file("Holiday.png", PNG), file("song.ogg", b"OggS" + bytes(50)), file("tool.sh", b"#!/bin/sh\n")])
+    there = pc.read("messages", "attached")
+    expect([(a["name"], a["kind"]) for a in there] == [("Holiday.jpg", "image/jpeg"), ("song.ogg", "audio/ogg")] and there[0]["thumb"].startswith("data:image/png"), f"a picture and a song go into a message: {there}")
+    expect("tool.sh" in pc.read("messages", "error") and pc.read("messages", "mms"), "a program does not")
+    pc.call("messages", "attach", [file("long.ogg", b"OggS" + bytes(400_000))])
+    expect("too large" in pc.read("messages", "error") and len(pc.read("messages", "attached")) == 2, "nor does something large")
+    pc.call("messages", "sendText", "Look")
+    parts = [phone.wait("sms-part") for _ in range(2)]
+    sent = phone.wait("sms-send")[0]
+    expect(parts[0][1][:2] == b"\xff\xd8" and parts[1][1] == b"OggS" + bytes(50) and sent["parts"] == [p[0]["id"] for p in parts] and sent["text"] == "Look", "the files go first, then the message")
+    expect(pc.read("messages", "attached") == [], "the field is empty again")
+    phone.say("sms-sent", ok=False, error="No mobile data")
+    expect(until(lambda: len(pc.read("messages", "attached")) == 2) and pc.read("messages", "draft") == "Look", "what did not go out comes back with its files")
+    pc.call("messages", "detach", pc.read("messages", "attached")[1]["id"])
+    pc.call("messages", "setDraft", "")
+    pc.call("messages", "sendText", "")
+    phone.arrived.clear() if not phone.wait("sms-send", 1, text="")[0] else None
+    phone.say("sms-sent", ok=True, error="")
+    expect(until(lambda: not pc.read("messages", "sending")) and pc.read("messages", "attached") == [], "a picture needs no words")
+
+    pc.call("messages", "addPerson", "+491715551234", "Dana again")
+    expect(pc.read("messages", "thread") == 9, "nobody is in a conversation twice")
+    pc.call("messages", "addPerson", "+49 30 1234567", "Anna")
+    expect(pc.read("messages", "thread") == -1 and pc.read("messages", "name") == "Dana, Anna" and not pc.read("messages", "mms"), "one more makes a group")
+    pc.call("messages", "sendText", "To each")
+    expect(phone.wait("sms-send", text="To each")[0]["group"] is False, "which gets an SMS for each, as long as nobody wants anything else")
+    phone.say("sms-sent", ok=True, error="")
+    until(lambda: not pc.read("messages", "sending"))
+    pc.call("messages", "setTogether", True)
+    pc.call("messages", "sendText", "To all")
+    sent = phone.wait("sms-send", text="To all")[0]
+    expect(sent["group"] is True and sent["to"] == ["+491715551234", "+49 30 1234567"] and sent["parts"] == [], "or one message for all of them")
+    phone.say("sms-threads", threads=[{"id": 11, "time": now, "text": "To all", "unread": 0, "name": "Anna, Dana", "to": ["030 1234567", "0171 5551234"]}, *threads])
+    expect(until(lambda: pc.read("messages", "thread") == 11) and pc.read("messages", "mms"), "the phone knows the group, in whatever order")
+    phone.say("sms-sent", ok=True, error="")
+    pc.call("messages", "open", 8)
+    phone.say("sms-messages", thread=8, older=False, more=False, messages=[{**message(6, now, others=[{"part": 55, "kind": "audio/amr", "name": "memo.amr"}]), "id": "m6"}])
+    expect(until(lambda: pc.read("messages", "messages")) and pc.read("messages", "mms"), "a group goes on the way it was")
+    pc.call("messages", "save", 55)
+    expect(phone.wait("sms-save", part=55)[0], "what came with a message can be saved")
+    phone.say("sims", sims=[], sms=-1, call=-1, mms=0)
+    until(lambda: pc.read("messages", "sim") == -1)
+    pc.call("messages", "attach", [f"{folder}/Holiday.png"])
+    expect(pc.read("messages", "attached") == [] and "cannot send" in pc.read("messages", "error"), "a phone without MMS says so")
+    shutil.rmtree(folder)
     pc.call("messages", "watch", False)
     phone.arrived.clear()
     phone.say("sms-changed")
