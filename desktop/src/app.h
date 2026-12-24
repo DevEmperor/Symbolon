@@ -41,6 +41,7 @@ class Share;
 class ShellDesks;
 class Sound;
 class WebShare;
+class LocalSend;
 
 struct Options {
     QString storePath;
@@ -113,6 +114,7 @@ public:
     Commands *commands() { return m_commands.get(); }
     Notes *notes() { return m_notes.get(); }
     WebShare *web() { return m_web.get(); }
+    LocalSend *localSend() { return m_localSend.get(); }
 
     Q_INVOKABLE void openPairing();
     Q_INVOKABLE void closePairing();
@@ -190,6 +192,7 @@ private:
     std::unique_ptr<Rules> m_rules;
     std::unique_ptr<Checkup> m_checkup;
     std::unique_ptr<WebShare> m_web;
+    std::unique_ptr<LocalSend> m_localSend;
     std::unique_ptr<Laser> m_laser;
     std::unique_ptr<Dolphin> m_dolphin;
     std::mutex m_folderMutex;

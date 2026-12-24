@@ -7,6 +7,7 @@
 #include "engine.h"
 #include "foldersync.h"
 #include "laser.h"
+#include "localsend.h"
 #include "look.h"
 #include "notes.h"
 #include "notifier.h"
@@ -290,6 +291,12 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_web = std::make_unique<WebShare>(m_services, WebShare::Around{[this] { return addresses(); }, [this] { return pcName(); }, [this] { return m_settings->downloadFolder(); }, m_options.port ? m_options.port : kPort}, this);
     m_web->setObjectName(QStringLiteral("web"));
     m_channel->setWebHandler([this](PlainSocket &socket, const QString &address) { m_web->serve(socket, address); });
+    LocalSend::Around around{[this] { return pcName(); }, [this] { return m_settings->downloadFolder(); }};
+    if (m_options.port)
+        around.port = static_cast<quint16>(m_options.port + 2);
+    around.onlyHere = m_services.dryRun;
+    m_localSend = std::make_unique<LocalSend>(m_services, around, this);
+    m_localSend->setObjectName(QStringLiteral("localsend"));
 
     m_pairingTimeout.setSingleShot(true);
     m_pairingTimeout.setInterval(10 * 60 * 1000);
@@ -312,6 +319,7 @@ App::~App()
     // from the outside to the inside: what still waits for an answer of a phone has to let go before the connections end
     m_mirrorWindow.reset();
     m_window.reset();
+    m_localSend.reset();
     m_dolphin.reset();
     m_laser.reset();
     m_checkup.reset();
@@ -827,6 +835,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
     window->rootContext()->setContextProperty(QStringLiteral("notes"), m_notes.get());
     window->rootContext()->setContextProperty(QStringLiteral("rules"), m_rules.get());
     window->rootContext()->setContextProperty(QStringLiteral("web"), m_web.get());
+    window->rootContext()->setContextProperty(QStringLiteral("localSend"), m_localSend.get());
     window->rootContext()->setContextProperty(QStringLiteral("checkup"), m_checkup.get());
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());

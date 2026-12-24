@@ -18,6 +18,7 @@ import re
 import shutil
 import signal
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -28,7 +29,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -196,6 +197,233 @@ def calls(pc, phone, desktop):
     expect(until(lambda: notes.find("Unknown number")), "a hidden number")
     phone.socket.shutdown(socket.SHUT_RDWR)
     expect(until(lambda: not notes.find("Unknown number")) and until(lambda: music.calls[-1:] == ["Play"]), "a lost connection ends it here, too")
+
+
+def local_send(pc, phone, desktop):
+    from localsend import Device
+    port = channel.PORT + 2
+    notes = desktop.notifications
+    devices = lambda: {d["name"]: d for d in pc.read("localsend", "devices")}
+    visits = lambda: pc.read("localsend", "visits")
+    asking = lambda: pc.read("localsend", "asking")
+
+    def closed():
+        try:
+            socket.create_connection(("127.0.0.1", port), 1).close()
+            return False
+        except OSError:
+            return True
+
+    miriam = Device(port)
+    expect(closed() and not pc.read("localsend", "on"), "at first nobody can find this PC")
+    miriam.announce()
+    time.sleep(0.3)
+    expect(miriam.heard == [] and miriam.registered == [], "and it does not answer")
+
+    # --- finding each other
+    pc.call("localsend", "setOn", True)
+    expect(pc.read("localsend", "on") and until(lambda: miriam.heard), "switched on, it says that it is there")
+    said = miriam.heard[-1]
+    status, info, theirs = miriam.ask(port, "info", verb="GET")
+    expect(status == 200 and said["fingerprint"] == theirs == info["fingerprint"], "its fingerprint is the one of its certificate")
+    expect(said["port"] == port and said["protocol"] == "https" and said["announce"] is True and said["deviceType"] == "desktop" and said["alias"], f"and it says how to reach it: {said}")
+    status, body, _ = miriam.ask(port, "register", miriam.info())
+    expect(status == 200 and body["alias"] == said["alias"] and until(lambda: "Miriam" in devices()), "a device that introduces itself appears")
+    expect(devices()["Miriam"] == {"key": miriam.fingerprint.lower(), "name": "Miriam", "detail": "Pixel", "icon": "phone", "small": True, "usable": True}, f"with what it says about itself: {devices()['Miriam']}")
+    miriam.registered.clear()
+    miriam.announce()
+    expect(until(lambda: miriam.registered) and miriam.registered[-1]["fingerprint"] == theirs, "whoever asks who is there gets an answer straight away")
+    ben = Device(port, "Ben\n<b>" + "x" * 100, "desktop")
+    ben.announce(False)
+    expect(until(lambda: any(n.startswith("Ben <b>xxx") and len(n) == 60 for n in devices())), "an answer to everybody counts as well, and a long name is cut")
+    open_one = Device(port, "Open", encrypted=False)
+    open_one.announce()
+    expect(until(lambda: "Open" in devices()) and not devices()["Open"]["usable"], "one without encryption is shown, but nothing can be sent to it")
+    for rubbish in (b"", b"x", b"[]", b"{}", b'{"alias": 3}', json.dumps({**miriam.info(), "fingerprint": "", "alias": "Bad"}).encode(), json.dumps({**miriam.info(), "fingerprint": "abc", "port": 70000, "alias": "Bad"}).encode(), b"\xff" * 15000):
+        miriam.shout(rubbish)
+    miriam.ask(port, "register", {"alias": "Bad"}), miriam.ask(port, "register", b"rubbish", raw=True)
+    expect(miriam.ask(port, "nothing", {})[0] == 404 and miriam.ask(port, "../../x", verb="GET")[0] == 404 and "Bad" not in devices(), "rubbish does no harm")
+    line = socket.create_connection(("127.0.0.1", port), 5)
+    line.sendall(b"GET / HTTP/1.1\r\n\r\n")
+    try:
+        expect(b"HTTP" not in line.recv(100), "nothing without encryption")
+    except ConnectionResetError:
+        pass
+    line.close()
+
+    # --- somebody sends something
+    answers = []
+
+    def offer(files, answer="yes", wait="wants to send", device=miriam):
+        thread = threading.Thread(target=lambda: answers.append(device.offer(port, files)))
+        thread.start()
+        note = until(lambda: notes.find(wait))
+        shown = asking()
+        if answer:
+            notes.press(note, answer)
+            thread.join(10)
+            return note, shown, answers.pop()
+        return note, shown, thread
+
+    big = os.urandom(3_000_000)
+    long_ago = "2020-05-04T10:20:30.000Z"
+    note, shown, (status, session, _) = offer({"photo.jpg": {"data": big, "metadata": {"modified": long_ago}}, "Grüße.txt": b"hello", "empty": b"", "sum.bin": {"data": b"abc", "sha256": hashlib.sha256(b"abc").hexdigest()}})
+    expect(note["title"] == "Miriam wants to send 4 files" and shown["title"] == note["title"] and "photo.jpg" in note["body"] and "3.0 MB" in note["body"].replace(",", "."), f"the PC asks first: {note['title']}, {note['body']}")
+    expect(status == 200 and set(session["files"]) == {"f0", "f1", "f2", "f3"} and len(set(session["files"].values())) == 4, "after a yes, each file gets a key of its own")
+    expect(asking() == {} and until(lambda: notes.find("wants to send") is None), "the question is gone")
+    expect(ben.offer(port, {"x": b"1"})[0] == 409, "one after the other")
+    expect(miriam.upload(port, session, "f0", token="wrong")[0] == 403 and miriam.upload(port, {**session, "sessionId": "x"}, "f0")[0] == 403 and miriam.ask(port, "upload?fileId=f0", b"", raw=True)[0] == 400 and miriam.upload(port, session, "f9", b"", token="x")[0] == 403, "without the right key nothing gets in")
+    expect(miriam.upload(port, session, "f0", big + b"more")[0] == 400 and miriam.upload(port, session, "f0", big[:-1])[0] == 400, "neither more nor less than what was announced")
+    expect(not os.path.exists(pc.downloads + "/photo.jpg") and not os.path.exists(pc.downloads + "/photo.jpg.part"), "what is wrong does not stay")
+    expect(miriam.upload(port, session, "f3", b"abd")[0] == 422 and miriam.upload(port, session, "f3")[0] == 200, "a wrong sum is noticed, and it may be tried again")
+    both = [threading.Thread(target=lambda f=f: answers.append(miriam.upload(port, session, f)[0])) for f in ("f0", "f1")]
+    [t.start() for t in both], [t.join() for t in both]
+    expect(answers == [200, 200] and open(pc.downloads + "/photo.jpg", "rb").read() == big and open(pc.downloads + "/Grüße.txt", "rb").read() == b"hello", "two at the same time")
+    answers.clear()
+    expect(abs(os.path.getmtime(pc.downloads + "/photo.jpg") - 1588587630) < 1, "it keeps its time")
+    expect(miriam.upload(port, session, "f0")[0] == 403, "nothing comes twice")
+    expect(visits()[0]["state"] == "running" and miriam.upload(port, session, "f2")[0] == 200 and until(lambda: visits()[0]["state"] == "done"), "with the last one it is over")
+    done = until(lambda: notes.find("4 files"))
+    expect(done and "From: Miriam" in done["body"] and miriam.upload(port, session, "f2")[0] == 403, "and that is said")
+    notes.press(done, "folder")
+    expect(pc.noted("show ") or pc.noted("photo.jpg"), "it can be found")
+
+    _, _, (_, session, _) = offer({"../../evil.sh": b"1", "C:\\Users\\x\\.bashrc": b"2", "/etc/.hidden/x": b"3", "trip/a.txt": b"4", "trip/day/b.txt": b"5", "...": b"6"})
+    for file in session["files"]:
+        miriam.upload(port, session, file)
+    everything = sorted(os.path.relpath(os.path.join(at, name), pc.downloads) for at, _, names in os.walk(pc.downloads) for name in names)
+    expect(everything == sorted(["photo.jpg", "Grüße.txt", "empty", "sum.bin", "evil.sh", "C:/Users/x/bashrc", "etc/hidden/x", "trip/a.txt", "trip/day/b.txt", "file"]), f"names lead nowhere else: {everything}")
+    _, _, (_, session, _) = offer({"trip/a.txt": b"7", "trip/day/c.txt": b"8", "photo.jpg": b"9"})
+    for file in session["files"]:
+        miriam.upload(port, session, file)
+    expect(open(pc.downloads + "/trip (2)/a.txt").read() == "7" and open(pc.downloads + "/trip (2)/day/c.txt").read() == "8" and open(pc.downloads + "/photo (2).jpg").read() == "9" and open(pc.downloads + "/trip/a.txt").read() == "4", "nothing is overwritten, and a folder stays together")
+
+    # in pieces, as some programs do it
+    _, _, (_, session, _) = offer({"chunks": b"abcdef"})
+    line = http.client.HTTPSConnection("127.0.0.1", port, timeout=5, context=ssl._create_unverified_context())
+    line.request("POST", "/api/localsend/v2/upload?" + urllib.parse.urlencode({"sessionId": session["sessionId"], "fileId": "f0", "token": session["files"]["f0"]}), iter([b"abc", b"de", b"f"]), encode_chunked=True)
+    expect(line.getresponse().status == 200 and open(pc.downloads + "/chunks").read() == "abcdef", "a file in pieces without a length")
+    line.close()
+
+    # --- no
+    expect(offer({"a": b"1"}, "no")[2][0] == 403 and asking() == {}, "a no is a no")
+    note, _, thread = offer({"a": b"1"}, None)
+    notes.dismiss(note)
+    thread.join(5)
+    expect(answers.pop()[0] == 403, "so is closing the question")
+    raw = socket.create_connection(("127.0.0.1", port), 5)
+    tls = ssl._create_unverified_context().wrap_socket(raw)
+    text = json.dumps({"info": miriam.info(), "files": {"a": {"id": "a", "fileName": "gone", "size": 1, "fileType": "x"}}}).encode()
+    tls.sendall(b"POST /api/localsend/v2/prepare-upload HTTP/1.1\r\nContent-Length: %d\r\n\r\n" % len(text) + text)
+    until(lambda: notes.find("wants to send a file"))
+    tls.close()
+    expect(until(lambda: notes.find("wants to send a file") is None and asking() == {}), "whoever does not wait takes the question along")
+    for body in ({}, {"info": {}, "files": {}}, {"files": {"a": {"fileName": "x", "size": -1}}}, {"files": {"a": {"fileName": "x"}}}, {"files": {"a": 3}}):
+        expect(miriam.ask(port, "prepare-upload", body)[0] == 400, f"not a proper question: {body}")
+    _, _, (status, _, _) = offer({"huge": {"data": b"", "size": 10**14}})
+    expect(status == 500 and until(lambda: notes.find("That did not work")), f"too large for the disk ({status})")
+
+    # --- a text
+    note, shown, (status, _, _) = offer({"x.txt": {"data": b"https://example.org", "fileType": "text/plain", "preview": "https://example.org"}}, wait="sends a text")
+    expect(status == 204 and note["body"].startswith("https://example.org") and shown["text"] and pc.noted("copy text/plain https://example.org"), "a text is shown, and copied if somebody wants it")
+    expect(offer({"x.txt": {"data": b"no", "fileType": "text/plain", "preview": "no"}}, "no", "sends a text")[2][0] == 204 and not pc.noted("copy text/plain no", 0.2), "or only read")
+
+    # --- it breaks off
+    _, _, (_, session, _) = offer({"film": big, "b": b"1"})
+    query = "upload?" + urllib.parse.urlencode({"sessionId": session["sessionId"], "fileId": "f0", "token": session["files"]["f0"]})
+
+    def half():
+        tls = ssl._create_unverified_context().wrap_socket(socket.create_connection(("127.0.0.1", port), 5))
+        tls.sendall(f"POST /api/localsend/v2/{query} HTTP/1.1\r\nContent-Length: {len(big)}\r\n\r\n".encode() + big[:500_000])
+        until(lambda: os.path.exists(pc.downloads + "/film.part"))
+        return tls
+
+    half().close()
+    expect(until(lambda: not os.path.exists(pc.downloads + "/film.part")) and visits()[0]["state"] == "running", "half a file does not stay, but it may come again")
+    line = half()
+    expect(miriam.ask(port, "cancel?sessionId=wrong", {})[0] == 200 and visits()[0]["state"] == "running", "only the one who sends can stop it")
+    miriam.ask(port, "cancel?" + urllib.parse.urlencode({"sessionId": session["sessionId"]}), b"", raw=True)
+    expect(until(lambda: visits()[0]["state"] == "failed") and visits()[0]["detail"] == "Miriam has cancelled" and until(lambda: not os.path.exists(pc.downloads + "/film.part")), "which ends everything")
+    line.close()
+    _, _, (_, session, _) = offer({"film": big, "b": b"1"})
+    query = "upload?" + urllib.parse.urlencode({"sessionId": session["sessionId"], "fileId": "f0", "token": session["files"]["f0"]})
+    line = half()
+    pc.call("localsend", "cancel", visits()[0]["key"])
+    expect(until(lambda: visits()[0]["detail"] == "Cancelled") and until(lambda: not os.path.exists(pc.downloads + "/film.part")) and miriam.upload(port, session, "f1")[0] == 403, "the PC can stop it as well")
+    line.close()
+
+    # --- sending
+    folder = os.path.join(pc.folder, "out")
+    os.makedirs(folder + "/trip/day")
+    for name, data in (("film.mp4", big), ("Grüße & more.txt", b"hello"), ("trip/a.txt", b"a"), ("trip/day/empty", b"")):
+        with open(f"{folder}/{name}", "wb") as file:
+            file.write(data)
+    os.utime(folder + "/film.mp4", (1588587630, 1588587630))
+    key = devices()["Miriam"]["key"]
+
+    def send(*names, state="done", device="miriam"):
+        before = len(visits())
+        pc.command("localsend", device, *(f"{folder}/{name}" for name in names))
+        until(lambda: len(visits()) > before)
+        until(lambda: visits()[0]["state"] == state, 8)
+        return visits()[0]
+
+    last = send("film.mp4", "Grüße & more.txt", "trip")
+    expect(last["state"] == "done" and last["detail"].replace("3,0", "3.0") == "To: Miriam, 3.0 MB", f"files go out: {last}")
+    expect(miriam.received == {"film.mp4": big, "Grüße & more.txt": b"hello", "trip/a.txt": b"a", "trip/day/empty": b""}, f"complete, with their folders: {list(miriam.received)}")
+    film = next(f for f in miriam.asked[-1]["files"].values() if f["fileName"] == "film.mp4")
+    expect(film["size"] == len(big) and film["fileType"] == "video/mp4" and film["metadata"]["modified"] == long_ago and miriam.asked[-1]["info"]["fingerprint"] == theirs, f"with everything that is known about them: {film}")
+    miriam.received.clear()
+    miriam.leave_out = {"film.mp4"}
+    expect(send("film.mp4", "trip")["state"] == "done" and set(miriam.received) == {"trip/a.txt", "trip/day/empty"}, "whoever takes them may leave some out")
+    miriam.leave_out = set()
+    for answer, words in ((403, "Miriam has declined"), (409, "Miriam is busy with another transfer"), (401, "PIN"), (500, "could not take it")):
+        miriam.answer = answer
+        expect(words in send("trip", state="failed")["detail"], f"{answer} is explained")
+    miriam.answer = 204
+    pc.call("localsend", "sendText", key, "A text\nwith two lines")
+    expect(until(lambda: visits()[0]["name"] == "Text" and visits()[0]["state"] == "done"), "a text goes out")
+    file = next(iter(miriam.asked[-1]["files"].values()))
+    expect(file["preview"] == "A text\nwith two lines" and file["fileType"] == "text/plain", "in the way that the app shows it at once")
+    miriam.answer = 200
+    miriam.broken = True
+    expect("was lost" in send("film.mp4", state="failed")["detail"] and until(lambda: miriam.cancelled), "a lost connection is noticed")
+    miriam.broken = False
+    miriam.hold.clear()
+    count = len(miriam.cancelled)
+    send("film.mp4", state="running")
+    expect(until(lambda: visits()[0]["detail"] == "Waiting for Miriam"), "it waits for an answer")
+    pc.call("localsend", "cancel", visits()[0]["key"])
+    expect(until(lambda: visits()[0]["detail"] == "Cancelled"), "and can be cancelled meanwhile")
+    miriam.hold.set()
+    impostor = Device(port, "Miriam 2")
+    impostor.announce(False, fingerprint="ab" * 32)
+    until(lambda: "Miriam 2" in devices())
+    expect("does not answer" in send("trip", state="failed", device="Miriam 2")["detail"] and impostor.asked == [], "one with another certificate gets nothing")
+    expect(set(pc.command("localsend")[1].splitlines()) >= {"Miriam", "Miriam 2", "Open"} and pc.command("localsend", "nobody", "x")[0] == 1 and pc.command("localsend", "Miriam", "nothing there")[0] == 1, "the terminal knows them, too")
+
+    # --- the page
+    pc.command("test-shot", "share", pc.folder + "/share.png", "900", "900")
+    expect(until(lambda: len(miriam.heard) > 1), "while somebody looks, it searches again")
+
+    # --- once more, and the end
+    pc.stop()
+    pc.start()
+    until(lambda: pc.read("localsend", "on"))
+    expect(miriam.ask(port, "info", verb="GET")[2] == theirs, "after a new start it is still the same")
+
+    def left_alone():
+        try:
+            miriam.offer(port, {"a": b"1"})
+        except (OSError, http.client.HTTPException):
+            pass
+
+    threading.Thread(target=left_alone, daemon=True).start()
+    until(lambda: notes.find("wants to send"))
+    pc.call("localsend", "setOn", False)
+    expect(closed() and not pc.read("localsend", "on") and pc.read("localsend", "devices") == [] and asking() == {}, "switched off, nobody finds it any more")
+    for device in (miriam, ben, open_one, impostor):
+        device.close()
 
 
 def copies(pc, phone, desktop):
@@ -2189,6 +2417,11 @@ def connection_check(pc, phone, desktop):
     pc.call("checkup", "openFirewall")
     line = until(lambda: next((line for line in pc.lines() if "firewall " in line), "")) or ""
     expect("ufw allow from 192.168.0.0/16" in line and "0.0.0.0/0" not in line, "only for devices in private networks")
+    expect("53317" not in line and pc.read("checkup", "firewall") == "", "and only what is switched on")
+    pc.command("test-set", "localSend", "true")
+    pc.call("checkup", "openFirewall")
+    expect(until(lambda: any("any port 53317" in line for line in pc.lines())), "LocalSend needs a gap of its own")
+    pc.command("test-set", "localSend", "false")
     places = [entry["place"] for entry in pc.read("checkup", "list")]
     expect(places == sorted(places), "in a fixed order")
 

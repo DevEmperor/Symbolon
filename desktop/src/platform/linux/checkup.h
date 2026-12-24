@@ -13,6 +13,7 @@ class Checkup : public QObject {
     // Maps with id, state (good, warning, bad), title, text, and perhaps action: "firewall" can be put right from here
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     Q_PROPERTY(bool running READ running NOTIFY changed)
+    Q_PROPERTY(QString firewall READ firewall NOTIFY changed)  // the name of one that is on, and has not been opened from here
     // state: "", measuring, done or failed; and then delay (ms), out and in (Mbit/s, seen from this PC)
     Q_PROPERTY(QVariantMap speed READ speed NOTIFY speedChanged)
 
@@ -28,6 +29,7 @@ public:
 
     QVariantList list() const { return m_list; }
     bool running() const { return m_waiting > 0; }
+    QString firewall() const { return m_opened ? QString() : m_firewall; }
     QVariantMap speed() const { return m_speed; }
 
     Q_INVOKABLE void look();
@@ -42,7 +44,7 @@ private:
     enum class State { Good, Warning, Bad };
     void put(int place, const QString &id, State state, const QString &title, const QString &text, const QString &action = {});
     void askDesktop();
-    void firewall(const QString &name);
+    void foundFirewall(const QString &name);
 
     const Services &m_services;
     Phones *const m_phones;
@@ -50,6 +52,7 @@ private:
     QVariantList m_list;
     QVariantMap m_speed;
     QString m_firewall;
+    bool m_opened = false;   // the firewall, from here
     bool m_reached = false;  // a phone has come through since the program is running
     int m_waiting = 0;
     int m_round = 0;

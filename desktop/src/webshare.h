@@ -5,6 +5,7 @@
 // home without a warning; that is said where it is switched on.
 #pragma once
 
+#include "http.h"
 #include "transfers.h"
 
 #include <QDeadlineTimer>
@@ -50,6 +51,7 @@ public:
     QVariantList visits() const;
 
     Q_INVOKABLE void add(const QList<QUrl> &urls);
+    Q_INVOKABLE QList<QUrl> urls() const;
     Q_INVOKABLE void chooseFiles();
     Q_INVOKABLE void chooseFolder();
     Q_INVOKABLE void remove(int item);
@@ -101,17 +103,11 @@ private:
         QString name;
         QString folder;
     };
-    struct Request {
-        QByteArray verb;
-        QString path;
-        QString query;
-        QHash<QByteArray, QByteArray> headers;
-        QByteArray rest;  // what has already come of the body
+    struct Request : HttpHead {
         QString who;
         QByteArray secret;
     };
 
-    static std::optional<Request> readRequest(PlainSocket &socket);
     static void answer(PlainSocket &socket, const Request &request, int status, const QByteArray &type, const QByteArray &body, const QByteArray &more = {});
     void download(PlainSocket &socket, const Request &request, const Item &item);
     void downloadZip(PlainSocket &socket, const Request &request, const QList<Item> &items, const QString &name);

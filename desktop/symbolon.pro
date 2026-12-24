@@ -10,7 +10,7 @@ DEFINES += SYMBOLON_VERSION=\\\"$$VERSION\\\"
 QT += core gui widgets network qml quick quickcontrols2 svg
 CONFIG += c++20 release link_pkgconfig
 CONFIG -= debug_and_release
-PKGCONFIG += libcrypto libavcodec libavformat libavutil libswscale
+PKGCONFIG += libcrypto libssl libavcodec libavformat libavutil libswscale
 QMAKE_CXXFLAGS += -Wall -Wextra -Wno-missing-field-initializers
 
 OBJECTS_DIR = obj

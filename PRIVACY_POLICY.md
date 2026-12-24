@@ -10,8 +10,10 @@ DevEmperor. Questions: contact@devemperor.net
 - Your data goes from your phone to the PCs you have paired, and back. It goes nowhere else.
 - There is no account, no server, no advertising, no analytics and no crash reporting.
 - The connection is encrypted. Only devices you have paired yourself can use it.
-- There is one exception: "Share with any device" shows files you choose to any device in your network that has the link. This
-  page is not encrypted. It only exists after you have started it, and ends after ten minutes or when you stop it.
+- There are two exceptions, both off until you switch them on. "Share with any device" shows files you choose to any device in
+  your network that has the link. This page is not encrypted, and ends after ten minutes or when you stop it. "LocalSend"
+  exchanges files with devices in your network that use the app of that name. This is encrypted, and you are asked before
+  anything arrives.
 
 ## What is sent to your PC
 
@@ -67,8 +69,9 @@ this in memory only, while the terminal is open. The shell itself may write a hi
 
 ## What is stored on the phone
 
-The paired PCs with their keys, your settings, your notes, the names of the deck buttons on the PC, and files that are still
-waiting for the PC. This is left out of Android's backups. What belongs to a PC is deleted when you remove it in the app, and
+The paired PCs with their keys, your settings, your notes, the names of the deck buttons on the PC, files that are still
+waiting for the PC, and the names, sizes and times of the last 30 files that were sent or received. You can clear that list.
+This is left out of Android's backups. What belongs to a PC is deleted when you remove it in the app, and
 everything when you uninstall the app. A photo, scan or voice memo that you make in Symbolon goes to the PC. The phone
 deletes its own copy when it is a day old and Symbolon starts again or makes the next one.
 
@@ -79,6 +82,12 @@ app whether it was right. The app never sees the fingerprint or the PIN.
 
 To find a PC, the app sends a short question to the devices in your Wi-Fi. It contains a random number, and nothing about
 you or your phone.
+
+## LocalSend
+
+This is a switch in the PC program and off at first. While it is on, the PC tells the devices in its network its name, that it
+runs Linux and a fingerprint of its certificate, so that they can find it and send something. The certificate is stored on the
+PC. The program shows the names of the devices that answer and forgets them when it ends.
 
 ## Your choices
 

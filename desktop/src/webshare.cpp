@@ -11,12 +11,10 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QHostAddress>
 #include <QImage>
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QMimeDatabase>
-#include <QNetworkInterface>
 #include <QPainter>
 #include <QPointer>
 #include <QStorageInfo>
@@ -30,26 +28,10 @@ namespace symbolon {
 namespace {
 constexpr auto kTime = std::chrono::minutes(10);
 constexpr auto kLongest = std::chrono::hours(1);
-constexpr qsizetype kHeadLimit = 16 * 1024;
 constexpr qsizetype kTextLimit = 64 * 1024;
 constexpr qint64 kPiece = 256 * 1024;
 
 enum State { Running, Done, Failed };
-
-// Nobody from outside: the same network, or this PC itself.
-bool nearby(const QString &address)
-{
-    const QHostAddress from(address);
-    if (from.isLoopback())
-        return true;
-    for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
-        for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
-            if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol && entry.prefixLength() > 0 && from.isInSubnet(entry.ip(), entry.prefixLength()))
-                return true;
-        }
-    }
-    return false;
-}
 
 // What people call the device, as far as its browser says it
 QString deviceOf(const QByteArray &agent)
@@ -70,22 +52,6 @@ QString deviceOf(const QByteArray &agent)
     if (has("Linux"))
         return WebShare::tr("Linux PC");
     return WebShare::tr("Another device");
-}
-
-QByteArray statusLine(int status)
-{
-    switch (status) {
-    case 200: return "200 OK";
-    case 206: return "206 Partial Content";
-    case 301: return "301 Moved Permanently";
-    case 400: return "400 Bad Request";
-    case 403: return "403 Forbidden";
-    case 404: return "404 Not Found";
-    case 411: return "411 Length Required";
-    case 416: return "416 Range Not Satisfiable";
-    case 507: return "507 Insufficient Storage";
-    default: return "500 Internal Server Error";
-    }
 }
 
 QByteArray saveAsHeader(const QString &name)
@@ -160,6 +126,14 @@ bool WebShare::busy() const
 {
     const std::scoped_lock lock(m_mutex);
     return std::ranges::any_of(m_visits, [](const auto &visit) { return visit->state == Running; });
+}
+
+QList<QUrl> WebShare::urls() const
+{
+    QList<QUrl> urls;
+    for (const Item &item : m_items)
+        urls += QUrl::fromLocalFile(item.path);
+    return urls;
 }
 
 void WebShare::add(const QList<QUrl> &urls)
@@ -363,43 +337,9 @@ void WebShare::arrived(const std::shared_ptr<Visit> &visit)
 
 // --- in the thread of a connection -----------------------------------------------------------------------------
 
-std::optional<WebShare::Request> WebShare::readRequest(PlainSocket &socket)
-{
-    QByteArray head;
-    qsizetype end = -1;
-    char piece[4096];
-    const QDeadlineTimer patience(std::chrono::seconds(20));
-    while (end < 0) {
-        const qint64 n = socket.read(piece, sizeof piece);
-        if (n <= 0 || patience.hasExpired())
-            return {};
-        const qsizetype before = std::max<qsizetype>(0, head.size() - 3);
-        head.append(piece, n);
-        end = head.indexOf("\r\n\r\n", before);
-        if (end < 0 && head.size() > kHeadLimit)
-            return {};
-    }
-    Request request;
-    request.rest = head.mid(end + 4);
-    const QList<QByteArray> lines = head.left(end).split('\n');
-    const QList<QByteArray> first = lines.first().trimmed().split(' ');
-    if (first.size() != 3 || !first[2].startsWith("HTTP/1.") || !first[1].startsWith('/'))
-        return {};
-    request.verb = first[0];
-    const qsizetype mark = first[1].indexOf('?');
-    request.path = QUrl::fromPercentEncoding(mark < 0 ? first[1] : first[1].left(mark));
-    request.query = mark < 0 ? QString() : QString::fromLatin1(first[1].mid(mark + 1));
-    for (const QByteArray &line : lines | std::views::drop(1)) {
-        if (const qsizetype colon = line.indexOf(':'); colon > 0)
-            request.headers.insert(line.left(colon).trimmed().toLower(), line.mid(colon + 1).trimmed());
-    }
-    request.who = deviceOf(request.headers.value("user-agent"));
-    return request;
-}
-
 void WebShare::answer(PlainSocket &socket, const Request &request, int status, const QByteArray &type, const QByteArray &body, const QByteArray &more)
 {
-    QByteArray out = "HTTP/1.1 " + statusLine(status) + "\r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(body.size())
+    QByteArray out = "HTTP/1.1 " + httpStatus(status) + "\r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(body.size())
                      + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nX-Robots-Tag: noindex\r\nConnection: close\r\n" + more + "\r\n";
     if (request.verb != "HEAD")
         out += body;
@@ -410,9 +350,10 @@ void WebShare::answer(PlainSocket &socket, const Request &request, int status, c
 void WebShare::serve(PlainSocket &socket, const QString &address)
 {
     socket.setTimeout(20);
-    auto request = readRequest(socket);
-    if (!request)
+    const auto head = readHttpHead([&socket](char *out, qint64 most) { return socket.read(out, most); });
+    if (!head || head->verb.isEmpty())
         return;
+    std::optional<Request> request = Request{*head, deviceOf(head->headers.value("user-agent")), {}};
     std::shared_ptr<const Shelf> shelf;
     {
         const std::scoped_lock lock(m_mutex);
@@ -626,7 +567,7 @@ void WebShare::download(PlainSocket &socket, const Request &request, const Item 
         }
     }
     const qint64 length = to - from + 1;
-    QByteArray head = "HTTP/1.1 " + statusLine(part ? 206 : 200) + "\r\nContent-Type: " + QMimeDatabase().mimeTypeForFile(item.name, QMimeDatabase::MatchExtension).name().toLatin1()
+    QByteArray head = "HTTP/1.1 " + httpStatus(part ? 206 : 200) + "\r\nContent-Type: " + QMimeDatabase().mimeTypeForFile(item.name, QMimeDatabase::MatchExtension).name().toLatin1()
                       + "\r\nContent-Length: " + QByteArray::number(length) + "\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n"
                       + saveAsHeader(item.name);
     if (part)

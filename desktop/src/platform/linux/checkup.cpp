@@ -76,12 +76,13 @@ void Checkup::look()
 
     if (m_services.dryRun) {
         // the real desktop is none of the tests' business
+        m_firewall = QStringLiteral("ufw");
         put(2, QStringLiteral("firewall"), State::Warning, tr("A firewall is on"), tr("It may keep phones away. Let Symbolon through for devices in your own network"), QStringLiteral("firewall"));
         put(4, QStringLiteral("mouse"), State::Good, tr("Mouse and keyboard"), tr("The phone can move the mouse and type"));
         return;
     }
     if (ufwIsOn()) {
-        firewall(QStringLiteral("ufw"));
+        foundFirewall(QStringLiteral("ufw"));
     } else {
         ++m_waiting;
         auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(
@@ -93,7 +94,7 @@ void Checkup::look()
                 return;
             --m_waiting;
             const QDBusPendingReply<bool> reply = *watcher;
-            firewall(!reply.isError() && reply.value() ? QStringLiteral("firewalld") : QString());
+            foundFirewall(!reply.isError() && reply.value() ? QStringLiteral("firewalld") : QString());
         });
     }
     if (const QString name = vpn(); !name.isEmpty())
@@ -107,7 +108,7 @@ void Checkup::look()
     askDesktop();
 }
 
-void Checkup::firewall(const QString &name)
+void Checkup::foundFirewall(const QString &name)
 {
     m_firewall = name;
     if (name.isEmpty())
@@ -159,26 +160,35 @@ void Checkup::askDesktop()
 void Checkup::openFirewall()
 {
     QStringList lines;
-    const QString port = QString::number(m_around.port);
-    if (m_firewall == QLatin1String("firewalld")) {
+    QStringList ports{QString::number(m_around.port)};
+    if (m_services.settings->on("localSend"))
+        ports += QStringLiteral("53317");
+    const bool firewalld = m_firewall == QLatin1String("firewalld");
+    for (const QString &port : std::as_const(ports)) {
         for (const QString &network : kNear) {
+            if (!firewalld) {
+                lines += QStringLiteral("ufw allow from %1 to any port %2 comment Symbolon").arg(network, port);
+                continue;
+            }
             for (const char *protocol : {"tcp", "udp"})
                 lines += QStringLiteral("firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=%1 port port=%2 protocol=%3 accept'").arg(network, port, QLatin1String(protocol));
         }
-        lines += QStringLiteral("firewall-cmd --reload");
-    } else {
-        for (const QString &network : kNear)
-            lines += QStringLiteral("ufw allow from %1 to any port %2 comment Symbolon").arg(network, port);
     }
+    if (firewalld)
+        lines += QStringLiteral("firewall-cmd --reload");
     const QString script = lines.join(QStringLiteral(" && "));
-    if (m_services.dryRun)
+    if (m_services.dryRun) {
+        m_opened = true;
+        emit changed();
         return m_services.note(QStringLiteral("firewall ") + script);
+    }
     if (QStandardPaths::findExecutable(QStringLiteral("pkexec")).isEmpty())
         return put(2, QStringLiteral("firewall"), State::Warning, tr("A firewall is on"), tr("As an administrator, run: %1").arg(script));
     auto *process = new QProcess(this);
     connect(process, &QProcess::finished, this, [this, process](int code) {
         process->deleteLater();
         // 126: the user has changed their mind
+        m_opened = code == 0;
         if (code == 0)
             put(2, QStringLiteral("firewall"), State::Good, tr("Firewall"), tr("%1 lets phones from your own network through").arg(m_firewall));
         else if (code != 126)

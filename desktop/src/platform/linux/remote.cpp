@@ -3,6 +3,7 @@
 #include "app.h"
 #include "commands.h"
 #include "dolphin.h"
+#include "localsend.h"
 #include "notes.h"
 #include "phonefiles.h"
 #include "share.h"
@@ -21,6 +22,7 @@
 #include <QMetaMethod>
 #include <QUrl>
 
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -54,7 +56,9 @@ QString Remote::help()
         "  note TEXT          Writes a note that is on this PC and on the phones\n"
         "  screen             Shows the screen of the phone in a window\n"
         "  panel              Opens the small panel of the tray, or closes it. Useful for a shortcut\n"
-        "  share [FILE...]    Shares files with any device, by a QR code\n");
+        "  share [FILE...]    Shares files with any device, by a QR code\n"
+        "  localsend [DEVICE FILE...]\n"
+        "                     Sends files to a device with LocalSend, or lists the ones nearby\n");
 }
 
 int Remote::run(const QStringList &command)
@@ -238,17 +242,49 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         return 0;
     }
 
-    if (name == QLatin1String("share")) {
+    const auto filesOf = [&](const QStringList &arguments) -> std::optional<QList<QUrl>> {
         QList<QUrl> files;
-        for (const QString &argument : rest) {
+        for (const QString &argument : arguments) {
             const QUrl url = QUrl::fromUserInput(argument, folder, QUrl::AssumeLocalFile);
             if (!url.isLocalFile() || !QFileInfo::exists(url.toLocalFile())) {
                 answer = QStringLiteral("%1 does not exist.\n").arg(argument);
-                return 1;
+                return {};
             }
             files += url;
         }
-        m_app->web()->add(files);
+        return files;
+    };
+    if (name == QLatin1String("localsend")) {
+        LocalSend *const local = m_app->localSend();
+        if (!local->on()) {
+            answer = QStringLiteral("LocalSend is switched off. The switch is in the window, under “Share with any device”.\n");
+            return 1;
+        }
+        local->refresh();
+        const QVariantList devices = local->devices();
+        if (rest.isEmpty()) {
+            for (const QVariant &device : devices)
+                answer += device.toMap()[QStringLiteral("name")].toString() + u'\n';
+            if (devices.isEmpty())
+                answer = QStringLiteral("No device has answered yet. Try again in a moment.\n");
+            return devices.isEmpty() ? 1 : 0;
+        }
+        const auto found = std::ranges::find_if(devices, [&rest](const QVariant &device) { return device.toMap()[QStringLiteral("name")].toString().compare(rest.first(), Qt::CaseInsensitive) == 0; });
+        if (found == devices.end() || rest.size() < 2) {
+            answer = found == devices.end() ? QStringLiteral("There is no device called %1.\n").arg(rest.first()) : QStringLiteral("Which files?\n");
+            return 1;
+        }
+        const auto files = filesOf(rest.mid(1));
+        if (files)
+            local->send(found->toMap()[QStringLiteral("key")].toString(), *files);
+        return files ? 0 : 1;
+    }
+
+    if (name == QLatin1String("share")) {
+        const auto files = filesOf(rest);
+        if (!files)
+            return 1;
+        m_app->web()->add(*files);
         m_app->showPage(QStringLiteral("share"));
         return 0;
     }

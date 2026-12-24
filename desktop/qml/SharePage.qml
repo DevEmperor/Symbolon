@@ -10,6 +10,12 @@ Item {
     property bool writing: false
     readonly property string time: Math.floor(web.left / 60) + ":" + String(web.left % 60).padStart(2, "0")
 
+    Component.onCompleted: {
+        localSend.watch(true)
+        checkup.look()
+    }
+    Component.onDestruction: localSend.watch(false)
+
     function drop(urls) { web.add(urls) }
     // text and the wish to receive something only become a page with the button
     function begin() { web.start() }
@@ -282,43 +288,106 @@ Item {
                 hue: "violet"
                 Repeater {
                     model: SyncedList { key: "key"; list: web.visits }
-                    AbstractButton {
-                        id: visit
+                    VisitLine {
                         required property var modelData
-                        readonly property bool here: modelData.incoming && modelData.state === "done"
-                        width: parent.width
-                        height: 50
-                        hoverEnabled: here
-                        Accessible.name: modelData.name + ", " + modelData.detail
-                        onClicked: if (here) web.open(modelData.key)
-                        background: Rectangle { x: -8; width: parent.width + 16; radius: 12; color: visit.here && (visit.hovered || visit.visualFocus) ? Theme.surface : "transparent" }
-                        contentItem: Item {
-                            Rectangle {
-                                id: sign
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 34
-                                height: 34
-                                radius: 10
-                                color: visit.modelData.incoming ? Theme.phone : Theme.pc
-                                Icon { anchors.centerIn: parent; iconName: visit.modelData.incoming ? "receive" : "send"; size: 17; color: visit.modelData.incoming ? Theme.phoneMark : Theme.pcMark }
-                            }
-                            Column {
-                                anchors { left: sign.right; leftMargin: 12; right: more.left; rightMargin: 8; verticalCenter: parent.verticalCenter; verticalCenterOffset: bar.visible ? -3 : 0 }
-                                spacing: 1
-                                Text { width: parent.width; text: visit.modelData.name; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; elide: Text.ElideMiddle }
-                                Text { width: parent.width; text: visit.modelData.detail; textFormat: Text.PlainText; color: visit.modelData.state === "failed" ? Theme.warning : Theme.textFaint; font.pixelSize: 12; elide: Text.ElideRight }
-                            }
-                            IconButton { id: more; visible: visit.here; width: visible ? implicitWidth : 0; anchors { right: parent.right; rightMargin: -4; verticalCenter: parent.verticalCenter } iconName: "folder"; tip: "Show in folder"; onClicked: web.showInFolder(visit.modelData.key) }
-                            Rectangle {
-                                id: bar
-                                visible: visit.modelData.state === "running"
-                                anchors { left: sign.right; leftMargin: 12; right: parent.right; rightMargin: 8; bottom: parent.bottom; bottomMargin: 3 }
-                                height: 4
-                                radius: 2
-                                color: Theme.surfacePressed
-                                Rectangle { width: parent.width * visit.modelData.progress; height: parent.height; radius: parent.radius; color: Theme.accent }
-                            }
+                        entry: modelData
+                        onOpened: web.open(modelData.key)
+                        onFolderWanted: web.showInFolder(modelData.key)
+                    }
+                }
+            }
+
+            // --- LocalSend ---------------------------------------------------------------------------------------
+            Card {
+                width: parent.width
+                title: "LocalSend"
+                iconName: "wifi"
+                hue: "moss"
+                tools: IconButton { visible: localSend.on; iconName: "sync"; tip: "Look again"; onClicked: localSend.refresh() }
+
+                Toggle {
+                    width: parent.width
+                    text: "Find devices with LocalSend, and be found by them"
+                    detail: "A free app for phones and computers of all kinds. Whoever sends something to this PC has to be let in every time"
+                    checked: localSend.on
+                    onToggled: {
+                        localSend.on = checked
+                        localSend.watch(checked)
+                    }
+                }
+                Note { visible: localSend.problem.length > 0; width: parent.width; text: localSend.problem }
+
+                Rectangle {
+                    visible: localSend.asking.title !== undefined
+                    width: parent.width
+                    height: visible ? asked.height + 28 : 0
+                    radius: 14
+                    color: Theme.phone
+                    Column {
+                        id: asked
+                        anchors { left: parent.left; right: parent.right; margins: 16; verticalCenter: parent.verticalCenter }
+                        spacing: 6
+                        Text { width: parent.width; text: localSend.asking.title ?? ""; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+                        Text { width: parent.width; text: localSend.asking.detail ?? ""; textFormat: Text.PlainText; color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.Wrap; maximumLineCount: 8; elide: Text.ElideRight }
+                        Flow {
+                            width: parent.width
+                            topPadding: 6
+                            spacing: 8
+                            TextButton { text: localSend.asking.text ? "Copy" : "Accept"; iconName: localSend.asking.text ? "copy" : "check"; emphasized: true; onClicked: localSend.answer(true) }
+                            TextButton { text: localSend.asking.text ? "Close" : "Decline"; onClicked: localSend.answer(false) }
                         }
+                    }
+                }
+
+                Repeater {
+                    model: SyncedList { key: "key"; list: localSend.devices }
+                    Line {
+                        required property var modelData
+                        text: modelData.name
+                        detail: modelData.detail
+                        iconName: modelData.icon
+                        plate: modelData.small ? Theme.phone : Theme.pc
+                        iconColor: modelData.small ? Theme.phoneMark : Theme.pcMark
+                        clickable: false
+                        IconButton { visible: modelData.usable; anchors.verticalCenter: parent.verticalCenter; iconName: "clipboard"; tip: "Send the text on the clipboard"; onClicked: localSend.sendClipboard(modelData.key) }
+                        TextButton {
+                            visible: modelData.usable
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: web.items.length === 1 ? "Send the file" : web.items.length > 1 ? "Send " + web.items.length + " files" : "Choose files"
+                            iconName: "send"
+                            onClicked: web.items.length > 0 ? localSend.send(modelData.key, web.urls()) : localSend.chooseFiles(modelData.key)
+                        }
+                    }
+                }
+                Row {
+                    visible: localSend.on && localSend.devices.length === 0
+                    spacing: 12
+                    height: 40
+                    BusyDots { anchors.verticalCenter: parent.verticalCenter }
+                    Text { anchors.verticalCenter: parent.verticalCenter; width: all.width - 90; text: "Open LocalSend on the other device, in the same network"; color: Theme.textDim; font.pixelSize: 13; wrapMode: Text.WordWrap }
+                }
+
+                // it may well let the phone through, and still not this
+                Line {
+                    visible: localSend.on && localSend.devices.length === 0 && checkup.firewall.length > 0
+                    text: "Nobody appears?"
+                    detail: checkup.firewall + " may keep them away. Let LocalSend through for devices in your own network"
+                    iconName: "warning"
+                    plate: Theme.plate("amber")
+                    iconColor: Theme.hue("amber")
+                    clickable: false
+                    TextButton { anchors.verticalCenter: parent.verticalCenter; text: "Let it through"; onClicked: checkup.openFirewall() }
+                }
+
+                Repeater {
+                    model: SyncedList { key: "key"; list: localSend.visits }
+                    VisitLine {
+                        required property var modelData
+                        entry: modelData
+                        stoppable: true
+                        onOpened: localSend.open(modelData.key)
+                        onFolderWanted: localSend.showInFolder(modelData.key)
+                        onStopped: localSend.cancel(modelData.key)
                     }
                 }
             }

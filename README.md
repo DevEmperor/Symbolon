@@ -119,6 +119,10 @@ For example: lock the PC when the phone is away for three minutes.
 **Share with any device:** a QR code opens a page with your files in any browser of the same network, and others can send you
 something there. This page is not encrypted, ends after ten minutes and is only there when you start it.
 
+**LocalSend:** the PC can also exchange files and texts with every device that has the app
+[LocalSend](https://localsend.org), without pairing. It is a switch on the page "Share", and off at first. Each time somebody
+sends something, the PC asks first. A firewall has to let port 53317 in for this, for UDP and TCP.
+
 ## How it looks
 
 Six themes, light and dark. Search with Ctrl+K in the PC program finds pages, settings and actions. A click on the tray icon
@@ -139,6 +143,7 @@ widgets, sharing and the clipboard button. The buttons for music and volume work
 | `symbolon ring` | Lets the phone ring |
 | `symbolon screen` | Shows the screen of the phone |
 | `symbolon share FILE…` | Shares files by QR code |
+| `symbolon localsend DEVICE FILE…` | Sends files with LocalSend |
 | `symbolon panel` | Opens the small panel, useful for a shortcut |
 | `symbolon --help` | Everything else |
 
