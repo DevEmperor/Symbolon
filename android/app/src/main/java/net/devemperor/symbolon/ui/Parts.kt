@@ -212,7 +212,10 @@ fun Page(
             }
         } else if (side) {
             Row(Modifier.fillMaxSize()) {
-                picture.invoke(Modifier.weight(0.7f).padding(start = 16.dp, bottom = 16.dp).height(190.dp))
+                Column(Modifier.weight(0.7f).fillMaxHeight().padding(start = 16.dp)) {
+                    picture.invoke(Modifier.fillMaxWidth().padding(bottom = 10.dp).weight(1f, false).height(190.dp))
+                    if (buttons != null) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically, buttons)
+                }
                 list(Modifier.weight(1f))
             }
         } else {

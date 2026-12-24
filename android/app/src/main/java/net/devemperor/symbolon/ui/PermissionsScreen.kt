@@ -104,7 +104,7 @@ fun PermissionsScreen(model: AppModel, state: UiState) {
         queue = missing.map { it.name }
         next()
     }
-    val onward = { model.show(Screen.MAIN) }
+    val onward = { model.permissionsDone() }
     Page(
         stringResource(if (first) R.string.permissions_title else R.string.set_permissions), if (first) null else model::back,
         buttons = if (!first && missing.isEmpty()) null else ({

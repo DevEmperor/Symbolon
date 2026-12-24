@@ -30,8 +30,11 @@ class SymbolonApp : Application() {
 enum class Screen(val parent: Screen? = null) {
     MAIN,
     CONNECT(MAIN),
-    /** After pairing. */
+    /** The introduction after the first PC: a greeting, the permissions, something to try. */
+    HELLO(MAIN),
+    /** After every pairing, if something is missing. */
     PERMISSIONS(MAIN),
+    TRY(MAIN),
     COMMAND(MAIN),
     DECK(MAIN),
     /** What a command says that was started there. */
@@ -173,11 +176,26 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         hub.disappeared(this)
     }
 
+    /** The introduction is going on. */
+    private var introducing = false
+
+    /** What comes after the greeting. */
+    fun introduce() = if (Permission.entries.all { it.granted(hub.app) }) show(Screen.TRY) else show(Screen.PERMISSIONS)
+
+    fun permissionsDone() = show(if (introducing) Screen.TRY else Screen.MAIN).also { introducing = false }
+
     fun use(pc: Pc) {
         val isNew = hub.pcs.value.none { it.id == pc.id }
+        introducing = hub.pcs.value.isEmpty() && !hub.store.getBoolean("introduced", false)
+        if (introducing) hub.store.edit { putBoolean("introduced", true) }
         hub.use(pc)
         pairing.value = null
-        mutableState.update { it.copy(screen = if (isNew && Permission.entries.any { p -> !p.granted(hub.app) }) Screen.PERMISSIONS else Screen.MAIN,pcs = hub.pcs.value, roundTrip = null, paused = false, holds = emptyMap()) }
+        val next = when {
+            introducing -> Screen.HELLO
+            isNew && Permission.entries.any { !it.granted(hub.app) } -> Screen.PERMISSIONS
+            else -> Screen.MAIN
+        }
+        mutableState.update { it.copy(screen = next, pcs = hub.pcs.value, roundTrip = null, paused = false, holds = emptyMap()) }
         if (visible) link.connect(pc)
     }
 

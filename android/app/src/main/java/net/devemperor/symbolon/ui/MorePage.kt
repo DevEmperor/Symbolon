@@ -74,7 +74,7 @@ fun MorePage(model: AppModel, state: UiState) {
                     Tool(R.drawable.ic_folder, Hue.PETROL, R.string.send_folder, R.string.send_folder_more, null, alone = patient.waitFor != 0),
                     Tool(R.drawable.ic_note, Hue.AMBER, R.string.notes, R.string.notes_more, Screen.NOTES, alone = true),
                     Tool(R.drawable.ic_clock, Hue.MOSS, R.string.desk, R.string.desk_more, Screen.DESK, alone = true),
-                ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool, connected || tool.alone, modifier) { if (tool.screen != null) model.show(tool.screen) else folder() } }
+                ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool.icon, tool.hue, tool.title, tool.more, connected || tool.alone, modifier) { if (tool.screen != null) model.show(tool.screen) else folder() } }
                 Section(R.string.settings)
                 val s = state.settings
                 val switch = @Composable { on: Boolean -> stringResource(if (on) R.string.set_lock_on else R.string.set_lock_off) }
@@ -111,7 +111,7 @@ private class Card(val motif: Motif, val title: Int, val screen: Screen, val sta
 
 /** Rows of equally wide cells, each row as high as its highest one. */
 @Composable
-private fun <T> Cells(items: List<T>, columns: Int, cell: @Composable (T, Modifier) -> Unit) {
+fun <T> Cells(items: List<T>, columns: Int, cell: @Composable (T, Modifier) -> Unit) {
     for (line in items.chunked(columns)) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
         for (item in line) cell(item, Modifier.weight(1f).fillMaxHeight())
         repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
@@ -119,14 +119,14 @@ private fun <T> Cells(items: List<T>, columns: Int, cell: @Composable (T, Modifi
 }
 
 @Composable
-private fun ToolCard(tool: Tool, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.heightIn(min = 128.dp).alpha(if (enabled) 1f else 0.5f).press(RoundedCornerShape(20.dp), enabled, onClick = onClick).background(colours.plate(tool.hue)).padding(14.dp),
+fun ToolCard(icon: Int, hue: Hue, title: Int, more: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.heightIn(min = 128.dp).alpha(if (enabled) 1f else 0.5f).press(RoundedCornerShape(20.dp), enabled, onClick = onClick).background(colours.plate(hue)).padding(14.dp),
     Arrangement.SpaceBetween,
 ) {
-    Ic(tool.icon, null, size = 32.dp, tint = colours.hue(tool.hue))
+    Ic(icon, null, size = 32.dp, tint = colours.hue(hue))
     Column(Modifier.padding(top = 14.dp)) {
-        Text(stringResource(tool.title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-        Hint(stringResource(tool.more), Modifier.padding(top = 2.dp))
+        Text(stringResource(title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+        Hint(stringResource(more), Modifier.padding(top = 2.dp))
     }
 }
 

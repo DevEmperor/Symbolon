@@ -57,6 +57,7 @@ import net.devemperor.symbolon.ui.MainScreen
 import net.devemperor.symbolon.ui.NoteScreen
 import net.devemperor.symbolon.ui.NotesScreen
 import net.devemperor.symbolon.ui.NoticesSettings
+import net.devemperor.symbolon.ui.HelloScreen
 import net.devemperor.symbolon.ui.PcScreenPage
 import net.devemperor.symbolon.ui.PermissionsScreen
 import net.devemperor.symbolon.ui.PhotoScreen
@@ -67,6 +68,7 @@ import net.devemperor.symbolon.ui.SymbolonTheme
 import net.devemperor.symbolon.ui.TabletScreen
 import net.devemperor.symbolon.ui.TerminalScreen
 import net.devemperor.symbolon.ui.TouchpadSettings
+import net.devemperor.symbolon.ui.TryScreen
 import net.devemperor.symbolon.ui.WidgetSettings
 import net.devemperor.symbolon.ui.colours
 
@@ -132,6 +134,8 @@ class MainActivity : ComponentActivity() {
                     if (!state.open) LockScreen(model) else pages.SaveableStateProvider(state.screen.name) { when (state.screen) {
                         Screen.CONNECT -> ConnectScreen(model, state)
                         Screen.MAIN -> MainScreen(model, state, onPad = { pad = it })
+                        Screen.HELLO -> HelloScreen(model, state)
+                        Screen.TRY -> TryScreen(model, state)
                         Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
                         Screen.COMMAND, Screen.DECK_OUTPUT -> CommandScreen(model, state)
                         Screen.DECK -> DeckScreen(model, state)

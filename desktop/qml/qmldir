@@ -38,5 +38,6 @@ SelectionBar 1.0 SelectionBar.qml
 Slide 1.0 Slide.qml
 StageCover 1.0 StageCover.qml
 TextButton 1.0 TextButton.qml
+ThemeGrid 1.0 ThemeGrid.qml
 Toggle 1.0 Toggle.qml
 TransferLine 1.0 TransferLine.qml

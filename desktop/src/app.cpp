@@ -413,6 +413,11 @@ void App::connectEngine()
         emit changed();
     });
     connect(m_engine.get(), &Engine::devicePaired, this, [this](const Device &device) {
+        // the very first one is greeted
+        if (m_store.devices.empty() && !m_settings->on("introduced")) {
+            m_settings->set(QStringLiteral("introduced"), true);
+            setPage(QStringLiteral("welcome"));
+        }
         std::erase_if(m_store.devices, [&device](const Device &d) { return d.id == device.id; });
         m_store.devices.push_back(device);
         saveDevices();

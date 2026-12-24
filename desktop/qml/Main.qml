@@ -25,6 +25,7 @@ Window {
     // some pages hold another one
     readonly property Item shownPage: page.item && page.item.inner ? page.item.inner : page.item
     readonly property bool pairing: app.pairingOpen || app.pairingCode.length > 0 || !app.current
+    readonly property bool welcoming: !pairing && app.page === "welcome"
 
     Rectangle {
         id: frame
@@ -48,7 +49,7 @@ Window {
 
         Rectangle {
             id: side
-            visible: !window.pairing
+            visible: !window.pairing && !window.welcoming
             readonly property bool narrow: window.width < 820
             width: narrow ? 72 : 216
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 1 }
@@ -58,7 +59,7 @@ Window {
             Loader {
                 id: sidebar
                 anchors.fill: parent
-                active: !window.pairing
+                active: side.visible
                 source: "Sidebar.qml"
                 Binding { target: sidebar.item; property: "narrow"; value: side.narrow; when: sidebar.item !== null }
                 Connections {
@@ -71,11 +72,12 @@ Window {
         // only the page that is being looked at exists
         Loader {
             id: page
-            anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+            anchors { left: window.welcoming ? parent.left : side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             active: !window.pairing
             readonly property var pages: ({
                 overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", calls: "CallsPage.qml", photos: "PhotosPage.qml", files: "FilesPage.qml",
-                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", apps: "AppsPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", notes: "NotesPage.qml", share: "SharePage.qml", settings: "SettingsPage.qml"
+                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", apps: "AppsPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", notes: "NotesPage.qml", share: "SharePage.qml", settings: "SettingsPage.qml",
+                welcome: "WelcomePage.qml"
             })
             // "settings/look" is a part of "settings"
             source: window.pairing ? "" : pages[app.page.split("/")[0]] ?? "HomePage.qml"

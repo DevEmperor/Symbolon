@@ -57,7 +57,6 @@ import net.devemperor.symbolon.net.fromHex
 fun LookSettings(model: AppModel, state: UiState) {
     val s = state.settings
     val change = model::change
-    val context = LocalContext.current
     Page(stringResource(R.string.set_look), model::back) {
         Joined(
             listOf(
@@ -66,15 +65,7 @@ fun LookSettings(model: AppModel, state: UiState) {
             ), s.appearance, Modifier.fillMaxWidth(), colours.card,
         ) { value -> change { it.copy(appearance = value) } }
         Spacer(Modifier.height(14.dp))
-        BoxWithConstraints(Modifier.selectableGroup()) {
-            val columns = (maxWidth / 112.dp).toInt().coerceIn(2, 6)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (line in Theme.all(context).chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (theme in line) ThemeCard(theme, theme.id == s.theme, Modifier.weight(1f)) { change { it.copy(theme = theme.id) } }
-                    repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
+        ThemeChoice(s.theme) { id -> change { it.copy(theme = id) } }
         Section(R.string.look_start)
         Joined(
             listOf(
@@ -84,6 +75,18 @@ fun LookSettings(model: AppModel, state: UiState) {
         ) { value -> change { it.copy(startWith = value) } }
         Spacer(Modifier.height(16.dp))
         Group { Choice(R.string.look_calm, R.string.look_calm_more, s.calm) { on -> change { it.copy(calm = on) } } }
+    }
+}
+
+@Composable
+fun ThemeChoice(chosen: String, onChoose: (String) -> Unit) = BoxWithConstraints(Modifier.selectableGroup()) {
+    val context = LocalContext.current
+    val columns = (maxWidth / 112.dp).toInt().coerceIn(2, 6)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (line in Theme.all(context).chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (theme in line) ThemeCard(theme, theme.id == chosen, Modifier.weight(1f)) { onChoose(theme.id) }
+            repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
 }
 

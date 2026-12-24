@@ -241,6 +241,7 @@ def call_log(pc, phone, desktop):
 def pages(pc, phone, desktop):
     """Every page, wide and narrow, light and dark. Whatever QML complains about is found at the end of every group."""
     now = int(time.time() * 1000)
+    expect(pc.read("app", "page") == "welcome", "the first phone is greeted")
     phone.say("can", **{what: "yes" for what in ("notifications", "calls", "messages", "files", "apps", "screen", "camera")})
     phone.say("notification", PNG, key="1", package="x", app="Chat", time=now, title="Anna", text="Hello", clearable=True, reply="Reply", replyLabel="Reply", actions=[{"index": 0, "label": "Read"}])
     phone.say("notification", PNG, key="2", package="x", app="Chat", time=now, title="Ben", text="Hello", clearable=True)
@@ -850,8 +851,10 @@ def notes(pc, phone, desktop):
     expect(not until(lambda: "Later" in texts(), 0.4), "what was deleted stays deleted")
 
     # two phones
+    pc.command("test-shot", "notes", os.path.join(pc.folder, "x.png"), "900", "600")
     pc.call("app", "openPairing")
     other = Phone(pair())
+    expect(pc.read("app", "page") == "notes", "only the first phone is greeted")
     expect(set(told(other)) >= {"p1", key}, "another phone gets all of them")
     until(lambda: len(pc.read("notes", "list")) == 2)
     other.say("notes", notes=[{"id": "q", "text": "From the other phone", "hue": "violet", "made": now, "time": now}])

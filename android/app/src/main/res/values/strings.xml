@@ -473,6 +473,24 @@
     <string name="ring_text">Tap to stop the sound</string>
     <string name="ring_stop">Stop</string>
 
+    <!-- the introduction -->
+    <string name="hello_title">You are connected</string>
+    <string name="hello_pc">Your PC</string>
+    <string name="hello_look">How should it look?</string>
+    <string name="try_title">Try something</string>
+    <string name="try_more">Everything here works with %1$s right away</string>
+    <string name="try_touchpad">Touchpad</string>
+    <string name="try_touchpad_more">Move the mouse with a finger</string>
+    <string name="try_screen">PC screen</string>
+    <string name="try_screen_more">See the PC here and control it</string>
+    <string name="try_music">Music and slides</string>
+    <string name="try_music_more">Play, volume and presentations</string>
+    <string name="try_files">Files of the PC</string>
+    <string name="try_files_more">Open and save them here</string>
+    <string name="try_all">Everything else</string>
+    <string name="try_all_more">Deck, terminal, notes and more</string>
+    <string name="try_home">Go to the start page</string>
+
     <!-- permissions -->
     <string name="permissions_title">Permissions</string>
     <string name="permissions_help">Allow what you want to use. Everything else works without it, and you can change it later in the settings</string>
