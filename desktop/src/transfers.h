@@ -83,6 +83,8 @@ public:
     const std::shared_ptr<TransferJob> &job() const { return m_job; }
     bool waiting() const { return m_state == TransferJob::Waiting; }
     void begin(TransferJob::State state);  // once more, or only later
+    void restore(const QDateTime &ended);  // it was done before this program started
+    const QDateTime &end() const { return m_ended; }
 
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void open() const;
@@ -162,6 +164,10 @@ private:
     QString file() const;
     void load();
     void save() const;
+    // --- the files that have already come and gone, for the list after the next start
+    QString historyFile() const;
+    void loadHistory();
+    void saveHistory() const;
 
     QTimer m_flush;
     QTimer m_hourly;

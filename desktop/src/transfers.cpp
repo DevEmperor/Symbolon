@@ -2,6 +2,7 @@
 
 #include "notifier.h"
 #include "store.h"
+#include "texts.h"
 
 #include <QBuffer>
 #include <QCoreApplication>
@@ -210,8 +211,8 @@ QString Transfer::detail() const
         return tr("Waits for %1").arg(m_job->whom);
     case TransferJob::Done:
         if (!m_job->body.isEmpty())
-            return tr("Sent, %1").arg(QLocale().toString(m_ended.time(), QLocale::ShortFormat));
-        return (incoming() ? tr("Received, %1") : tr("Sent, %1")).arg(sizeText(m_job->total)) + QStringLiteral(", ") + QLocale().toString(m_ended.time(), QLocale::ShortFormat);
+            return tr("Sent, %1").arg(timeText(m_ended.toMSecsSinceEpoch()));
+        return (incoming() ? tr("Received, %1") : tr("Sent, %1")).arg(sizeText(m_job->total)) + QStringLiteral(", ") + timeText(m_ended.toMSecsSinceEpoch());
     case TransferJob::Failed: {
         const std::scoped_lock lock(m_job->mutex);
         return m_job->error.isEmpty() ? tr("Did not work") : m_job->error;
@@ -289,6 +290,13 @@ void Transfer::begin(TransferJob::State state)
     emit changed();
 }
 
+void Transfer::restore(const QDateTime &ended)
+{
+    m_job->state = m_state = TransferJob::Done;
+    m_ended = ended;
+    m_done = m_job->total;
+}
+
 void Transfer::cancel()
 {
     m_job->cancel();
@@ -330,7 +338,51 @@ Transfers::Transfers(Phone *phone) : Feature(phone)
     m_hourly.setInterval(std::chrono::minutes(20));
     connect(&m_hourly, &QTimer::timeout, this, &Transfers::expire);
     m_hourly.start();
+    loadHistory();
     load();
+}
+
+// --- what is already over ---------------------------------------------------------------------------------------
+
+QString Transfers::historyFile() const { return m_services.settings->folder() + QStringLiteral("/transfers-%1.json").arg(m_phone->hexId()); }
+
+void Transfers::loadHistory()
+{
+    QFile file(historyFile());
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    for (const QJsonValue value : QJsonDocument::fromJson(file.readAll()).array()) {
+        const auto job = std::make_shared<TransferJob>();
+        job->names = {value[QStringLiteral("title")].toString()};
+        job->incoming = value[QStringLiteral("incoming")].toBool();
+        job->total = value[QStringLiteral("size")].toInteger();
+        job->paths = value[QStringLiteral("paths")].toVariant().toStringList();
+        job->entries = value[QStringLiteral("entries")].toVariant().toStringList();
+        // what has been deleted meanwhile cannot be opened any more
+        if (job->paths.isEmpty() || !QFileInfo::exists(job->paths.first()))
+            continue;
+        add(job)->restore(QDateTime::fromMSecsSinceEpoch(value[QStringLiteral("time")].toInteger()));
+    }
+}
+
+void Transfers::saveHistory() const
+{
+    QJsonArray list;
+    for (qsizetype i = m_list.size() - 1; i >= 0; --i) {
+        const auto *transfer = static_cast<const Transfer *>(m_list[i]);
+        // texts and links are nobody's business
+        if (transfer->state() != QLatin1String("done") || !transfer->files())
+            continue;
+        list.append(QJsonObject{{QStringLiteral("title"), transfer->title()}, {QStringLiteral("incoming"), transfer->incoming()}, {QStringLiteral("size"), transfer->total()},
+                                {QStringLiteral("time"), transfer->end().toMSecsSinceEpoch()}, {QStringLiteral("paths"), QJsonArray::fromStringList(transfer->paths().mid(0, 50))},
+                                {QStringLiteral("entries"), QJsonArray::fromStringList(transfer->entries().mid(0, 50))}});
+    }
+    if (list.isEmpty()) {
+        QFile::remove(historyFile());
+        return;
+    }
+    QDir().mkpath(m_services.settings->folder());
+    writePrivate(historyFile(), QJsonDocument(list).toJson(QJsonDocument::Compact));
 }
 
 // --- what waits until the phone is back -------------------------------------------------------------------------
@@ -533,7 +585,11 @@ void Transfers::save() const
     writePrivate(file(), QJsonDocument(list).toJson(QJsonDocument::Compact));
 }
 
-void Transfers::forget() { QFile::remove(file()); }
+void Transfers::forget()
+{
+    QFile::remove(file());
+    QFile::remove(historyFile());
+}
 
 // --- photos and scans the phone is asked for ------------------------------------------------------------------
 
@@ -664,6 +720,7 @@ void Transfers::clear()
         else
             object->deleteLater();
     }
+    saveHistory();
     emit changed();
 }
 
@@ -769,7 +826,10 @@ void Transfers::announce(Transfer *transfer)
         m_services.notifier->show({.id = noteOf(transfer), .title = tr("%1 was not transferred").arg(transfer->title()), .body = transfer->detail()});
         return;
     }
-    if (!transfer->incoming() || transfer->quiet() || transfer->state() != QLatin1String("done"))
+    if (transfer->state() != QLatin1String("done"))
+        return;
+    saveHistory();
+    if (!transfer->incoming() || transfer->quiet())
         return;
     show(transfer, false);
     if (transfer->asked() && !m_wanted.hasExpired()) {
@@ -893,6 +953,7 @@ void Transfers::store(Transfer *transfer, const QString &target)
             if (!self || !transfer)
                 return;
             transfer->moved(newPaths, newEntries);
+            self->saveHistory();
             if (failed.isEmpty())
                 self->show(transfer, true);
             else

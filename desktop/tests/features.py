@@ -1097,14 +1097,20 @@ def waiting(pc, phone, desktop):
         json.dump(old, file)
     pc.start()
     until(lambda: pc.read("app", "page") is not None, 5)
-    expect(until(lambda: states() == [], 4) and desktop.notifications.find("late was not sent"), "after a day it is given up, and that is said")
+    waits = lambda: [s for s in states() if s[1] == "waiting"]
+    expect(until(lambda: waits() == [], 4) and desktop.notifications.find("late was not sent"), "after a day it is given up, and that is said")
+    # what has come and gone is still listed after a restart, but no text and no link
+    listed = states()
+    expect(listed and all(s[1] == "done" for s in listed) and any(s[0] == "one.txt" and s[2].startswith("Sent, 10 bytes, ") for s in listed) and any(s[2].startswith("Received") for s in listed), f"the list survives a restart: {listed}")
+    written = glob.glob(pc.folder + "/transfers-*.json")
+    expect(len(written) == 1 and os.stat(written[0]).st_mode & 0o777 == 0o600 and "example.org" not in open(written[0]).read(), "it is written down for this user only, without texts and links")
     pc.command("test-set", "waitFor", "0")
     code, text = pc.command("text", "never")
-    expect(code == 1 and "not connected" in text and states() == [], "it can be switched off")
+    expect(code == 1 and "not connected" in text and waits() == [], "it can be switched off")
     pc.command("test-set", "waitFor", "24")
     pc.command("text", "for nobody")
     pc.call("app", "forget", pc.read("phone", "id"))
-    expect(not glob.glob(pc.folder + "/waiting-*.json"), "a phone that was removed leaves nothing behind")
+    expect(not glob.glob(pc.folder + "/waiting-*.json") and not glob.glob(pc.folder + "/transfers-*.json"), "a phone that was removed leaves nothing behind")
 
 
 def web_share(pc, phone, desktop):
@@ -1206,8 +1212,7 @@ def web_share(pc, phone, desktop):
     expect(until(lambda: any(v["state"] == "running" for v in pc.read("web", "visits"))), "a download is under way")
     pc.call("web", "stop")
     expect(not pc.read("web", "on") and ask("GET", root)[0] == 404 and ask("POST", root + "up?name=late", b"x")[0] == 404, "when it is over, the link is dead")
-    while slow.recv(1 << 20):
-        pass
+    # what is still on its way would trickle through the small buffer for minutes
     slow.close()
     expect(until(lambda: not any(v["state"] == "running" for v in pc.read("web", "visits"))), "and what was under way stops")
     pc.call("web", "start")

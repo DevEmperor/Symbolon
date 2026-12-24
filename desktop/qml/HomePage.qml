@@ -643,12 +643,16 @@ Item {
             id: card
             readonly property var list: page.phone.transfers.list
             readonly property bool worth: list.length > 0
+            property bool all: false
             title: "Transfers"
             iconName: "send"
             hue: "petrol"
-            tools: TextButton { implicitHeight: 32; flat: true; text: "Clear"; onClicked: page.phone.transfers.clear() }
+            tools: Row {
+                TextButton { visible: card.list.length > 5; implicitHeight: 32; flat: true; text: card.all ? "Show less" : "Show all"; onClicked: card.all = !card.all }
+                TextButton { implicitHeight: 32; flat: true; text: "Clear"; onClicked: page.phone.transfers.clear() }
+            }
             Repeater {
-                model: card.list.slice(0, 5)
+                model: card.all ? card.list : card.list.slice(0, 5)
                 TransferLine { required property var modelData; transfer: modelData; width: card.width - 32; owner: page.phone.transfers }
             }
         }
