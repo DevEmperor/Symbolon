@@ -1,5 +1,6 @@
 package net.devemperor.symbolon.ui
 
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.DateFormat
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.HomeCard
 import net.devemperor.symbolon.Identity
@@ -552,14 +554,15 @@ private fun TransferRow(model: AppModel, transfer: Transfer) {
     }
     // several files that were moved are not in the download folder any more
     val open = if (transfer.incoming && transfer.state == Transfer.State.DONE && (transfer.uri != null || !transfer.moved)) {
-        { runCatching { context.startActivity(model.hub.sharing.openIntent(transfer)) }.let { } }
+        { model.hub.sharing.openReceived(transfer) }
     } else null
+    val time = if (running || transfer.time == 0L) "" else ", " + DateUtils.formatSameDayTime(transfer.time, System.currentTimeMillis(), DateFormat.MEDIUM, DateFormat.SHORT)
     Column(Modifier.row().then(if (open != null) Modifier.clickable(role = Role.Button, onClick = open) else Modifier).padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
             Plate(if (transfer.state == Transfer.State.FAILED) R.drawable.ic_warning else fileIcon(transfer.title), if (transfer.state == Transfer.State.FAILED) Hue.AMBER else fileHue(transfer.title))
             Column(Modifier.weight(1f).padding(horizontal = 14.dp), Arrangement.spacedBy(2.dp)) {
                 Text(transfer.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                Hint(detail)
+                Hint(detail + time)
             }
             if (transfer.movable) WordButton(stringResource(R.string.save_to)) { runCatching { context.startActivity(SaveActivity.intent(context, transfer)) } }
             if (running) IconAction(R.drawable.ic_close, stringResource(R.string.cancel)) { model.hub.sharing.cancel(transfer.id) }

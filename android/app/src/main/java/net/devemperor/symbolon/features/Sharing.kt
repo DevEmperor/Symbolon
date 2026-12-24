@@ -22,6 +22,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.text.format.Formatter
+import android.util.AtomicFile
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -37,6 +38,7 @@ import java.io.InputStream
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -70,8 +72,34 @@ data class Transfer(
     val mime: String? = null,
     /** The user has chosen a place for it. */
     val moved: Boolean = false,
+    /** The name of the PC. */
+    val pc: String = "",
+    /** When it began, in ms since 1970. */
+    val time: Long = 0,
 ) {
     enum class State { RUNNING, DONE, FAILED, CANCELLED }
+
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("incoming", incoming).put("total", total).put("state", state.name)
+        .put("error", error).put("saved", JSONArray(saved.map { it.toString() })).put("mime", mime).put("moved", moved).put("pc", pc).put("time", time)
+
+    companion object {
+        const val MOST = 30
+
+        /** One that was going on when the app was ended did not arrive. [lost] says so. */
+        fun of(json: JSONObject, lost: String): Transfer? {
+            val state = State.entries.find { it.name == json.optString("state") } ?: return null
+            val total = json.optLong("total")
+            val moved = json.optBoolean("moved")
+            val files = json.optJSONArray("saved") ?: JSONArray()
+            return Transfer(
+                json.optInt("id"), json.optString("title"), json.optBoolean("incoming"), total, if (state == State.DONE) total else 0,
+                if (state == State.RUNNING) State.FAILED else state, if (state == State.RUNNING) lost else json.optString("error").ifEmpty { null },
+                // a place that the user has chosen may only be opened until the app ends
+                if (moved) emptyList() else (0 until files.length()).map { Uri.parse(files.getString(it)) },
+                json.optString("mime").ifEmpty { null }, moved, json.optString("pc"), json.optLong("time"),
+            )
+        }
+    }
     val progress get() = if (total > 0) done.toFloat() / total else 0f
     /** A single file can be opened, several are found in their folder. */
     val uri get() = saved.singleOrNull()
@@ -81,7 +109,8 @@ data class Transfer(
 
 /** Files, links and text, in both directions. */
 class Sharing(hub: Hub) : Feature(hub) {
-    val transfers = MutableStateFlow<List<Transfer>>(emptyList())
+    private val file = AtomicFile(File(context.filesDir, "transfers.json"))
+    val transfers by lazy { MutableStateFlow(load()) }
 
     private val numbers = AtomicInteger(System.currentTimeMillis().toInt() and 0xffffff)
     private val streams = HashMap<Int, Closeable>()
@@ -258,7 +287,7 @@ class Sharing(hub: Hub) : Feature(hub) {
             val kept = hub.outbox.keep(pc, title, sources)
             return toast(if (kept) context.getString(R.string.waiting_begun, pc.pc.name) else context.getString(if (patient) R.string.phone_full else R.string.not_connected))
         }
-        val transfer = begin(Transfer(numbers.incrementAndGet(), title, false, sources.sumOf { it.size }), pc.pc.name)
+        val transfer = begin(Transfer(number(), title, false, sources.sumOf { it.size }), pc.pc.name)
         thread(name = "send") {
             val end = run(transfer, patient) { write(pc, transfer, sources, asked, again = false) }
             if (end == End.LOST && patient) hub.outbox.keep(pc, title, sources, tries = 1)
@@ -269,7 +298,7 @@ class Sharing(hub: Hub) : Feature(hub) {
     /** What has waited for the PC. Blocks until it is over. */
     fun sendWaiting(pc: PcLink, item: Waiting, files: List<Pair<String, File>>): End {
         val sources = runCatching { files.map { (name, file) -> source(file, name) } }.getOrElse { return End.REFUSED }
-        val transfer = begin(Transfer(numbers.incrementAndGet(), item.title, false, sources.sumOf { it.size }), pc.pc.name)
+        val transfer = begin(Transfer(number(), item.title, false, sources.sumOf { it.size }), pc.pc.name)
         val end = run(transfer, item.tries + 1 < Waiting.MOST_TRIES) { write(pc, transfer, sources, asked = false, again = item.tries > 0) }
         sources.forEach(Source::close)
         return end
@@ -321,7 +350,7 @@ class Sharing(hub: Hub) : Feature(hub) {
         val list = request.body.getJSONArray("files")
         val files = (0 until list.length()).map(list::getJSONObject)
         val title = titleOf(files.map { it.getString("name") })
-        val transfer = begin(Transfer(numbers.incrementAndGet(), title, true, files.sumOf { it.getLong("size") }), pc.pc.name)
+        val transfer = begin(Transfer(number(), title, true, files.sumOf { it.getLong("size") }), pc.pc.name)
         val again = request.body.optBoolean("again")
         run(transfer, patient = false) {
             hold(transfer.id, stream)
@@ -360,6 +389,7 @@ class Sharing(hub: Hub) : Feature(hub) {
         }
         if (folder) runCatching { resolver.releasePersistableUriPermission(place, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         change(id) { transfer -> transfer.copy(saved = files.mapIndexed { i, old -> moved[i] ?: old }, moved = moved.any { it != null }) }
+        keep()
         if (moved.all { it != null }) Notes.cancel(context, "transfer-$id")
         toast(context.getString(if (moved.all { it != null }) R.string.files_saved else R.string.files_not_saved))
     }
@@ -454,8 +484,31 @@ class Sharing(hub: Hub) : Feature(hub) {
 
     // --- what is going on -----------------------------------------------------------------------------------
 
-    private fun begin(transfer: Transfer, pcName: String): Transfer {
-        transfers.update { list -> listOf(transfer) + list.take(19) }
+    private fun load(): List<Transfer> = runCatching {
+        val all = JSONArray(file.readFully().toString(Charsets.UTF_8))
+        (0 until all.length()).mapNotNull { Transfer.of(all.getJSONObject(it), context.getString(R.string.connection_lost)) }.distinctBy { it.id }
+    }.getOrDefault(emptyList())
+
+    /** After each change that matters, not for every piece. */
+    private fun keep() {
+        hub.scope.launch(Dispatchers.IO) {
+            synchronized(file) {
+                val text = JSONArray(transfers.value.map(Transfer::toJson)).toString().toByteArray()
+                val out = runCatching { file.startWrite() }.getOrNull() ?: return@launch
+                runCatching { out.write(text) }.onSuccess { file.finishWrite(out) }.onFailure { file.failWrite(out) }
+            }
+        }
+    }
+
+    /** A number that none of the earlier ones has. */
+    private fun number(): Int {
+        while (true) numbers.incrementAndGet().let { id -> if (transfers.value.none { it.id == id }) return id }
+    }
+
+    private fun begin(plain: Transfer, pcName: String): Transfer {
+        val transfer = plain.copy(pc = pcName, time = System.currentTimeMillis())
+        transfers.update { list -> listOf(transfer) + list.take(Transfer.MOST - 1) }
+        keep()
         names[transfer.id] = pcName
         shown[transfer.id] = 0L
         notify(transfer)
@@ -502,6 +555,7 @@ class Sharing(hub: Hub) : Feature(hub) {
             moved.remove(transfer.id)
             wakeLock.release()
             synchronized(streams) { streams.remove(transfer.id) }
+            keep()
             transfers.value.find { it.id == transfer.id }?.let {
                 notify(it)
                 install(it)
@@ -554,7 +608,17 @@ class Sharing(hub: Hub) : Feature(hub) {
         synchronized(streams) { streams[id] }?.close()
     }
 
-    fun clear() = transfers.update { list -> list.filter { it.state == Transfer.State.RUNNING } }
+    fun clear() {
+        transfers.update { list -> list.filter { it.state == Transfer.State.RUNNING } }
+        keep()
+    }
+
+    /** From the list, where old ones may have been deleted in the meantime. */
+    fun openReceived(transfer: Transfer) {
+        val there = transfer.uri?.let { uri -> runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")!!.close() }.isSuccess } ?: true
+        if (!there) return toast(context.getString(R.string.transfer_gone))
+        runCatching { context.startActivity(openIntent(transfer)) }.onFailure { toast(context.getString(R.string.no_app)) }
+    }
 
     fun openIntent(transfer: Transfer): Intent = if (transfer.uri != null) {
         Intent(Intent.ACTION_VIEW).setDataAndType(transfer.uri, transfer.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

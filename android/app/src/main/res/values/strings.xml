@@ -453,6 +453,8 @@
     <string name="transfer_received">Received, %1$s</string>
     <string name="transfer_sent">Sent, %1$s</string>
     <string name="transfer_cancelled">Cancelled</string>
+    <string name="transfer_gone">This file is not on the phone any more</string>
+    <string name="no_app">No app on this phone can open it</string>
 
     <!-- what waits for a PC that is away -->
     <string name="waiting">Waiting for the PC</string>
