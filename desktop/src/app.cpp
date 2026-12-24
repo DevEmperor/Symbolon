@@ -12,6 +12,7 @@
 #include "phonefiles.h"
 #include "players.h"
 #include "power.h"
+#include "qritem.h"
 #include "share.h"
 #include "sound.h"
 #include "syncedlist.h"
@@ -218,6 +219,14 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_pairingTimeout.setSingleShot(true);
     m_pairingTimeout.setInterval(10 * 60 * 1000);
     connect(&m_pairingTimeout, &QTimer::timeout, this, &App::closePairing);
+    // the QR code follows when the PC gets into another network
+    m_addressTimer.setInterval(3000);
+    connect(&m_addressTimer, &QTimer::timeout, this, [this] {
+        if (const QStringList now = addresses(); now != m_shownAddresses) {
+            m_shownAddresses = now;
+            emit changed();
+        }
+    });
     m_knockTimer.setInterval(20'000);
     connect(&m_knockTimer, &QTimer::timeout, this, &App::knock);
     qApp->installEventFilter(this);
@@ -307,6 +316,10 @@ void App::connectEngine()
             answerPairing(true);
         else
             showWindow();
+    });
+    connect(m_engine.get(), &Engine::pairingSecretUsed, this, [this] {
+        if (m_pairingOpen)
+            renewPairingSecret();
     });
     connect(m_engine.get(), &Engine::pairingExhausted, this, &App::closePairing);
     connect(m_engine.get(), &Engine::pairingEnded, this, [this] {
@@ -406,7 +419,20 @@ void App::setCurrent(Phone *phone)
 QString App::pcName() const { return QSysInfo::machineHostName(); }
 QString App::version() const { return QCoreApplication::applicationVersion(); }
 
-QString App::address() const
+QString App::address() const { return addresses().value(0); }
+
+// What the QR code says. The phone tries all addresses, since it cannot know in which network the two meet.
+QString App::pairingText() const
+{
+    if (!m_pairingOpen || m_pairingSecret.isEmpty())
+        return {};
+    const auto short_ = [](QByteArrayView bytes) { return QString::fromLatin1(bytes.toByteArray().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)); };
+    return QStringLiteral("symbolon:pair?id=%1&key=%2&port=%3&at=%4&name=%5")
+        .arg(short_(QByteArrayView(m_store.pcId.data(), m_store.pcId.size())), short_(m_pairingSecret), QString::number(m_options.port ? m_options.port : kPort),
+             addresses().mid(0, 6).join(u','), QString::fromLatin1(QUrl::toPercentEncoding(pcName().left(40))));
+}
+
+QStringList App::addresses() const
 {
     // the address of the real network card first, not of a VPN or a container bridge
     QStringList physical;
@@ -415,13 +441,17 @@ QString App::address() const
         const auto flags = interface.flags();
         if (!(flags & QNetworkInterface::IsRunning) || (flags & QNetworkInterface::IsLoopBack))
             continue;
+#ifdef Q_OS_LINUX
         const bool real = QFile::exists(QStringLiteral("/sys/class/net/%1/device").arg(interface.name()));
+#else
+        const bool real = interface.type() == QNetworkInterface::Ethernet || interface.type() == QNetworkInterface::Wifi;
+#endif
         for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
             if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol)
                 (real ? physical : other).append(entry.ip().toString());
         }
     }
-    return physical.isEmpty() ? other.value(0) : physical.first();
+    return physical + other;
 }
 
 bool App::dark() const { return QApplication::palette().color(QPalette::Window).lightness() < 128; }
@@ -469,15 +499,27 @@ void App::openPairing()
 {
     m_pairingOpen = true;
     m_engine->setPairingOpen(true);
+    renewPairingSecret();
     m_pairingTimeout.start();
-    emit changed();
+    m_addressTimer.start();
 }
 
 void App::closePairing()
 {
     m_pairingOpen = false;
     m_engine->setPairingOpen(false);
+    m_engine->setPairingSecret({});
+    m_pairingSecret.clear();
     m_pairingTimeout.stop();
+    m_addressTimer.stop();
+    emit changed();
+}
+
+void App::renewPairingSecret()
+{
+    const Nonce fresh = randomArray<16>();
+    m_pairingSecret = QByteArray(reinterpret_cast<const char *>(fresh.data()), fresh.size());
+    m_engine->setPairingSecret(Bytes(fresh.begin(), fresh.end()));
     emit changed();
 }
 
@@ -606,6 +648,7 @@ void App::updateTray()
 void App::loadWindow()
 {
     qmlRegisterType<SyncedList>("Symbolon", 1, 0, "SyncedList");
+    qmlRegisterType<QrItem>("Symbolon", 1, 0, "QrCode");
     m_window = std::make_unique<QQmlApplicationEngine>();
     m_window->rootContext()->setContextProperty(QStringLiteral("app"), this);
     m_window->rootContext()->setContextProperty(QStringLiteral("settings"), m_settings.get());

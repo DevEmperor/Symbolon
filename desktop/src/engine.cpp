@@ -128,6 +128,11 @@ void Engine::setPairingOpen(bool open)
     });
 }
 
+void Engine::setPairingSecret(const Bytes &secret)
+{
+    post([this, secret] { m_pairingSecret = secret; });
+}
+
 void Engine::answerPairing(bool accept)
 {
     post([this, accept] {
@@ -439,6 +444,8 @@ void Engine::handlePairReveal(Reader &reader, const sockaddr_in &from, int64_t n
     const Key mac = reader.array<32>();
     if (!reader.ok || !m_pairing || m_pairing->phoneId != phoneId)
         return;
+    const bool scanned = reader.left() >= 32;
+    const Key proof = scanned ? reader.array<32>() : Key{};
     if (sha256({phonePublic, phoneNonce}) != m_pairing->commit)
         return;
 
@@ -452,12 +459,28 @@ void Engine::handlePairReveal(Reader &reader, const sockaddr_in &from, int64_t n
         m_pairing->pairKey.emplace();
         std::copy(key.begin(), key.end(), m_pairing->pairKey->begin());
 
-        const Key digest = sha256({asBytes("symbolon code"), phonePublic, m_pairing->keys->publicKey(), phoneNonce, m_pairing->nonce, phoneId, m_setup.pcId});
-        const uint32_t number = (uint32_t(digest[0]) << 24 | uint32_t(digest[1]) << 16 | uint32_t(digest[2]) << 8 | digest[3]) % 1'000'000;
-        emit pairingRequested(QString::fromStdString(m_pairing->phoneName), QString::number(number).rightJustified(6, u'0'));
+        if (!scanned) {
+            const Key digest = sha256({asBytes("symbolon code"), phonePublic, m_pairing->keys->publicKey(), phoneNonce, m_pairing->nonce, phoneId, m_setup.pcId});
+            const uint32_t number = (uint32_t(digest[0]) << 24 | uint32_t(digest[1]) << 16 | uint32_t(digest[2]) << 8 | digest[3]) % 1'000'000;
+            emit pairingRequested(QString::fromStdString(m_pairing->phoneName), QString::number(number).rightJustified(6, u'0'));
+        }
     }
     if (!equalConstantTime(mac, hmac(*m_pairing->pairKey, {asBytes("phone"), phoneId, View(&confirmed, 1)})))
         return;
+    // Both sides prove that they know what the QR code says, for exactly these keys. Nobody in between can do that.
+    const auto prove = [&](std::string_view who, View state) {
+        return hmac(m_pairing->secret, {asBytes(who), phonePublic, m_pairing->keys->publicKey(), phoneNonce, m_pairing->nonce, phoneId, m_setup.pcId, state});
+    };
+    if (scanned && !m_pairing->stored && !m_pairing->refused && m_pairing->secret.empty()) {
+        m_pairing->secret = m_pairingSecret;
+        if (!m_pairing->secret.empty() && equalConstantTime(proof, prove("scanned", {}))) {
+            m_pairing->phoneConfirmed = m_pairing->pcConfirmed = true;
+            m_pairingSecret.clear();
+            emit pairingSecretUsed();
+        } else {
+            m_pairing->refused = true;
+        }
+    }
     m_pairing->lastHeard = now;
     m_pairing->phoneConfirmed |= confirmed == 1;
 
@@ -469,7 +492,12 @@ void Engine::handlePairReveal(Reader &reader, const sockaddr_in &from, int64_t n
         emit devicePaired(device);
     }
     const uint8_t state = m_pairing->refused ? 2 : m_pairing->stored ? 1 : 0;
-    sendTo(Writer::packet(PairState).raw(phoneId).u8(state).raw(hmac(*m_pairing->pairKey, {asBytes("pc"), phoneId, View(&state, 1)})).data, from);
+    Bytes answer = Writer::packet(PairState).raw(phoneId).u8(state).raw(hmac(*m_pairing->pairKey, {asBytes("pc"), phoneId, View(&state, 1)})).data;
+    if (scanned) {
+        const Key own = prove("shown", View(&state, 1));
+        answer.insert(answer.end(), own.begin(), own.end());
+    }
+    sendTo(answer, from);
 }
 
 void Engine::endPairing()

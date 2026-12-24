@@ -7,8 +7,10 @@ The program runs with --log: nothing on the screen moves.
     ./tests/phone.py build/symbolon
 """
 
+import base64
 import hashlib
 import hmac
+import json
 import os
 import socket
 import struct
@@ -16,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -82,7 +85,8 @@ class Phone:
                 return answer[4:]
         return None
 
-    def pair(self):
+    def pair(self, secret=None):
+        """With the secret of the QR code, the PC accepts the phone without asking anybody."""
         private, public = key_pair()
         nonce = os.urandom(16)
         start = packet(0x10, self.id, hashlib.sha256(public + nonce).digest(), string("Test phone"))
@@ -93,9 +97,17 @@ class Phone:
             return status
         pc_public, pc_nonce = answer[33:98], answer[98:114]
         key = hkdf(agree(private, pc_public), nonce + pc_nonce, b"symbolon pair", 32)
+        reveal = packet(0x12, self.id, public, nonce, b"\x01", mac(key, b"phone", self.id, b"\x01"))
+        both = public + pc_public + nonce + pc_nonce + self.id + pc_id
+        if secret is not None:
+            reveal += mac(secret, b"scanned", both)
         for _ in range(20):
-            state = self.ask(packet(0x12, self.id, public, nonce, b"\x01", mac(key, b"phone", self.id, b"\x01")), 0x13)
+            state = self.ask(reveal, 0x13)
+            if state and state[16] == 2:
+                return 2
             if state and state[16] == 1:
+                if secret is not None:
+                    expect(state[49:81] == mac(secret, b"shown", both, b"\x01"), "the PC proves that it shows this QR code")
                 expect(state[17:49] == mac(key, b"pc", self.id, b"\x01"), "the PC proves that it accepted")
                 self.key = key
                 return 0
@@ -197,6 +209,22 @@ def main():
         stranger = Phone()
         stranger.key = os.urandom(32)
         expect(not stranger.connect(), "a phone that is not paired gets no session")
+
+        def shown():
+            text = subprocess.run([program, "test-read", "app", "pairingText"], env=env, capture_output=True, text=True, timeout=10).stdout
+            return urllib.parse.parse_qs(urllib.parse.urlsplit(json.loads(text)[0]).query)
+
+        code = shown()
+        expect(code["port"] == [str(PORT)] and code["name"] == [socket.gethostname()] and code["at"][0], f"the QR code says where the PC is: {code['at']}")
+        secret = base64.urlsafe_b64decode(code["key"][0] + "==")
+        expect(Phone().pair(os.urandom(16)) == 2, "a phone that has not seen the QR code is refused")
+        scanner = Phone()
+        expect(scanner.pair(secret) == 0 and scanner.pc_id == base64.urlsafe_b64decode(code["id"][0] + "=="), "pairing by QR code, without six digits")
+        expect(scanner.connect(), "and it gets a session")
+        subprocess.run([program, "test-call", "app", "openPairing"], env=env, timeout=10)
+        fresh = shown()
+        expect(fresh["key"] != code["key"], "the next QR code is another one")
+        expect(Phone().pair(secret) == 2, "the first one does not work a second time")
 
         expect(phone.pair() == 0, "pairing")
         expect(oct(os.stat(os.path.join(folder, "devices.json")).st_mode)[-3:] == "600", "only the user can read the keys")

@@ -44,6 +44,8 @@ public:
     void stop();
 
     void setPairingOpen(bool open);
+    // What only somebody who sees the QR code on this PC can know. A phone that proves it needs no six digits. Works once.
+    void setPairingSecret(const Bytes &secret);
     void answerPairing(bool accept);
     void removeDevice(const Id &id);
     void setPaused(bool paused);
@@ -87,6 +89,8 @@ signals:
     void outputFailed(const QString &error);
     void pairingRequested(const QString &name, const QString &code);
     void pairingEnded();
+    // A phone has scanned the QR code: the next one needs a new secret.
+    void pairingSecretUsed();
     // Too many different codes in a row: nobody shall be able to try until one happens to match.
     void pairingExhausted();
     void devicePaired(const symbolon::Device &device);
@@ -140,6 +144,7 @@ private:
         bool pcConfirmed = false;
         bool refused = false;
         bool stored = false;
+        Bytes secret;                 // the one of the QR code, if the phone has scanned it
         int64_t lastHeard = 0;
     };
 
@@ -204,6 +209,7 @@ private:
     std::optional<Session> m_nextSession;
     std::optional<Pairing> m_pairing;
     bool m_pairingOpen = false;
+    Bytes m_pairingSecret;
     int m_pairingAttempts = 0;        // since pairing was opened
     bool m_paused = false;
     Playback m_playback;

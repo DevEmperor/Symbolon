@@ -52,6 +52,7 @@ class App : public QObject {
     Q_PROPERTY(QString pairingName READ pairingName NOTIFY changed)
     Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY changed)
     Q_PROPERTY(bool pairingAccepted READ pairingAccepted NOTIFY changed)
+    Q_PROPERTY(QString pairingText READ pairingText NOTIFY changed)
     Q_PROPERTY(QString pcName READ pcName CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString address READ address NOTIFY changed)
@@ -78,9 +79,11 @@ public:
     QString pairingName() const { return m_pairingName; }
     QString pairingCode() const { return m_pairingCode; }
     bool pairingAccepted() const { return m_pairingAccepted; }
+    QString pairingText() const;  // of the QR code
     QString pcName() const;
     QString version() const;
     QString address() const;
+    QStringList addresses() const;
     QString usualFolder() const;
     bool dolphin() const;  // whether the plugins for it are installed
     QString error() const { return m_error; }
@@ -132,6 +135,7 @@ private:
     // Runs in the thread of the connection.
     void servePhoneStream(const Id &phone, const Message &request, SecureSocket &socket);
     void settingChanged(const QString &key);
+    void renewPairingSecret();
     void greet(Phone *phone);
     void knock();
     void createTray();
@@ -168,6 +172,9 @@ private:
     QAction *m_pauseAction = nullptr;
     QList<QAction *> m_phoneActions;
     QTimer m_pairingTimeout;
+    QTimer m_addressTimer;
+    QStringList m_shownAddresses;
+    QByteArray m_pairingSecret;
     QTimer m_knockTimer;
 
     QPointer<Phone> m_current;
