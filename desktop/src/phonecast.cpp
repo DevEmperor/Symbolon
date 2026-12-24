@@ -26,6 +26,8 @@ QString explain(const QString &reason, PhoneCast::Kind kind)
         return PhoneCast::tr("Android did not allow it. Open Symbolon on the phone and try again");
     if (reason == QLatin1String("busy"))
         return PhoneCast::tr("Another app is using it on the phone");
+    if (reason == QLatin1String("missing"))
+        return PhoneCast::tr("The phone has no camera");
     if (reason == QLatin1String("replaced"))
         return PhoneCast::tr("Another PC has taken over");
     if (reason == QLatin1String("lost"))
@@ -40,6 +42,11 @@ PhoneCast::PhoneCast(Phone *phone, Kind kind) : Feature(phone), m_kind(kind)
     connect(&m_second, &QTimer::timeout, this, [this] {
         m_fps = std::exchange(m_count, 0);
         emit ticked();
+    });
+    m_meter.setInterval(60);
+    connect(&m_meter, &QTimer::timeout, this, [this] {
+        m_level = m_pipe && !m_muted ? m_pipe->level() : 0;
+        emit heard();
     });
 }
 
@@ -58,8 +65,8 @@ QSize PhoneCast::size() const { return {m_format.value(QStringLiteral("width")).
 
 QVariantMap PhoneCast::usual() const
 {
-    if (m_kind != Kind::Screen)
-        return {};
+    if (m_kind == Kind::Microphone)
+        return {{QStringLiteral("clear"), m_services.settings->on("microphoneClear")}};
     const QString quality = m_services.settings->text("mirrorQuality");
     const auto of = [this](int size, int rate, int fps) {
         return QVariantMap{{QStringLiteral("size"), size}, {QStringLiteral("rate"), rate}, {QStringLiteral("fps"), fps}, {QStringLiteral("sound"), m_services.settings->on("mirrorSound")}};
@@ -79,7 +86,11 @@ void PhoneCast::start(const QVariantMap &wishes)
     m_state = QStringLiteral("asking");
     m_problem.clear();
     m_format.clear();
+    m_setting.clear();
     m_paused = false;
+    if (m_kind == Kind::Microphone)
+        m_muted = false;
+    m_stream->seen = m_watchers > 0 || m_kind == Kind::Screen;
     // what an earlier one still has to say is of no interest any more
     connect(m_stream.get(), &CastStream::begun, this, [this] {
         m_state = QStringLiteral("running");
@@ -88,10 +99,15 @@ void PhoneCast::start(const QVariantMap &wishes)
     });
     connect(m_stream.get(), &CastStream::format, this, [this](const QJsonObject &format) {
         m_format = format.toVariantMap();
-        if (hasSound() && !m_pipe && !m_services.dryRun)
+        static const bool allowed = !m_services.dryRun || qEnvironmentVariableIsSet("SYMBOLON_TEST_CAMERA");
+        if (hasSound() && !m_pipe && allowed)
             m_pipe = std::make_shared<SoundPipe>(m_kind == Kind::Microphone ? SoundPipe::Role::Microphone : SoundPipe::Role::Speakers, m_phone->name());
         listen();
         emit changed();
+    });
+    connect(m_stream.get(), &CastStream::state, this, [this](const QJsonObject &state) {
+        m_setting = state.toVariantMap();
+        emit settingChanged();
     });
     connect(m_stream.get(), &CastStream::fresh, this, [this] {
         const QSize before = m_picture.size();
@@ -111,6 +127,7 @@ void PhoneCast::listen()
     const std::scoped_lock lock(m_stream->hooks);
     m_stream->copy = nullptr;
     m_stream->sound = nullptr;
+    m_stream->picture = m_state == QLatin1String("running") ? consumer() : nullptr;
     if (m_recorder)
         m_stream->copy = [recorder = m_recorder](Packet what, uint32_t time, View data) { recorder->take(what, time, data); };
     if (m_pipe && !m_muted)
@@ -131,15 +148,28 @@ void PhoneCast::ended(const QString &reason)
         return;
     record(false);
     m_pipe.reset();
+    m_state = QStringLiteral("off");
     listen();
     disconnect(m_stream.get(), nullptr, this, nullptr);
     m_stream.reset();
     m_second.stop();
-    m_state = QStringLiteral("off");
+    m_setting.clear();
+    emit settingChanged();
     m_problem = reason.isEmpty() ? QString() : explain(reason, m_kind);
     m_picture = {};
     m_fps = m_count = 0;
     emit changed();
+}
+
+// The microphone was switched on at the phone.
+bool PhoneCast::received(const Message &message)
+{
+    if (m_kind != Kind::Microphone || message.type() != QLatin1String("cast-offer") || message.text("kind") != QLatin1String("microphone"))
+        return false;
+    if (m_state == QLatin1String("asking"))
+        stop();
+    start();
+    return true;
 }
 
 void PhoneCast::disconnected()
@@ -162,6 +192,22 @@ void PhoneCast::setMuted(bool muted)
     m_muted = muted;
     if (m_stream)
         listen();
+    emit changed();
+}
+
+void PhoneCast::watch(bool on)
+{
+    m_watchers += on ? 1 : -1;
+    if (m_stream)
+        m_stream->seen = m_watchers > 0 || m_kind == Kind::Screen;
+}
+
+void PhoneCast::setMetered(bool on)
+{
+    if (on == m_metered)
+        return;
+    m_metered = on;
+    on ? m_meter.start() : m_meter.stop();
     emit changed();
 }
 

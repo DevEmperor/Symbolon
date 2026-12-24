@@ -43,6 +43,18 @@
     <string name="cast_camera_runs">%s uses the camera</string>
     <string name="cast_microphone_runs">%s uses the microphone</string>
     <string name="cast_stop">Stop</string>
+    <string name="camera_title">Webcam</string>
+    <string name="camera_start">Start the camera</string>
+    <string name="camera_off">The camera is off</string>
+    <string name="camera_zoom">Zoom</string>
+    <string name="camera_times">%.1f×</string>
+    <string name="camera_flip">Turn</string>
+    <string name="camera_light">Light</string>
+    <string name="camera_fill">Fill</string>
+    <string name="camera_sound">Sound</string>
+    <string name="camera_goes_on">It goes on while the screen is off</string>
+    <string name="microphone">Microphone</string>
+    <string name="microphone_stop">Stop microphone</string>
 
     <!-- the screen and the sound of the PC on this phone -->
     <string name="pc_screen">PC screen</string>
@@ -341,6 +353,7 @@
     <string name="channel_ring">Find this phone</string>
     <string name="channel_pc">Notifications of the PC</string>
     <string name="channel_media">Music and video of the PC</string>
+    <string name="channel_casts">Screen, camera and microphone in use</string>
     <string name="service_waiting">Waiting for the PC</string>
     <string name="service_connected">Connected to %1$s</string>
     <string name="ring_title">%1$s is looking for this phone</string>

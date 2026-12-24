@@ -15,7 +15,34 @@ VideoView::VideoView(QQuickItem *parent) : QQuickItem(parent)
     connect(this, &VideoView::radiusChanged, this, &QQuickItem::update);
 }
 
+VideoView::~VideoView()
+{
+    if (m_watched)
+        m_watched->watch(false);
+}
+
 QObject *VideoView::source() const { return m_source; }
+
+void VideoView::itemChange(ItemChange change, const ItemChangeData &data)
+{
+    QQuickItem::itemChange(change, data);
+    // for its parents as well
+    if (change == ItemVisibleHasChanged)
+        watch();
+}
+
+// What nobody sees does not have to be made into a picture.
+void VideoView::watch()
+{
+    PhoneCast *wanted = isVisible() ? m_source.data() : nullptr;
+    if (wanted == m_watched)
+        return;
+    if (m_watched)
+        m_watched->watch(false);
+    m_watched = wanted;
+    if (wanted)
+        wanted->watch(true);
+}
 
 void VideoView::setSource(QObject *source)
 {
@@ -29,6 +56,7 @@ void VideoView::setSource(QObject *source)
         connect(cast, &PhoneCast::fresh, this, &VideoView::renew);
         connect(cast, &PhoneCast::changed, this, &VideoView::renew);
     }
+    watch();
     renew();
     emit sourceChanged();
 }

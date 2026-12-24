@@ -7,6 +7,7 @@ mkdir -p build
 cd build
 qmake6 ../symbolon.pro >/dev/null
 make -s -j"$(nproc)"
+cc -O2 -Wall -Wextra -o symbolon-camera ../camera/symbolon-camera.c
 if [ -e /usr/include/KF6/KIOWidgets/KAbstractFileItemActionPlugin ]; then
     mkdir -p kde
     (cd kde && qmake6 ../../kde/kde.pro >/dev/null 2>&1 && make -s -j"$(nproc)" 2>&1 | grep -v "CacheControl\|Wdeprecated" || true)

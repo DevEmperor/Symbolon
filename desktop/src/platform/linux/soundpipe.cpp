@@ -18,7 +18,8 @@ SoundPipe::SoundPipe(Role role, const QString &phone)
     const QByteArray name = phone.toUtf8();
     pw_properties *properties = nullptr;
     if (role == Role::Microphone) {
-        properties = pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CLASS, "Audio/Source/Virtual", PW_KEY_NODE_NAME, "symbolon-microphone", PW_KEY_NODE_VIRTUAL, "true", nullptr);
+        // "Audio/Source/Virtual" would be for a sink whose sound can be recorded, and nobody could connect to this one then
+        properties = pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CLASS, "Audio/Source", PW_KEY_NODE_NAME, "symbolon-microphone", PW_KEY_NODE_VIRTUAL, "true", nullptr);
         pw_properties_setf(properties, PW_KEY_NODE_DESCRIPTION, "Microphone of %s", name.constData());
     } else {
         properties = pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback", PW_KEY_MEDIA_ROLE, "Music", PW_KEY_NODE_NAME, "symbolon-phone", PW_KEY_APP_NAME, "Symbolon",

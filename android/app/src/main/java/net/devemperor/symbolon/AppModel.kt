@@ -36,6 +36,8 @@ enum class Screen(val parent: Screen? = null) {
     TERMINAL(MAIN),
     TABLET(MAIN),
     PC_SCREEN(MAIN),
+    /** This phone as the camera of the PC. */
+    CAMERA(MAIN),
     // the cards of the settings are on the page "More", and some of these pages are also opened from elsewhere
     SET_LOOK(MAIN),
     SET_TOUCHPAD(MAIN),

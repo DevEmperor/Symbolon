@@ -244,25 +244,32 @@ each shell, up to eight shells for each phone, and ends the ones that nobody has
 Every picture or sound has a stream of its own, so that nothing else has to wait for it. The PC opens the ones from the phone
 with `{"kind":"screen"}`, `{"kind":"camera"}` or `{"kind":"microphone"}`, the phone the ones from the PC with
 `{"kind":"pc-screen"}` or `{"kind":"pc-sound"}`. What is wanted stands beside it: size (pixels of the longer side), fps, rate
-(bits per second), sound, and for the screen of the PC monitor and second (a monitor that only exists on the phone).
+(bits per second), sound, and for the screen of the PC monitor and second (a monitor that only exists on the phone). For the
+camera: front, zoom, torch, fill (cut off instead of black bars), turn (degrees). For the microphone: muted, clear (Android
+takes away noise and echo).
 
 The answer `{"ok":true}` or `{"ok":false,"error"}` may take two minutes, since somebody may have to agree first. Errors that
-both sides know are `refused`, `off`, `background` (Android does not let the app begin now), `replaced`, `lost`; anything else
-is a sentence that can be shown.
+both sides know are `refused`, `off`, `background` (Android does not let the app begin now), `replaced`, `lost`, `busy` (another
+app has the camera), `missing` (no such camera), `failed`, `locked`, `stopped` (on the other side); anything else is a sentence
+that can be shown.
+
+If the camera or the microphone is started on the phone, it says `cast-offer {"kind":"camera"}` or `{"kind":"microphone"}`. The
+PC opens the stream then, and for ten seconds the phone does not ask its user again.
 
 | Sender → receiver | kind u8, number u32, time u32 in µs, then |
 |---|---|
 | 0 | what follows, as JSON: width, height, sound; for a phone also screenWidth, screenHeight; for a PC monitors (name, width, height), monitor, point (it takes the pointer) |
 | 1, 2 | a picture, H.264 with start codes. 2 = can be shown without the ones before, and begins with SPS and PPS |
-| 3 | sound: 48 kHz, stereo, 16 bit, 10 ms. Silence is not sent |
+| 3 | sound: 48 kHz, 16 bit, 10 ms, stereo or as many channels as the format said (the microphone has one). Silence is not sent |
 | 7 | the end, and why |
 | 8 | sign of life |
+| 10 | how the camera or the microphone is set now, as JSON: front, both (there are two to choose from), zoom, least, most, torch, hasTorch, fill, turn, muted, clear. Comes at the start and whenever something changes, on either side |
 
 | Receiver → sender | kind u8, then |
 |---|---|
 | 4 | has got the picture with this number (u32). The sender measures the delay with it, and sends less if it grows |
 | 5 | needs a picture of kind 2 |
-| 6 | wants something changed: pause, size, fps, rate, sound, monitor, as JSON |
+| 6 | wants something changed: pause, size, fps, rate, sound, monitor, or what the camera and the microphone know, as JSON |
 | 7 | the end |
 | 8 | sign of life, every five seconds |
 | 9 | only for the screen of a PC, one or more of: 0 = pointer to x u16, y u16 (0 to 65535), 1 = button u8, down u8, 2 = wheel vertical i16, horizontal i16 in 1/120 notches |

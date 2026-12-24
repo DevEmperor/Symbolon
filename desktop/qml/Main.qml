@@ -63,7 +63,7 @@ Window {
             active: !window.pairing
             readonly property var pages: ({
                 overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", files: "FilesPage.qml",
-                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
+                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
             })
             // "settings/look" is a part of "settings"
             source: window.pairing ? "" : pages[app.page.split("/")[0]] ?? "HomePage.qml"
@@ -113,7 +113,7 @@ Window {
         }
         // Ctrl and a number go to a page
         Repeater {
-            model: ["overview", "notifications", "messages", "files", "clipboard", "control", "commands", "settings"]
+            model: ["overview", "notifications", "messages", "files", "clipboard", "control", "camera", "commands", "settings"]
             Item {
                 required property string modelData
                 required property int index

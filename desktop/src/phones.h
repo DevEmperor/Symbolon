@@ -19,6 +19,7 @@ class Messages;
 class Notifier;
 class PcScreen;
 class Phone;
+class PhoneCamera;
 class PhoneCast;
 class PhoneFiles;
 class PhoneMedia;
@@ -105,7 +106,7 @@ public:
     Terminal *terminal() const { return m_terminal; }
     Controls *controls() const { return m_controls; }
     PhoneCast *mirror() const { return m_mirror; }
-    PhoneCast *camera() const { return m_camera; }
+    PhoneCamera *camera() const { return m_camera; }
     PhoneCast *microphone() const { return m_microphone; }
     PcScreen *pcScreen() const { return m_pcScreen; }
     QObject *controlsObject() const;
@@ -192,7 +193,7 @@ private:
     PhoneFiles *m_files;
     Terminal *m_terminal;
     PhoneCast *m_mirror;
-    PhoneCast *m_camera;
+    PhoneCamera *m_camera;
     PhoneCast *m_microphone;
     PcScreen *m_pcScreen;
 };

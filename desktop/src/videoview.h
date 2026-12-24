@@ -19,6 +19,7 @@ class VideoView : public QQuickItem {
 
 public:
     explicit VideoView(QQuickItem *parent = nullptr);
+    ~VideoView() override;
 
     QObject *source() const;
     void setSource(QObject *source);
@@ -31,15 +32,18 @@ signals:
     void readyChanged();
 
 protected:
+    void itemChange(ItemChange change, const ItemChangeData &data) override;
     QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
 
 private:
     void renew();
+    void watch();
     void cutCorners(QImage &image, int radius);
 
     std::vector<uchar> m_cover;  // how much of each pixel of a corner stays
     int m_cut = 0;
     QPointer<PhoneCast> m_source;
+    QPointer<PhoneCast> m_watched;
     bool m_mirrored = false;
     qreal m_radius = 0;
     bool m_ready = false;

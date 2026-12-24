@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Symbolon</vendor>
+  <action id="net.devemperor.symbolon.camera">
+    <description>Set up the phone as a camera for all programs</description>
+    <message>Symbolon wants to set up the phone as a camera for all programs</message>
+    <icon_name>net.devemperor.Symbolon</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/symbolon/symbolon-camera</annotate>
+  </action>
+</policyconfig>

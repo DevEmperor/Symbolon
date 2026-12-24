@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -73,6 +75,8 @@ abstract class Cast(protected val hub: Hub, val pc: PcLink, private val stream: 
         } catch (e: Exception) {
             Log.w("Symbolon", "Cast failed", e)
             sender.end("failed")
+            // the connection is closed right after this, and the reason should still get through
+            finished.await(3, TimeUnit.SECONDS)
         } finally {
             ended = true
             release()
@@ -117,6 +121,8 @@ class Casts(hub: Hub) : Feature(hub) {
     override fun serveStream(pc: PcLink, request: Message, stream: SecureSocket): Boolean {
         val cast = when (request.text("kind")) {
             "screen" -> ScreenCast(hub, pc, stream, request.body)
+            "camera" -> CameraCast(hub, pc, stream, request.body)
+            "microphone" -> MicrophoneCast(hub, pc, stream, request.body)
             else -> return false
         }
         if (!hub.settings.value.casts) {
@@ -132,10 +138,30 @@ class Casts(hub: Hub) : Feature(hub) {
 
     override fun disconnected(pc: PcLink) = all.value.filter { it.pc == pc && it.waiting }.forEach { it.end("lost") }
 
+    // --- begun on this phone --------------------------------------------------------------------------------
+
+    /** What somebody has just switched on here, until the PC asks for it. */
+    val offered = MutableStateFlow<Set<Cast.Source>>(emptySet())
+    private val patience = Handler(Looper.getMainLooper())
+
+    /** The permission of Android has to be there already. */
+    fun offer(pc: PcLink, source: Cast.Source) {
+        offered.update { it + source }
+        pc.send("cast-offer", JSONObject().put("kind", source.name.lowercase()))
+        patience.postDelayed({ offered.update { it - source } }, 10_000)
+    }
+
+    /** The one that is running. */
+    val camera get() = all.value.firstNotNullOfOrNull { cast -> (cast as? CameraCast)?.takeIf { it.agreed } }
+
     fun find(number: Int) = all.value.find { it.number == number }
 
     /** Shows the question. Android lets an app come to the front only under certain conditions, otherwise a notification leads to it. */
     fun ask(cast: Cast) {
+        if (cast.source in offered.value && hub.visible) {
+            offered.update { it - cast.source }
+            return cast.answer(Cast.Consent(true))
+        }
         val intent = CastActivity.intent(context, cast)
         val mayAppear = hub.visible || Permission.OVERLAY.granted(context) || hub.phoneControl.service != null
         if (mayAppear) runCatching { context.startActivity(intent) }
@@ -174,13 +200,15 @@ class Casts(hub: Hub) : Feature(hub) {
         return true
     }
 
-    fun stop(source: Cast.Source? = null) = all.value.filter { source == null || it.source == source }.forEach { it.end("stopped") }
+    // Two functions on purpose: with one that takes null for "all", R8 9.4.24 leaves out the call that passes the null
+    fun stop(source: Cast.Source) = all.value.filter { it.source == source }.forEach { it.end("stopped") }
+    fun stopAll() = all.value.forEach { it.end("stopped") }
 
     fun notification(): Notification {
         val running = all.value.filter { it.agreed }.map { context.getString(it.source.runs, it.pc.pc.name) } + listOfNotNull(hub.pcScreen.source?.let { context.getString(R.string.pc_sound_plays, it.pc.name) })
         val stop = PendingIntent.getBroadcast(context, 0, Intent(context, Stop::class.java), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        return Notes.builder(context, Notes.CONNECTION)
+        return Notes.builder(context, Notes.CASTS).setGroup("casts").setOnlyAlertOnce(true)
             .setContentTitle(running.joinToString().ifEmpty { context.getString(R.string.app_name) })
             .setContentIntent(open).setOngoing(true).setShowWhen(false)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -191,7 +219,7 @@ class Casts(hub: Hub) : Feature(hub) {
     class Stop : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val hub = Hub.of(context)
-            hub.casts.stop()
+            hub.casts.stopAll()
             hub.pcScreen.silence()
         }
     }

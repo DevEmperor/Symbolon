@@ -90,7 +90,7 @@ class Hub(val app: Application) {
     val pcControl = PcControl(this)
     val phoneControl = PhoneControl(this)
     val terminals = Terminals(this)
-    private val controls = Controls(this)
+    val controls = Controls(this)
     val casts = Casts(this)
     val pcScreen = PcScreen(this)
     private val features = listOf(
@@ -301,7 +301,7 @@ class Hub(val app: Application) {
         }
         if (before.battery != settings.battery) status.switched()
         if (before.switches != settings.switches) controls.switched()
-        if (before.casts && !settings.casts) casts.stop()
+        if (before.casts && !settings.casts) casts.stopAll()
         if (before.notifications != settings.notifications) notifications.switched()
         if (before.calls != settings.calls) calls.switched()
         if (before.phoneMedia != settings.phoneMedia || before.mediaNotification != settings.mediaNotification) media.switched()

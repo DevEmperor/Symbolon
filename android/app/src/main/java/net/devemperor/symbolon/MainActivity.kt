@@ -37,6 +37,7 @@ import net.devemperor.symbolon.net.Invitation
 import net.devemperor.symbolon.ui.AirSettings
 import net.devemperor.symbolon.ui.AppsScreen
 import net.devemperor.symbolon.ui.Bars
+import net.devemperor.symbolon.ui.CameraPage
 import net.devemperor.symbolon.ui.CommandScreen
 import net.devemperor.symbolon.ui.ConnectScreen
 import net.devemperor.symbolon.ui.ConnectionSettings
@@ -116,6 +117,7 @@ class MainActivity : ComponentActivity() {
                         Screen.TERMINAL -> TerminalScreen(model, state)
                         Screen.TABLET -> TabletScreen(model, state)
                         Screen.PC_SCREEN -> PcScreenPage(model, state)
+                        Screen.CAMERA -> CameraPage(model, state)
                         Screen.SET_LOOK -> LookSettings(model, state)
                         Screen.SET_NOTICES -> NoticesSettings(model, state)
                         Screen.SET_APPS -> AppsScreen(model)
@@ -182,6 +184,7 @@ class MainActivity : ComponentActivity() {
     /** Notifications lead to a page of the app. */
     private fun follow(intent: Intent?) {
         intent?.dataString?.let(Invitation::parse)?.let(model::invite)
+        intent?.getStringExtra("pc")?.let { id -> model.hub.pcs.value.find { it.id == id } }?.takeIf { it.id != model.state.value.pc?.id }?.let(model::use)
         intent?.getStringExtra("screen")?.let { name -> Screen.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) model.show(it) }
         intent?.getStringExtra("tab")?.let { name -> Tab.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) { model.show(Screen.MAIN); model.setTab(it) } }
         intent?.getStringExtra("command")?.let { model.hub.pcControl.asked.value = it }

@@ -48,6 +48,15 @@ const QVariantHash kDefaults = {
     // the screen of the phone on this PC
     {QStringLiteral("mirrorQuality"), QStringLiteral("balanced")},  // or "light", "sharp"
     {QStringLiteral("mirrorSound"), true},
+    // its camera and its microphone
+    {QStringLiteral("cameraQuality"), QStringLiteral("fhd")},  // or "hd", "uhd"
+    {QStringLiteral("cameraSmooth"), false},                   // sixty pictures a second
+    {QStringLiteral("cameraFront"), false},
+    {QStringLiteral("cameraFill"), true},                      // no black next to an upright picture
+    {QStringLiteral("cameraTurn"), 0},
+    {QStringLiteral("cameraMirror"), true},                    // the front camera in the window, not for others
+    {QStringLiteral("cameraOffer"), false},                    // other programs can always choose it, and it starts when they do
+    {QStringLiteral("microphoneClear"), true},                 // without echo and noise
 };
 }  // namespace
 

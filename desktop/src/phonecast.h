@@ -29,7 +29,10 @@ class PhoneCast : public Feature {
     Q_PROPERTY(bool recording READ recording NOTIFY changed)
     Q_PROPERTY(int seconds READ seconds NOTIFY ticked)         // of the recording
     Q_PROPERTY(QVariantMap format READ format NOTIFY changed)  // what the phone says about it
+    Q_PROPERTY(QVariantMap setting READ setting NOTIFY settingChanged)  // of a camera or a microphone, as the phone says it
     Q_PROPERTY(int fps READ fps NOTIFY ticked)
+    Q_PROPERTY(qreal level READ level NOTIFY heard)            // how loud it is, 0 … 1, while somebody looks
+    Q_PROPERTY(bool metered MEMBER m_metered WRITE setMetered NOTIFY changed)
 
 public:
     enum class Kind { Screen, Camera, Microphone };
@@ -47,7 +50,10 @@ public:
     bool recording() const { return m_recorder != nullptr; }
     int seconds() const { return m_recorder ? static_cast<int>(m_recordingSince.elapsed() / 1000) : 0; }
     QVariantMap format() const { return m_format; }
+    QVariantMap setting() const { return m_setting; }
     int fps() const { return m_fps; }
+    qreal level() const { return m_level; }
+    void setMetered(bool on);
     QImage picture() const { return m_picture; }
 
     // As it is set. `wishes` can say something else: size (of the longer side), rate (bits per second), fps, sound …
@@ -58,18 +64,28 @@ public:
     Q_INVOKABLE void capture();
     Q_INVOKABLE void record(bool on);
 
+    // Somebody looks at the pictures, or not any more.
+    void watch(bool on);
+
     void disconnected() override;
+    bool received(const Message &message) override;
 
 signals:
     void changed();
+    void settingChanged();
     void ticked();
+    void heard();
     void fresh();
     void captured(const QString &path);
 
-private:
-    QVariantMap usual() const;
-    void ended(const QString &reason);
+protected:
+    virtual QVariantMap usual() const;
+    // Where the pictures go besides the window. Called in the thread of the connection.
+    virtual std::function<void(const AVFrame *)> consumer() { return {}; }
     void listen();
+    virtual void ended(const QString &reason);
+
+private:
     QString place(QStandardPaths::StandardLocation location, const QString &ending) const;
 
     const Kind m_kind;
@@ -79,6 +95,11 @@ private:
     QString m_state = QStringLiteral("off");
     QString m_problem;
     QVariantMap m_format;
+    QVariantMap m_setting;
+    int m_watchers = 0;
+    bool m_metered = false;
+    qreal m_level = 0;
+    QTimer m_meter;
     QImage m_picture;
     bool m_muted = false;
     bool m_paused = false;

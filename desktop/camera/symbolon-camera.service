@@ -1,0 +1,10 @@
+[Unit]
+Description=The phone as a camera for all programs (Symbolon)
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/symbolon/symbolon-camera now
+
+[Install]
+WantedBy=multi-user.target

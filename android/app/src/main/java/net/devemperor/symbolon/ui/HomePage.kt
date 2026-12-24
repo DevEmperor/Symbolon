@@ -75,6 +75,7 @@ import net.devemperor.symbolon.features.PcCommand
 import net.devemperor.symbolon.features.PcInfo
 import net.devemperor.symbolon.features.SaveActivity
 import net.devemperor.symbolon.features.Transfer
+import net.devemperor.symbolon.media.Cast
 import net.devemperor.symbolon.media.PcView
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.fromHex
@@ -93,7 +94,7 @@ fun HomePage(model: AppModel, state: UiState) {
     }
     val rest: @Composable ColumnScope.() -> Unit = {
         Steering(model)
-        if (there) FromThePc(model, link)
+        if (there) ForEachOther(model, state, link)
         Transfers(model)
         if (there) Commands(model, link)
     }
@@ -314,22 +315,38 @@ private fun Steering(model: AppModel) {
 }
 
 /** What the PC shows and what it plays, on this phone. */
+/** What one of the two can be for the other: the PC a second screen and loudspeakers for the phone, the phone camera and microphone for the PC. */
 @Composable
-private fun FromThePc(model: AppModel, link: PcLink) {
+private fun ForEachOther(model: AppModel, state: UiState, link: PcLink) {
     val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
-    if (infos[link.id]?.screen != true) return
     val screen = model.hub.pcScreen
     val heard by screen.heard.collectAsStateWithLifecycle()
     val sound = heard?.takeIf { it.pc == link.id }
     val on = sound != null && sound.phase != PcView.Phase.OVER
-    Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+    if (infos[link.id]?.screen == true) Pair {
         Way(R.drawable.ic_monitor, R.string.pc_screen, Modifier.weight(1f).fillMaxHeight()) { model.show(Screen.PC_SCREEN) }
         Way(R.drawable.ic_headphones, if (sound?.phase == PcView.Phase.ASKING) R.string.pc_sound_asks else if (on) R.string.pc_sound_stop else R.string.pc_sound, Modifier.weight(1f).fillMaxHeight(), Hue.VIOLET, on) {
             if (on) screen.silence() else screen.listen(link)
         }
     }
+    if (state.settings.casts) {
+        val casts = model.hub.casts
+        val all by casts.all.collectAsStateWithLifecycle()
+        val runs = { source: Cast.Source -> all.any { it.pc == link && it.agreed && it.source == source } }
+        val offer = offering { casts.offer(link, it) }
+        Pair {
+            Way(R.drawable.ic_webcam, R.string.camera_title, Modifier.weight(1f).fillMaxHeight(), on = runs(Cast.Source.CAMERA)) { model.show(Screen.CAMERA) }
+            val talks = runs(Cast.Source.MICROPHONE)
+            Way(if (talks) R.drawable.ic_mic else R.drawable.ic_mic_off, if (talks) R.string.microphone_stop else R.string.microphone, Modifier.weight(1f).fillMaxHeight(), Hue.VIOLET, talks) {
+                if (talks) casts.stop(Cast.Source.MICROPHONE) else offer(Cast.Source.MICROPHONE)
+            }
+        }
+    }
     if (sound?.phase == PcView.Phase.OVER) Hint(screenEnd(sound.error, link.pc.name), Modifier.padding(start = 4.dp, top = 8.dp))
 }
+
+@Composable
+private fun Pair(content: @Composable RowScope.() -> Unit) = Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp), content = content)
 
 @Composable
 private fun Way(icon: Int, name: Int, modifier: Modifier = Modifier.fillMaxWidth(), hue: Hue = Hue.BLUE, on: Boolean = false, onClick: () -> Unit) = Row(

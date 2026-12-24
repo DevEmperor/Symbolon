@@ -14,7 +14,7 @@ Item {
         const list = [
             go("overview", "Home", "home", "overview start"), go("notifications", "Notifications", "bell"), go("messages", "Messages", "message", "sms text"),
             go("files", "Files and photos", "folder", "storage pictures"), go("clipboard", "Clipboard", "clipboard", "copy history paste"), go("control", "Screen", "phone", "mirror control mouse"),
-            go("commands", "Commands", "command", "scripts run"), go("settings", "Settings", "settings", "options theme colours dark light")
+            go("camera", "Camera and microphone", "webcam", "webcam video meeting voice"), go("commands", "Commands", "command", "scripts run"), go("settings", "Settings", "settings", "options theme colours dark light")
         ]
         const act = (text, icon, words, run) => list.push({ text: text, kind: "Action", icon: icon, words: words, run: run })
         if (there) {
@@ -22,6 +22,8 @@ Item {
             act("Send files to " + name, "send", "share upload", () => phone.transfers.chooseFiles())
             act("Send the clipboard", "clipboard", "copy paste", () => share.sendClipboard(phone))
             act(phone.ringing ? "Stop ringing" : "Ring " + name, "bell", "find lost where", () => phone.ring(!phone.ringing))
+            act(phone.camera.state === "off" ? "Use the phone as camera" : "Stop the camera", "webcam", "webcam video", () => { if (phone.camera.state === "off") { app.page = "camera"; phone.camera.start() } else phone.camera.stop() })
+            act(phone.microphone.state === "off" ? "Use the phone as microphone" : "Stop the microphone", "mic", "voice sound", () => { if (phone.microphone.state === "off") { app.page = "camera"; phone.microphone.start() } else phone.microphone.stop() })
             const c = phone.controls
             const names = { torch: ["Torch", "torch", "light lamp flashlight"], dnd: ["Do not disturb", "moon", "quiet"], rotate: ["Automatic rotation", "rotate", "turn"], wifi: ["Wi-Fi of the phone", "wifi", "wlan"],
                             bluetooth: ["Bluetooth of the phone", "bluetooth", ""], hotspot: ["Hotspot of the phone", "hotspot", "tethering"], awake: ["Keep the phone awake", "sun", ""] }

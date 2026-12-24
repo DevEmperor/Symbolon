@@ -22,6 +22,10 @@ Only if the feature is switched on and you have given the permission for it:
 | Contacts | Shows names instead of numbers, and finds the recipient of an SMS |
 | SMS | Shows your messages on the PC and sends the ones you write there |
 | All files | Shows the files of the phone on the PC, and saves received files where you want them |
+| Recording the screen (asked each time) | Shows the screen of the phone on the PC, with its sound if you want. Nothing is recorded on the phone |
+| Camera | Lets the PC use the phone as a webcam, and reads the QR code when you connect. The picture is only taken while you see it in the app or the notification says so |
+| Microphone | Lets the PC use the phone as a microphone, and is needed by Android for the sound of the screen |
+| Do not disturb, changing system settings | Lets the PC switch these on the phone: sound mode, brightness, rotation and similar |
 | Accessibility | Taps, scrolls and types on the phone while you use its screen from the PC. It only looks at the text field you are typing in, and stores nothing |
 | Display over other apps | Opens a link that you send from the PC |
 | Battery without restrictions | Keeps the connection while the screen is off |

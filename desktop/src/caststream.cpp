@@ -115,6 +115,8 @@ void CastStream::run(const QJsonObject &request, SecureSocket &socket)
             waiting = true;
             decoder.reset();
             emit format(body);
+        } else if (what == Packet::State) {
+            emit state(QJsonDocument::fromJson(text(data).toUtf8()).object());
         } else if (what == Packet::Key || (what == Packet::Picture && !waiting)) {
             const bool good = decoder.decode(data);
             waiting = decoder.broken();
@@ -124,20 +126,22 @@ void CastStream::run(const QJsonObject &request, SecureSocket &socket)
             const auto now = std::chrono::steady_clock::now();
             if (good && !waiting && (!socket.pending() || now - shown > kSlowest)) {
                 shown = now;
-                QImage image = decoder.picture();
                 {
                     const std::scoped_lock lock(hooks);
                     if (picture)
-                        picture(image);
+                        picture(decoder.frame());
                 }
-                bool tell = false;
-                {
-                    const std::scoped_lock lock(m_showing);
-                    m_newest = std::move(image);
-                    tell = !std::exchange(m_told, true);
+                if (seen) {
+                    QImage image = decoder.picture();
+                    bool tell = false;
+                    {
+                        const std::scoped_lock lock(m_showing);
+                        m_newest = std::move(image);
+                        tell = !std::exchange(m_told, true);
+                    }
+                    if (tell)
+                        emit fresh();
                 }
-                if (tell)
-                    emit fresh();
             }
         } else if (what == Packet::Picture) {
             wantKey();

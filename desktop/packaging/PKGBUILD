@@ -2,14 +2,17 @@
 pkgname=symbolon
 pkgver=0.10.0  # taken from the VERSION file (pkgver())
 pkgrel=1
-pkgdesc="Connects an Android phone: mouse, keyboard, files, clipboard, notifications, calls, messages and music"
+pkgdesc="Connects an Android phone: screen, camera, mouse, keyboard, files, clipboard, notifications, calls, messages and music"
 arch=('x86_64')
-license=('GPL-3.0-or-later')
-depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'libxkbcommon' 'wayland' 'openssl' 'libpulse' 'dbus'
-         'gcc-libs' 'glibc' 'hicolor-icon-theme')
+license=('GPL-3.0-or-later' 'OFL-1.1')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'libxkbcommon' 'wayland' 'openssl' 'libpulse' 'libpipewire'
+         'ffmpeg' 'dbus' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
 makedepends=('kio')
 optdepends=('kio: the phone in Dolphin, and "Send to" in its menu'
-            'nautilus-python: "Send to phone" in GNOME Files')
+            'nautilus-python: "Send to phone" in GNOME Files'
+            'v4l2loopback-dkms: the phone as a camera in programs that do not know PipeWire'
+            'polkit: asks for the password when this camera is set up'
+            'xdg-desktop-portal: the screen of the PC on the phone')
 options=('!debug')
 install=symbolon.install
 
@@ -22,6 +25,7 @@ build() {
     cd "$srcdir/build"
     qmake6 "$startdir/../symbolon.pro"
     make
+    cc $CFLAGS $LDFLAGS -o symbolon-camera "$startdir/../camera/symbolon-camera.c"
     mkdir -p kde
     cd kde
     qmake6 "$startdir/../kde/kde.pro"
@@ -34,6 +38,11 @@ package() {
     install -Dm644 "$data/net.devemperor.Symbolon.desktop" "$data/net.devemperor.Symbolon.open.desktop" -t "$pkgdir/usr/share/applications"
     install -Dm644 "$data/net.devemperor.Symbolon.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
     install -Dm644 "$data/60-symbolon.rules" -t "$pkgdir/usr/lib/udev/rules.d"
+    # the camera for programs without PipeWire. Nothing of it runs before somebody sets it up in the program
+    install -Dm755 "$srcdir/build/symbolon-camera" -t "$pkgdir/usr/lib/symbolon"
+    install -Dm644 "$startdir/../camera/symbolon-camera.service" -t "$pkgdir/usr/lib/systemd/system"
+    install -Dm644 "$startdir/../camera/net.devemperor.symbolon.policy" -t "$pkgdir/usr/share/polkit-1/actions"
+    install -Dm644 "$startdir/../../design/fonts/OFL.txt" "$pkgdir/usr/share/licenses/$pkgname/Commissioner-OFL.txt"
     # Dolphin: the storage of the phone and "Send to". data/filemanagers/kio-symbolon.desktop is for builds without this.
     install -Dm755 "$srcdir/build/kde/kf6/kio/symbolon.so" -t "$pkgdir/usr/lib/qt6/plugins/kf6/kio"
     install -Dm755 "$srcdir/build/kde/kf6/kfileitemaction/symbolonsend.so" -t "$pkgdir/usr/lib/qt6/plugins/kf6/kfileitemaction"

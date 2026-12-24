@@ -153,6 +153,7 @@ Item {
             NavItem { page: "files"; text: "Files and photos"; iconName: "folder"; narrow: sidebar.narrow }
             NavItem { page: "clipboard"; text: "Clipboard"; iconName: "clipboard"; narrow: sidebar.narrow }
             NavItem { page: "control"; text: "Screen"; iconName: "phone"; narrow: sidebar.narrow }
+            NavItem { page: "camera"; text: "Camera"; iconName: "webcam"; narrow: sidebar.narrow }
             NavItem { page: "commands"; text: "Commands"; iconName: "command"; narrow: sidebar.narrow }
         }
     }

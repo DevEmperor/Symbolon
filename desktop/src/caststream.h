@@ -10,13 +10,16 @@
 #include <QJsonObject>
 #include <QObject>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
 
+struct AVFrame;
+
 namespace symbolon {
 
-enum class Packet : uint8_t { Format = 0, Picture = 1, Key = 2, Sound = 3, Seen = 4, WantKey = 5, Change = 6, End = 7, Alive = 8, Input = 9 };
+enum class Packet : uint8_t { Format = 0, Picture = 1, Key = 2, Sound = 3, Seen = 4, WantKey = 5, Change = 6, End = 7, Alive = 8, Input = 9, State = 10 };
 
 class CastStream : public QObject {
     Q_OBJECT
@@ -33,11 +36,15 @@ public:
     std::mutex hooks;
     std::function<void(View samples, bool stereo)> sound;
     std::function<void(Packet what, uint32_t time, View data)> copy;  // everything, as it comes
-    std::function<void(const QImage &)> picture;                      // everything that is shown
+    std::function<void(const AVFrame *)> picture;                     // every picture that is not already outdated
+
+    // Somebody looks at it in the window. Otherwise there is no newest().
+    std::atomic<bool> seen = true;
 
 signals:
     void begun();
     void format(const QJsonObject &what);
+    void state(const QJsonObject &what);  // how the camera is set
     void fresh();                      // there is a newer picture
     void over(const QString &reason);  // once. Empty if it was stopped here
 

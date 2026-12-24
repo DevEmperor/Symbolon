@@ -12,6 +12,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -23,10 +24,11 @@ import time
 import urllib.parse
 import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen"]
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera"]
+IN_VM = ["device_camera"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
-    os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * GROUPS.index(sys.argv[2])))
+    os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * (GROUPS + IN_VM).index(sys.argv[2])))
 
 import channel
 import phone as pointer
@@ -1226,7 +1228,270 @@ def mirror(pc, phone, desktop):
     until(lambda: pc.read("mirror", "state") == "running")
 
 
-INPUT = 9
+INPUT, STATE = 9, 10
+
+
+def filming(pc, phone, thing, begin):
+    """What the phone gets asked for when `begin` is done."""
+    films = []
+    phone.streams.append(lambda stream: films.append(Film(stream)))
+    begin()
+    found = until(lambda: films and films[0])
+    expect(found, f"the phone is asked for its {thing}")
+    return found
+
+
+def camera(pc, phone, desktop):
+    # --- begun here
+    film_ = filming(pc, phone, "camera", lambda: pc.call("camera", "start"))
+    expect({"kind": "camera", "size": 1920, "fps": 30, "rate": 9_000_000, "front": False, "fill": True, "turn": 0}.items() <= film_.request.items(), f"with what is set: {film_.request}")
+    film_.agree()
+    film_.format(width=1920, height=1080, sound=False)
+    film_.send(STATE, json.dumps({"front": False, "both": True, "zoom": 1.0, "least": 0.5, "most": 8.0, "torch": False, "hasTorch": True, "turn": 0, "fill": True}).encode())
+    pictures = film("1920x1080", 12)
+    film_.play(pictures[:6])
+    expect(until(lambda: pc.read("camera", "state") == "running") and until(lambda: pc.read("camera", "setting").get("most") == 8), "it runs, and what it can do is known")
+    expect(until(lambda: len(film_.seen()) == film_.number), "pictures are confirmed even while nobody looks")
+    expect(not pc.call("camera", "capture") or not glob.glob(pc.downloads + "/*.png"), "but not drawn")
+
+    # --- changed here
+    for what, value, key in (("front", True, "cameraFront"), ("zoom", 2.5, None), ("torch", True, None), ("turn", 90, "cameraTurn"), ("fill", False, "cameraFill")):
+        film_.arrived.clear()
+        pc.call("camera", "adjust", what, value)
+        expect(until(lambda: {what: value} in [json.loads(data) for kind, data in film_.arrived if kind == CHANGE]), f"{what} goes to the phone")
+        expect(not key or json.load(open(pc.folder + "/settings.json"))[key] == value, "and is kept")
+    film_.arrived.clear()
+    pc.call("camera", "adjust", "quality", "hd")
+    expect(until(lambda: any(json.loads(data).get("size") == 1280 for kind, data in film_.arrived if kind == CHANGE)), "another quality")
+    code, text = pc.command("test-shot", "camera", pc.folder + "/camera.png", "1100", "900")
+    expect(code == 0 and near(colour_at(pc.folder + "/camera.png", 0.9, 0.3), (0, 0, 0)) is False, "the page can be seen " + text)
+    film_.send(END, b"stopped")
+    expect(until(lambda: pc.read("camera", "state") == "off") and "stopped on the phone" in pc.read("camera", "problem"), "it ends on the phone")
+
+    def offer(kind):
+        phone.send({"type": "cast-offer", "kind": kind})
+
+    # --- begun on the phone
+    film_ = filming(pc, phone, "camera", lambda: offer("camera"))
+    expect(film_.request["front"] is True and film_.request["size"] == 1280 and film_.request["turn"] == 90 and film_.request["fill"] is False, "as it was set the last time")
+    film_.stream.send({"ok": False, "error": "busy"})
+    expect(until(lambda: "Another app" in (pc.read("camera", "problem") or "")), "another app is using it")
+    film_ = filming(pc, phone, "camera", lambda: offer("camera"))
+    film_.stream.send({"ok": False, "error": "missing"})
+    expect(until(lambda: "no camera" in (pc.read("camera", "problem") or "")), "or there is none")
+
+    # --- the microphone
+    film_ = filming(pc, phone, "microphone", lambda: offer("microphone"))
+    expect(film_.request["kind"] == "microphone" and film_.request["clear"] is True, "without noise")
+    film_.agree()
+    film_.format(sound=True, channels=1)
+    film_.send(STATE, b'{"muted": true}')
+    for i in range(20):
+        film_.send(SOUND, bytes(960), i * 10_000)
+    expect(until(lambda: pc.read("microphone", "state") == "running") and until(lambda: len(film_.seen()) == film_.number), "it can be heard")
+    expect(until(lambda: pc.read("microphone", "setting").get("muted") is True), "it was muted on the phone")
+    film_.send(STATE, b"rubbish")
+    film_.send(STATE, b"[1, 2]")
+    film_.send(SOUND, b"odd")
+    pc.call("microphone", "stop")
+    expect(until(lambda: END in film_.kinds() or None in film_.kinds()), "and ended here")
+    offer("toaster")
+    offer(None)
+
+
+def virtual_camera(pc, phone, desktop):
+    """Other programs see it. This needs a PipeWire of its own, without the devices of this computer."""
+    env = pc.env | {"XDG_RUNTIME_DIR": pc.sound, "PIPEWIRE_RUNTIME_DIR": pc.sound}
+
+    def look(name, count=3, wait=12, form="", target="symbolon-camera"):
+        """What another program gets to see: files with its last picture."""
+        path = os.path.join(pc.folder, name + ".png")
+        command = f"gst-launch-1.0 -q pipewiresrc target-object={target} num-buffers={count} ! {form or 'video/x-raw'} ! videoconvert ! pngenc snapshot=false ! multifilesink location={path}"
+        done = subprocess.run(["timeout", str(wait), *command.split()], env=env, capture_output=True, text=True)
+        expect(done.returncode == 0, f"{name}: a program can look {done.stderr[-300:]}")
+        return path
+
+    # --- while it runs
+    film_ = filming(pc, phone, "camera", lambda: pc.call("camera", "start"))
+    film_.agree()
+    film_.format(width=1920, height=1080, sound=False)
+    pictures = film("1920x1080", 90)
+    going = True
+
+    def play():
+        for i, picture in enumerate(pictures * 20):
+            if not going:
+                return
+            film_.send(PICTURE if i % 90 else KEY, picture, i * 33_333)
+            time.sleep(0.033)
+
+    threading.Thread(target=play, daemon=True).start()
+    expect(until(lambda: pc.read("camera", "offered")), "it is offered")
+    for form in ("I420", "YUY2", "NV12"):
+        shot = look("live-" + form, 6, form="video/x-raw,format=" + form)
+        expect(near(colour_at(shot, 0.2, 0.2), (0, 0, 255)) and near(colour_at(shot, 0.8, 0.8), (255, 0, 0)), f"{form}: the right colours {colour_at(shot, 0.2, 0.2)} {colour_at(shot, 0.8, 0.8)}")
+    size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", shot], capture_output=True, text=True).stdout.strip()
+    expect(size == "1920,1080", "in the size that was wanted " + size)
+    expect(until(lambda: not pc.read("camera", "used")), "the end is noticed")
+    names = subprocess.run(["pw-cli", "ls", "Node"], env=env, capture_output=True, text=True).stdout
+    expect("Test phone" in names and "Video/Source" in names, "it has the name of the phone")
+    going = False
+    pc.call("camera", "stop")
+    expect(until(lambda: not pc.read("camera", "offered")), "afterwards it is gone")
+
+    # --- begun by a program
+    pc.command("test-set", "cameraOffer", "true")
+    expect(until(lambda: pc.read("camera", "offered")), "it can always be offered")
+    films = []
+    phone.streams.append(lambda stream: films.append(Film(stream)))
+    program = subprocess.Popen(["gst-launch-1.0", "-q", "pipewiresrc", "target-object=symbolon-camera", "!", "videoconvert", "!", "pngenc", "snapshot=false", "!", "multifilesink", f"location={pc.folder}/wait.png"], env=env)
+    expect(until(lambda: films), "a program looks, and the phone is asked")
+    expect(until(lambda: os.path.exists(pc.folder + "/wait.png")), "meanwhile the program sees a hint")
+    films[0].stream.send({"ok": False, "error": "refused"})
+    expect(until(lambda: pc.read("camera", "state") == "off"), "nobody agreed")
+    phone.streams.append(lambda stream: films.append(Film(stream)))
+    time.sleep(1)
+    expect(len(films) == 1 and pc.read("camera", "used"), "then it does not ask again and again")
+    program.terminate()
+    program.wait()
+    expect(until(lambda: not pc.read("camera", "used")), "the program has gone")
+    program = subprocess.Popen(["gst-launch-1.0", "-q", "pipewiresrc", "target-object=symbolon-camera", "!", "videoconvert", "!", "pngenc", "snapshot=false", "!", "fakesink"], env=env)
+    expect(until(lambda: len(films) == 2), "the next one may ask again")
+    films[1].agree()
+    films[1].format(width=1920, height=1080, sound=False)
+    films[1].play(pictures[:5])
+    expect(until(lambda: pc.read("camera", "state") == "running"), "and this time it runs")
+    program.terminate()
+    program.wait()
+    expect(until(lambda: pc.read("camera", "state") == "off", 8), "a moment after the last program has gone, the camera goes off")
+    expect(pc.read("camera", "offered"), "but it is still offered")
+
+    # --- the microphone
+    film_ = filming(pc, phone, "microphone", lambda: pc.call("microphone", "start"))
+    film_.agree()
+    film_.format(sound=True, channels=1)
+    going = True
+
+    def hum():
+        for i in range(3000):
+            if not going:
+                return
+            film_.send(SOUND, b"".join(struct.pack("<h", 12000 if (i * 480 + n) // 48 % 2 else -12000) for n in range(480)), i * 10_000)
+            time.sleep(0.0095)
+
+    threading.Thread(target=hum, daemon=True).start()
+    until(lambda: "symbolon-microphone" in subprocess.run(["pw-cli", "ls", "Node"], env=env, capture_output=True, text=True).stdout)
+    path = pc.folder + "/voice.wav"
+    done = subprocess.run(["timeout", "-s", "INT", "3", "pw-record", "--target", "symbolon-microphone", path], env=env, capture_output=True, text=True)
+    loud = subprocess.run(["ffmpeg", "-i", path, "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr
+    level = re.search(r"mean_volume: (-?[\d.]+)", loud)
+    expect(level and float(level[1]) > -16, f"a program hears the phone: {level and level[0]} {done.stderr[-200:]}")
+    pc.command("test-set", "cameraOffer", "false")
+    expect(until(lambda: not pc.read("camera", "offered")), "no longer offered")
+    going = False
+
+
+def device_camera(pc, phone, desktop):
+    """The camera as a device. Only for tests/vm.sh, since it needs a kernel module: tests/vm.sh python3 tests/features.py build/symbolon device_camera"""
+    if socket.gethostname() != "(none)" and os.path.exists("/etc/machine-id") and os.path.exists("/home"):
+        sys.exit("This one runs in tests/vm.sh")
+    helper = "/usr/lib/symbolon/symbolon-camera"
+
+    def names():
+        return {os.path.basename(os.path.dirname(path)): open(path).read().strip() for path in glob.glob("/sys/class/video4linux/video*/name")}
+
+    def run(word):
+        return subprocess.run([helper, word], capture_output=True, text=True)
+
+    def everywhere():
+        pc.call("camera", "look")
+        time.sleep(0.5)
+        return pc.read("camera", "everywhere")
+
+    expect(everywhere() == "", "without the helper, nothing is offered")
+    os.makedirs(os.path.dirname(helper))
+    shutil.copy(os.path.join(os.path.dirname(pc.program), "symbolon-camera"), helper)
+    expect(everywhere() == "setup", "with it, it can be set up")
+
+    # --- next to the camera of another program
+    os.makedirs("/etc/modprobe.d", exist_ok=True)
+    with open("/etc/modprobe.d/obs.conf", "w") as file:
+        file.write('options v4l2loopback devices=1 video_nr=10 exclusive_caps=1 card_label="OBS Virtual Camera"\n')
+    done = run("now")
+    expect(done.returncode == 0, "the device is added " + done.stderr)
+    expect(sorted(names().values()) == ["OBS Virtual Camera", "Phone (Symbolon)"] and names()["video10"] == "OBS Virtual Camera", f"next to the one of another program: {names()}")
+    expect(run("on").returncode == 0 and len(names()) == 2, "once is enough")
+    expect(run("rubbish").returncode == 2 and subprocess.run([helper]).returncode == 2, "it knows no other words")
+    expect(everywhere() == "ready", "it is ready")
+    device = "/dev/" + next(name for name, label in names().items() if "Symbolon" in label)
+
+    def look(name, count=4):
+        path = f"{pc.folder}/{name}.png"
+        done = subprocess.run(["timeout", "12", "ffmpeg", "-y", "-v", "error", "-f", "v4l2", "-i", device, "-frames:v", str(count), "-update", "1", path], capture_output=True, text=True)
+        expect(done.returncode == 0, f"{name}: a program can look {done.stderr[-300:]}")
+        return path
+
+    # --- while the phone sends
+    film_ = filming(pc, phone, "camera", lambda: pc.call("camera", "start"))
+    film_.agree()
+    film_.format(width=1920, height=1080, sound=False)
+    pictures = film("1920x1080", 60)
+    going = True
+
+    def play():
+        for i in range(1800):
+            if not going:
+                return
+            film_.send(PICTURE if i % 60 else KEY, pictures[i % 60], i * 33_333)
+            time.sleep(0.033)
+
+    threading.Thread(target=play, daemon=True).start()
+    expect(until(lambda: pc.read("camera", "offered")), "it is offered")
+    time.sleep(0.5)
+    expect(not pc.read("camera", "used"), "nobody is looking yet")
+    shot = look("live", 40)
+    expect(near(colour_at(shot, 0.2, 0.2), (0, 0, 255)) and near(colour_at(shot, 0.8, 0.8), (255, 0, 0)), f"the right colours {colour_at(shot, 0.2, 0.2)} {colour_at(shot, 0.8, 0.8)}")
+    expect(until(lambda: not pc.read("camera", "used")), "the end is noticed")
+    size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", shot], capture_output=True, text=True).stdout.strip()
+    expect(size == "1920,1080", "in full size " + size)
+
+    # --- another size while a program is looking: it stays, and the picture is made to fit
+    program = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "v4l2", "-i", device, "-update", "1", pc.folder + "/long.png"], stdin=subprocess.DEVNULL)
+    expect(until(lambda: pc.read("camera", "used")), "a program is looking")
+    pc.call("camera", "adjust", "quality", "hd")
+    time.sleep(1)
+    expect(program.poll() is None and pc.read("camera", "used"), "it does not notice the change")
+    busy = run("off")
+    expect(busy.returncode == 1 and "still using" in busy.stderr, "the device cannot be removed now")
+    going = False
+    pc.call("camera", "stop")
+    time.sleep(1.5)
+    expect(program.poll() is None and pc.read("camera", "offered"), "after the end of the camera, the program sees a hint")
+    program.terminate()
+    program.wait()
+    expect(until(lambda: not pc.read("camera", "offered")), "then it goes away")
+
+    # --- begun by a program
+    pc.command("test-set", "cameraOffer", "true")
+    expect(until(lambda: pc.read("camera", "offered")), "always there")
+    films = []
+    phone.streams.append(lambda stream: films.append(Film(stream)))
+    shot = look("hint", 3)
+    expect(until(lambda: films), "a program looks, and the phone is asked")
+    size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", shot], capture_output=True, text=True).stdout.strip()
+    expect(size == "1280,720", "in the new size " + size)
+    expect(until(lambda: pc.read("camera", "state") == "off", 8), "it is taken back when the program goes")
+    pc.command("test-set", "cameraOffer", "false")
+    expect(until(lambda: not pc.read("camera", "offered")), "no longer offered")
+    done = run("off")
+    expect(done.returncode == 0 and names() == {"video10": "OBS Virtual Camera"}, f"it can be removed, and the other one stays {done.stderr}")
+    expect(everywhere() == "setup", "and set up again")
+
+    # --- alone on the system
+    subprocess.run(["rmmod", "v4l2loopback"], check=True)
+    os.remove("/etc/modprobe.d/obs.conf")
+    done = run("now")
+    expect(done.returncode == 0 and list(names().values()) == ["Phone (Symbolon)"], f"alone, there is only this one: {names()} {done.stderr}")
 
 
 class Watcher:
@@ -1391,6 +1656,21 @@ def main():
         pc.env["HOME"] = os.path.realpath(pc.folder + "/home")
         pc.env["SHELL"] = "/bin/sh"
         pc.start()
+    if group == "device_camera":
+        pc.stop()
+        pc.env["SYMBOLON_TEST_CAMERA"] = "1"
+        pc.start()
+    sound = []
+    if group == "virtual_camera":
+        # "policy" connects what belongs together, but does not touch any device
+        pc.stop()
+        pc.sound = tempfile.mkdtemp(prefix="symbolon-pw")
+        own = pc.env | {"XDG_RUNTIME_DIR": pc.sound, "PIPEWIRE_RUNTIME_DIR": pc.sound}
+        sound.append(subprocess.Popen(["pipewire"], env=own, stderr=subprocess.DEVNULL))
+        until(lambda: os.path.exists(pc.sound + "/pipewire-0"))
+        sound.append(subprocess.Popen(["wireplumber", "-p", "policy"], env=own | {"GIO_USE_VFS": "local"}, stderr=subprocess.DEVNULL))
+        pc.env |= {"PIPEWIRE_RUNTIME_DIR": pc.sound, "SYMBOLON_TEST_CAMERA": "1"}
+        pc.start()
     try:
         identity = pair()
         phone = Phone(identity)
@@ -1400,6 +1680,11 @@ def main():
         globals()[group](pc, phone, desktop)
     finally:
         expect(pc.stop() == 0, "the program ends cleanly")
+        for process in reversed(sound):
+            process.terminate()
+            process.wait()
+        if sound:
+            shutil.rmtree(pc.sound)
     print("THERE ARE FAILURES" if pointer.failures else "all fine")
     return 1 if pointer.failures else 0
 

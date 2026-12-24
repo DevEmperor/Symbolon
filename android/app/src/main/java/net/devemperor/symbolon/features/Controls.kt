@@ -156,7 +156,7 @@ class Controls(hub: Hub) : Feature(hub) {
         put("brightness", Brightness.percent(Android.getInt(resolver, Android.SCREEN_BRIGHTNESS, 128)))
         put("autoBrightness", Android.getInt(resolver, Android.SCREEN_BRIGHTNESS_MODE, 0) == Android.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
         put("awake", awake.isHeld)
-        if (torch != null) put("torch", torchOn)
+        if (torch != null) put("torch", hub.casts.camera?.state?.value?.torch ?: torchOn)
     }
 
     /** Only what has changed since the last time. */
@@ -219,7 +219,8 @@ class Controls(hub: Hub) : Feature(hub) {
                 else -> return false
             }
             "dnd" -> notifications.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
-            "torch" -> cameras.setTorchMode(torch ?: return false, on)
+            // while the PC uses the camera, its light belongs to that
+            "torch" -> hub.casts.camera?.change(JSONObject().put("torch", on)) ?: cameras.setTorchMode(torch ?: return false, on)
             "rotate" -> return Android.putInt(resolver, Android.ACCELEROMETER_ROTATION, if (on) 1 else 0)
             "autoBrightness" -> return Android.putInt(resolver, Android.SCREEN_BRIGHTNESS_MODE, if (on) Android.SCREEN_BRIGHTNESS_MODE_AUTOMATIC else Android.SCREEN_BRIGHTNESS_MODE_MANUAL)
             "brightness" -> {

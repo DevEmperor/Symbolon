@@ -5,6 +5,7 @@
 #include "messages.h"
 #include "notifier.h"
 #include "pcscreen.h"
+#include "phonecamera.h"
 #include "phonecast.h"
 #include "phonefiles.h"
 #include "phonemedia.h"
@@ -46,7 +47,7 @@ Phone::Phone(const Services &services, const Id &id, QString name, QObject *pare
     m_files = new PhoneFiles(this);
     m_terminal = new Terminal(this);
     m_mirror = new PhoneCast(this, PhoneCast::Kind::Screen);
-    m_camera = new PhoneCast(this, PhoneCast::Kind::Camera);
+    m_camera = new PhoneCamera(this);
     m_microphone = new PhoneCast(this, PhoneCast::Kind::Microphone);
     m_pcScreen = new PcScreen(this);
 }

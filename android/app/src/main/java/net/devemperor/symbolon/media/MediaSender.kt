@@ -21,6 +21,8 @@ object Kind {
     const val ALIVE = 8
     /** What the fingers do on the screen of the PC. */
     const val INPUT = 9
+    /** How a camera or a microphone is set at the moment, as JSON. */
+    const val STATE = 10
 
     const val HEAD = 9
 }
@@ -96,6 +98,8 @@ class MediaSender(private val stream: SecureSocket, rate: Int, private val liste
 
     fun format(what: JSONObject) = queue.offer(Kind.FORMAT, what.toString().toByteArray(), 0).let { }
 
+    fun state(what: JSONObject) = queue.offer(Kind.STATE, what.toString().toByteArray(), 0).let { }
+
     /** [microseconds] of any clock that does not jump. */
     fun send(kind: Int, data: ByteArray, microseconds: Long) {
         if (!queue.offer(kind, data, microseconds.toInt())) listener.wantKey()
@@ -107,13 +111,16 @@ class MediaSender(private val stream: SecureSocket, rate: Int, private val liste
             ended = true
         }
         queue.close()
-        if (tell) {
+        if (!tell) {
+            stream.close()
+            return listener.over(reason)
+        }
+        // whoever taps on "Stop" does so in the thread of the window, and Android lets that one send nothing
+        thread(name = "media-end") {
             // the PC closes the connection once it knows why, and the thread that reads notices that
             runCatching { stream.write(ByteBuffer.allocate(Kind.HEAD + (reason?.length ?: 0)).put(Kind.END.toByte()).putLong(0).put(reason.orEmpty().toByteArray()).array()) }
             stream.finish()
-        } else {
-            stream.close()
+            listener.over(reason)
         }
-        listener.over(reason)
     }
 }

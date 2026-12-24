@@ -94,6 +94,7 @@ object Notes {
     const val RING = "ringing"
     const val PC = "pc"
     const val MEDIA = "media"
+    const val CASTS = "casts"
 
     // Android tells what leads to the same screen apart only by these numbers, not by the page it asks for
     const val OPEN_MEDIA = 5
@@ -109,6 +110,13 @@ object Notes {
             channel(RECEIVED, R.string.channel_received, NotificationManager.IMPORTANCE_HIGH),
             channel(PC, R.string.channel_pc, NotificationManager.IMPORTANCE_DEFAULT),
             channel(MEDIA, R.string.channel_media, NotificationManager.IMPORTANCE_LOW) { setShowBadge(false) },
+            // makes no sound, but does not lie folded up among the silent ones either: this is where one stops it
+            channel(CASTS, R.string.channel_casts, NotificationManager.IMPORTANCE_DEFAULT) {
+                setSound(null, null)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0)
+                setShowBadge(false)
+            },
             // the Ringer makes the sound. Without the vibration, Android would take it for a silent one and not show it in full
             channel(RING, R.string.channel_ring, NotificationManager.IMPORTANCE_HIGH) {
                 setSound(null, null)
