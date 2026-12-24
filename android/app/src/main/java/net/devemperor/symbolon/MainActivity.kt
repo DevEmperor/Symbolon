@@ -45,6 +45,8 @@ import net.devemperor.symbolon.ui.ConnectScreen
 import net.devemperor.symbolon.ui.ConnectionSettings
 import net.devemperor.symbolon.ui.ControlPadView
 import net.devemperor.symbolon.ui.DeckScreen
+import net.devemperor.symbolon.ui.DeskScreen
+import net.devemperor.symbolon.ui.DeskSettings
 import net.devemperor.symbolon.ui.GamePadScreen
 import net.devemperor.symbolon.ui.GamePadView
 import net.devemperor.symbolon.ui.GesturesScreen
@@ -88,10 +90,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             // full screen while steering: no bar to hit by accident, and swipes from the edge belong to the pointer
-            LaunchedEffect(state.steering, state.keyboard) {
+            LaunchedEffect(state.fullScreen) {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
                 bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (state.steering && !state.keyboard) bars.hide(WindowInsetsCompat.Type.systemBars())
+                if (state.fullScreen) bars.hide(WindowInsetsCompat.Type.systemBars())
                 else bars.show(WindowInsetsCompat.Type.systemBars())
             }
             // slides are talked about for longer than a screen stays on, that is why the remote counts as well
@@ -131,6 +133,8 @@ class MainActivity : ComponentActivity() {
                         Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
                         Screen.COMMAND, Screen.DECK_OUTPUT -> CommandScreen(model, state)
                         Screen.DECK -> DeckScreen(model, state)
+                        Screen.DESK -> DeskScreen(model, state)
+                        Screen.SET_DESK -> DeskSettings(model, state)
                         Screen.TERMINAL -> TerminalScreen(model, state)
                         Screen.TABLET -> TabletScreen(model, state)
                         Screen.GAMEPAD -> GamePadScreen(model, state) { gamepad = it }

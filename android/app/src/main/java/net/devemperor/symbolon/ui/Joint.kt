@@ -90,7 +90,7 @@ class HalfShape(private val seam: Seam, private val beginning: Boolean, private 
 fun Joint(
     seam: Seam, closed: Boolean, modifier: Modifier = Modifier, upright: Boolean = false, searching: Boolean = false, progress: Float? = null,
     swing: Dp = 9.dp, corner: Dp = 24.dp, gap: Dp = 14.dp, share: Float = 0.5f,
-    firstColour: Color = if (closed) colours.pc else colours.tile, secondColour: Color = colours.phone,
+    firstColour: Color = if (closed) colours.pc else colours.tile, secondColour: Color = colours.phone, line: Color = colours.ground,
     first: @Composable () -> Unit, second: @Composable () -> Unit,
 ) {
     val calm = LocalCalm.current
@@ -99,7 +99,6 @@ fun Joint(
         .animateFloat(0f, 5f, infiniteRepeatable(tween(1300), RepeatMode.Reverse), label = "breath").value else 0f
     val along by animateFloatAsState(progress ?: 0f, tween(if (calm) 0 else 220, easing = LinearEasing), label = "progress")
     val one by animateColorAsState(firstColour, tween(if (calm) 0 else 260), label = "first")
-    val ground = colours.ground
     val accent = colours.accent
     val place = floatArrayOf(0f)
     Layout(
@@ -113,7 +112,7 @@ fun Joint(
             val path = Path()
             seam.trace(SeamPen(path, upright), if (upright) size.height else size.width, place[0], swing.toPx(), 2.dp.toPx(), false)
             // a hairline stays where it was broken; what crosses it colours it
-            drawPath(path, ground, style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(path, line,style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
             if (progress != null) clipRect(right = if (upright) size.width else size.width * along, bottom = if (upright) size.height * along else size.height) {
                 drawPath(path, accent, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
             }

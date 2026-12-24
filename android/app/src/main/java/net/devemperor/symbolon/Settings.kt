@@ -64,6 +64,11 @@ data class Settings(
     val screenPointer: Boolean = false,
     /** The screen of the PC comes with its sound. */
     val screenSound: Boolean = false,
+    // the clock next to the PC
+    val deskBlack: Boolean = false,
+    val deskSeconds: Boolean = false,
+    /** As dim as possible while the room is dark. */
+    val deskDim: Boolean = true,
 ) {
     fun save(store: SharedPreferences) = store.edit {
         putString("theme", theme)
@@ -99,6 +104,9 @@ data class Settings(
         putFloat("terminalSize", terminalSize)
         putBoolean("screenPointer", screenPointer)
         putBoolean("screenSound", screenSound)
+        putBoolean("deskBlack", deskBlack)
+        putBoolean("deskSeconds", deskSeconds)
+        putBoolean("deskDim", deskDim)
     }
 
     companion object {
@@ -137,6 +145,9 @@ data class Settings(
                 terminalSize = store.getFloat("terminalSize", terminalSize),
                 screenPointer = store.getBoolean("screenPointer", screenPointer),
                 screenSound = store.getBoolean("screenSound", screenSound),
+                deskBlack = store.getBoolean("deskBlack", deskBlack),
+                deskSeconds = store.getBoolean("deskSeconds", deskSeconds),
+                deskDim = store.getBoolean("deskDim", deskDim),
             )
         }
     }
