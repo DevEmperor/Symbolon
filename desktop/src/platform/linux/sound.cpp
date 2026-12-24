@@ -170,6 +170,8 @@ void Sound::deliver(std::shared_ptr<State> state)
     m_state = *state;
     m_known = true;
     tell();
+    const auto chosen = std::ranges::find(m_state.outputs, m_state.chosen, &Output::id);
+    emit mutedChanged(chosen != m_state.outputs.end() && chosen->muted, m_state.microphoneMuted == 1);
 }
 
 void Sound::tell(Phone *phone)

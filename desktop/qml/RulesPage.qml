@@ -28,7 +28,7 @@ Item {
         { id: "mute", side: "pc", icon: "muted", text: "Mute this PC" },
         { id: "screen-off", side: "pc", icon: "monitor", text: "Turn off the screen" },
         { id: "sleep", side: "pc", icon: "moon", text: "Put this PC to sleep" },
-        { id: "command", side: "pc", icon: "command", text: "Run a command" },
+        { id: "command", side: "pc", icon: "deck", text: "Press a button of the deck" },
         { id: "message", side: "pc", icon: "message", text: "Show a message" },
         { id: "ringer", side: "phone", icon: "vibrate", text: "Set the ringer of the phone", values: [{ id: "silent", text: "Silent" }, { id: "vibrate", text: "Vibrate" }, { id: "normal", text: "Sound" }], value: "silent" },
         { id: "dnd", side: "phone", icon: "bell-off", text: "Do not disturb on the phone", values: [{ id: "on", text: "On" }, { id: "off", text: "Off" }], value: "on" }
@@ -54,7 +54,7 @@ Item {
     function effectText(rule) {
         const command = rule.act === "command" ? settings.commands.find(c => c.id === rule.value) : null
         switch (rule.act) {
-        case "command": return command ? "Run “" + command.name + "”" : "Run a command that is gone"
+        case "command": return command ? "Press “" + command.name + "”" : "Press a button that is gone"
         case "message": return rule.value ? "Say “" + rule.value + "”" : "Show a message"
         case "ringer": return rule.value === "silent" ? "Silence the phone" : rule.value === "vibrate" ? "Let the phone only vibrate" : "Turn on the sound of the phone"
         case "dnd": return rule.value === "on" ? "Turn on do not disturb" : "Turn off do not disturb"
@@ -330,7 +330,7 @@ Item {
                                     model: effectEntry.on && effectEntry.modelData.id === "command" ? settings.commands : []
                                     TextButton { required property var modelData; implicitHeight: 34; iconName: modelData.icon ?? "command"; text: modelData.name; emphasized: page.draft !== null && page.draft.value === modelData.id; onClicked: page.change({ value: modelData.id }) }
                                 }
-                                TextButton { visible: settings.commands.length === 0; implicitHeight: 34; text: "Add a command first"; iconName: "plus"; onClicked: app.page = "commands" }
+                                TextButton { visible: settings.commands.length === 0; implicitHeight: 34; text: "Add a button first"; iconName: "plus"; onClicked: app.page = "commands" }
                             }
                         }
                     }

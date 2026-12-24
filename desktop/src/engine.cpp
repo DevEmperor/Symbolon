@@ -213,15 +213,31 @@ void Engine::deskTaskDone(int token)
     });
 }
 
+// Slides can also be turned and texts typed while nobody steers.
+void Engine::openForKeys()
+{
+    const bool fresh = !m_outputOpen;
+    openOutput();
+    if (fresh)
+        m_nextOp = clockUs() + 400 * kMs;  // the desktop has to notice the new keyboard first
+}
+
+void Engine::typeText(const QString &text)
+{
+    post([this, text = text.normalized(QString::NormalizationForm_C).toStdU32String()] {
+        if (m_paused)
+            return;
+        openForKeys();
+        queueText(text);
+    });
+}
+
 void Engine::pressKeys(const std::vector<uint16_t> &codes)
 {
     post([this, codes] {
         if (m_paused)
             return;
-        const bool fresh = !m_outputOpen;
-        openOutput();  // slides can also be turned while nobody steers
-        if (fresh)
-            m_nextOp = clockUs() + 400 * kMs;  // the desktop has to notice the new keyboard first
+        openForKeys();
         for (const uint16_t code : codes)
             queueKey(code, true, 4 * kMs);
         for (auto it = codes.rbegin(); it != codes.rend(); ++it)

@@ -17,8 +17,13 @@ import net.devemperor.symbolon.net.Message
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A command the user has set up on the PC. */
-data class PcCommand(val id: String, val name: String, val ask: Boolean, /** Names from the PC. */ val icon: String = "command", val colour: String = "rose")
+/** A button of the deck that the user has set up on the PC. */
+data class PcCommand(
+    val id: String, val name: String, val ask: Boolean, /** Names from the PC. */ val icon: String = "command", val colour: String = "rose",
+    val page: String = "", /** A command of the PC that says something. The others press keys, open programs … */ val speaks: Boolean = true,
+)
+
+data class DeckPage(val id: String, val name: String)
 
 /** What a command has written so far. [code] is there when it is over. */
 data class CommandRun(val command: String, val text: String = "", val code: Int? = null)
@@ -28,6 +33,10 @@ class PcControl(hub: Hub) : Feature(hub) {
     /** By the id of the PC. */
     val commands = MutableStateFlow<Map<String, List<PcCommand>>>(emptyMap())
     val run = MutableStateFlow<CommandRun?>(null)
+    /** The pages of the deck, by the id of the PC. */
+    val pages = MutableStateFlow<Map<String, List<DeckPage>>>(emptyMap())
+    /** The buttons that are switched on, by the id of the PC. */
+    val lit = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
     /** The id of a command that was tapped on the home screen and has to be confirmed first. */
     val asked = MutableStateFlow<String?>(null)
     private val main = Handler(Looper.getMainLooper())
@@ -40,9 +49,15 @@ class PcControl(hub: Hub) : Feature(hub) {
             "commands" -> {
                 val list = body.optJSONArray("commands") ?: JSONArray()
                 commands.update { it + (pc.id to read(list)) }
+                val names = body.optJSONArray("pages") ?: JSONArray()
+                pages.update { all -> all + (pc.id to (0 until names.length()).map(names::getJSONObject).map { DeckPage(it.optString("id"), it.optString("name")) }) }
                 // the widget shows them before the PC is connected again
                 hub.store.edit { putString("commands ${pc.id}", list.toString()) }
                 main.post(showWidget)
+            }
+            "lit" -> {
+                val on = body.optJSONArray("on") ?: JSONArray()
+                lit.update { it + (pc.id to (0 until on.length()).map(on::getString).toSet()) }
             }
             "command-output" -> {
                 run.update { run ->
@@ -61,7 +76,9 @@ class PcControl(hub: Hub) : Feature(hub) {
     }
 
     private fun read(list: JSONArray) =
-        (0 until list.length()).map(list::getJSONObject).map { PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask"), it.optString("icon", "command"), it.optString("hue", "rose")) }
+        (0 until list.length()).map(list::getJSONObject).map {
+            PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask"), it.optString("icon", "command"), it.optString("hue", "rose"), it.optString("page"), it.optString("kind", "command") == "command")
+        }
 
     override fun disconnected(pc: PcLink) = commands.update { it - pc.id }
 
@@ -73,7 +90,7 @@ class PcControl(hub: Hub) : Feature(hub) {
 
     fun start(pc: PcLink, command: PcCommand) {
         if (!hub.lock.isOpen) return
-        run.value = CommandRun(command.id)
+        if (command.speaks) run.value = CommandRun(command.id)
         pc.send("run-command", JSONObject().put("id", command.id))
         main.post(showWidget)
     }

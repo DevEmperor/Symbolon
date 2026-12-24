@@ -7,6 +7,8 @@ Card 1.0 Card.qml
 Choice 1.0 Choice.qml
 ClipLine 1.0 ClipLine.qml
 ControlTile 1.0 ControlTile.qml
+DeckEditor 1.0 DeckEditor.qml
+Deed 1.0 Deed.qml
 Empty 1.0 Empty.qml
 Face 1.0 Face.qml
 Field 1.0 Field.qml

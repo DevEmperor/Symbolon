@@ -42,7 +42,9 @@ const QVariantHash kDefaults = {
     {QStringLiteral("keepAwake"), false},
     {QStringLiteral("showInDolphin"), true},
     {QStringLiteral("dolphinPlaces"), QStringList()},          // phones that have been put into its sidebar
-    {QStringLiteral("commands"), QVariantList()},              // maps with id, name, command and ask
+    {QStringLiteral("commands"), QVariantList()},              // the buttons of the deck, see commands.h
+    {QStringLiteral("deckPages"), QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("main")}, {QStringLiteral("name"), QStringLiteral("Main")}}}},
+    {QStringLiteral("deckOn"), QStringList()},                 // its switches that are on
     {QStringLiteral("rules"), QVariantList()},                 // see rules.h
     // how it looks
     {QStringLiteral("theme"), QStringLiteral("clay")},         // an id from design/themes.json

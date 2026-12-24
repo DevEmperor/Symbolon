@@ -170,7 +170,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `apps`, `app-icon`, `app-started`, `apps-changed` | apps (id, name, own) / id and a PNG / id, how: open, waiting (in the notifications), failed |
 | `phone-media` | what the phone plays, or nothing |
 | `player`, `set-volume`, `set-microphone` | the controls of the PC's players and speakers |
-| `run-command`, `stop-command` | id. Only commands that were set up on the PC can be run |
+| `run-command`, `stop-command` | id. Presses a button of the deck. Only what was set up on the PC can be done |
 | `pc-power` | action: lock, unlock, screen-off, sleep, restart, shutdown |
 | `laser` | on, dx, dy (steps of a screen that is 1920 wide) |
 | `slide` | next |
@@ -203,7 +203,9 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `apps`, `app-icons`, `app-start`, `app-page` | nothing / ids / id / id, what: info, remove |
 | `players`, `cover`, `volume` | what the PC plays, and its speakers |
 | `phone-media-action` | action, value |
-| `commands`, `command-output` | id, name, ask, icon, hue / id, text, over, code |
+| `commands` | the deck: `commands` with id, name, kind, ask, icon, hue and page, and `pages` with id and name. The PC does not say what a button does, only its kind: `command`, `keys`, `text`, `open`, `do`, `several` or `switch` |
+| `lit` | `on`: ids of the buttons that are switched on or whose thing is going on |
+| `command-output` | id, text, over, code. Only for the kind `command` |
 | `phone-input` | kind (begin, end, at, move, down, up, scroll, zoom, text, erase, enter, key), dx, dy, x, y, by, text, key (back, home, recents, switches, power, up, down, start, end, tab, delete, all, undo, copy, cut) |
 | `terminals` | allowed, shells: number, name (what runs in it), shown. Sent at the beginning and with every change |
 

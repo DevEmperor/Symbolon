@@ -1,46 +1,43 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// Commands of this PC as a board of keys. The phone shows the same board; a tap there runs the command here.
+// The deck: a board of buttons, on several pages if there are many. The phone shows the same board, and a tap there does it
+// here. The second half are the rules, where nobody has to press anything
 Item {
     id: page
     readonly property bool automatic: app.page === "commands/rules"
-    readonly property bool writes: automatic && byItself.item !== null && byItself.item.draft !== null
-    readonly property var list: settings.commands
-    readonly property var hues: ["rose", "amber", "moss", "petrol", "blue", "violet"]
-    readonly property var signs: ["command", "terminal", "power", "lock", "moon", "sun", "music", "volume", "muted", "mic", "monitor", "camera", "home", "folder", "file", "archive",
-                                  "photos", "globe", "wifi", "bluetooth", "sync", "calendar", "clock", "alarm", "message", "bolt", "torch", "game", "keyboard", "star", "wand", "play"]
+    property bool editing: false
+    readonly property bool writes: editing || automatic && byItself.item !== null && byItself.item.draft !== null
+    readonly property var pages: settings.deckPages
+    property string wanted: ""
+    readonly property string at: pages.some(p => p.id === wanted) ? wanted : pages[0].id
+    // what belongs to no page is on the first one
+    readonly property var list: settings.commands.filter(c => c.page === at || at === pages[0].id && !pages.some(p => p.id === c.page))
     readonly property var ideas: [
-        { name: "Lock the screen", command: "loginctl lock-session", icon: "lock", hue: "rose" },
-        { name: "Sound off or on", command: "pactl set-sink-mute @DEFAULT_SINK@ toggle", icon: "muted", hue: "violet" },
-        { name: "Free space", command: "df -h ~", icon: "archive", hue: "petrol" },
-        { name: "Sleep", command: "systemctl suspend", icon: "moon", hue: "blue", ask: true }
+        { name: "Copy", kind: "keys", command: "29+46 Ctrl+C", icon: "copy", hue: "amber" },
+        { name: "Sleep", kind: "do", command: "sleep", icon: "moon", hue: "blue", ask: true },
+        { name: "Free space", kind: "command", command: "df -h ~", icon: "archive", hue: "petrol" }
     ]
     // the one whose answer is shown
     property string shown
     readonly property var answer: commands.here[shown] ?? null
 
     function edit(entry, id) {
-        editor.id = id ?? ""
-        editor.title = id ? "Edit command" : "New command"
-        nameField.text = entry ? entry.name : ""
-        commandField.text = entry ? entry.command : ""
-        askField.checked = entry ? entry.ask ?? false : false
-        editor.icon = entry && entry.icon ? entry.icon : "command"
-        editor.hue = entry && entry.hue ? entry.hue : hues[list.length % hues.length]
-        editor.open()
+        editing = true
+        editor.item.open(entry, id, at)
     }
 
     PageTitle {
         id: head
         width: parent.width
-        title: "Commands"
-        TextButton { visible: page.automatic ? !page.writes : page.list.length > 0; implicitHeight: 34; text: "Add"; iconName: "plus"; onClicked: page.automatic ? byItself.item.open(null) : page.edit(null) }
+        title: "Deck"
+        TextButton { visible: !page.writes && (page.automatic || settings.commands.length > 0); implicitHeight: 34; text: "Add"; iconName: "plus"; onClicked: page.automatic ? byItself.item.open(null) : page.edit(null) }
     }
     Choice {
         id: tabs
+        visible: !page.editing
         anchors { left: parent.left; leftMargin: 26; top: head.bottom }
-        options: [{ id: false, text: "Commands" }, { id: true, text: "Rules" }]
+        options: [{ id: false, text: "Buttons" }, { id: true, text: "Rules" }]
         chosen: page.automatic
         onPicked: id => app.page = id ? "commands/rules" : "commands"
     }
@@ -50,24 +47,85 @@ Item {
         anchors { fill: parent; topMargin: head.height + 50 }
         source: active ? "RulesPage.qml" : ""
     }
+    Loader {
+        id: editor
+        active: page.editing
+        anchors { fill: parent; topMargin: head.height }
+        sourceComponent: DeckEditor { onClosed: page.editing = false }
+    }
 
+    // --- pages ------------------------------------------------------------------------------------------------
+    Flickable {
+        id: pageRow
+        visible: !page.automatic && !page.editing && settings.commands.length > 0
+        anchors { left: tabs.right; leftMargin: 22; right: parent.right; rightMargin: 18; verticalCenter: tabs.verticalCenter }
+        height: 36
+        contentWidth: pageChips.width
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Row {
+            id: pageChips
+            spacing: 4
+            Repeater {
+                model: page.pages.length > 1 ? page.pages : []
+                TextButton {
+                    id: chip
+                    required property var modelData
+                    implicitHeight: 36
+                    flat: page.at !== modelData.id
+                    text: modelData.name
+                    onClicked: page.at === modelData.id ? pageMenu.show(chip) : page.wanted = modelData.id
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: { page.wanted = chip.modelData.id; pageMenu.show(chip) } }
+                }
+            }
+            IconButton { visible: page.pages.length < 10; implicitHeight: 36; iconName: "plus"; tip: "New page"; onClicked: pageName.ask("", "") }
+        }
+    }
+    PopupMenu {
+        id: pageMenu
+        function show(chip) { popup(chip, 0, chip.height + 2) }
+        PopupItem { text: "Rename"; iconName: "edit"; onTriggered: pageName.ask(page.at, page.pages.find(p => p.id === page.at).name) }
+        PopupItem { text: "Remove this page"; iconName: "trash"; onTriggered: page.list.length > 0 ? pageGone.open() : commands.removePage(page.at) }
+    }
+    Question {
+        id: pageName
+        property string id
+        function ask(id, name) { pageName.id = id; pageField.text = name; open() }
+        title: id ? "Rename the page" : "New page"
+        accept: id ? "Rename" : "Add"
+        possible: pageField.text.trim().length > 0
+        onOpened: pageField.forceActiveFocus()
+        onAccepted: { const at = commands.savePage(id, pageField.text); if (at) page.wanted = at }
+        Field { id: pageField; width: parent.width; placeholderText: "Name"; maximumLength: 30; onAccepted: if (pageName.possible) { pageName.close(); pageName.accepted() } }
+    }
+    Question {
+        id: pageGone
+        readonly property int index: page.pages.findIndex(p => p.id === page.at)
+        readonly property var next: page.pages[index > 0 ? index - 1 : 1] ?? { name: "" }
+        title: "Remove this page?"
+        text: (page.list.length === 1 ? "Its button moves" : "Its " + page.list.length + " buttons move") + " to “" + next.name + "”"
+        accept: "Remove"
+        onAccepted: { const to = next.id; commands.removePage(page.at); page.wanted = to }
+    }
+
+    // --- nothing yet ------------------------------------------------------------------------------------------
     Column {
-        visible: !page.automatic && page.list.length === 0
+        visible: !page.automatic && !page.editing && page.list.length === 0
         y: page.height * 0.2
         width: parent.width
         spacing: 26
         Empty {
-            iconName: "command"
-            title: "No commands yet"
-            text: "A command that you add here appears on the phone as a key. One tap runs it on this PC and shows what it answers"
-            action: "Add command"
+            iconName: "deck"
+            title: settings.commands.length === 0 ? "No buttons yet" : "Nothing on this page yet"
+            text: "Buttons press keys, start programs, run commands or do several things in a row, and the phone shows them too"
+            action: "Add button"
             onClicked: page.edit(null)
         }
         Flow {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width - 60, ideasWidth)
-            readonly property real ideasWidth: 560
+            width: Math.min(parent.width - 60, 560)
             spacing: 8
+            TextButton { text: "Add the usual ones"; iconName: "deck"; onClicked: commands.addUsual(page.at) }
             Repeater {
                 model: page.ideas
                 TextButton { required property var modelData; text: modelData.name; iconName: modelData.icon; onClicked: page.edit(modelData) }
@@ -75,16 +133,19 @@ Item {
         }
     }
 
+    // --- the board ----------------------------------------------------------------------------------------------
     GridView {
         id: board
-        visible: !page.automatic && page.list.length > 0
+        visible: !page.automatic && !page.editing && page.list.length > 0
         anchors { left: parent.left; leftMargin: 20; right: parent.right; rightMargin: 14; top: tabs.bottom; topMargin: 8; bottom: output.visible ? output.top : parent.bottom }
         clip: true
-        readonly property int across: Math.max(2, Math.floor(width / 190))
+        readonly property int across: Math.max(2, Math.floor(width / 172))
+        property int over: -1     // where the one that is being moved would go
         cellWidth: width / across
-        cellHeight: 132
+        cellHeight: 126
         bottomMargin: 16
         boundsBehavior: Flickable.StopAtBounds
+        interactive: over < 0
         ScrollBar.vertical: Bar {}
         model: page.list
         delegate: Item {
@@ -94,33 +155,58 @@ Item {
             readonly property string hue: modelData.hue ?? "rose"
             readonly property var here: commands.here[modelData.id] ?? null
             readonly property bool running: here !== null && here.running
+            readonly property bool lit: commands.lit.indexOf(modelData.id) >= 0
             width: board.cellWidth
             height: board.cellHeight
+            z: grip.active ? 2 : 1
             AbstractButton {
                 id: key
-                anchors { fill: parent; margins: 6 }
+                x: 6
+                y: 6
+                width: parent.width - 12
+                height: parent.height - 12
                 hoverEnabled: true
                 padding: 0
                 Accessible.name: cell.modelData.name
                 onClicked: {
-                    page.shown = cell.modelData.id
+                    if ((cell.modelData.kind ?? "command") === "command") page.shown = cell.modelData.id
                     commands.start(cell.modelData.id)
                 }
-                scale: pressed && !Theme.calm ? 0.97 : 1
+                scale: grip.active ? 1.04 : pressed && !Theme.calm ? 0.97 : 1
+                opacity: grip.active ? 0.9 : 1
                 Behavior on scale { NumberAnimation { duration: 90 } }
+                DragHandler {
+                    id: grip
+                    dragThreshold: 8
+                    onActiveChanged: {
+                        if (active) return board.over = cell.index
+                        const to = board.over
+                        board.over = -1
+                        key.x = key.y = 6
+                        // in front of the one that lies there, or behind it when it comes from before
+                        if (to >= 0 && to !== cell.index) commands.put(cell.modelData.id, page.at, (page.list[to > cell.index ? to + 1 : to] ?? { id: "" }).id)
+                    }
+                    onCentroidChanged: {
+                        if (!active) return
+                        const p = key.mapToItem(board.contentItem, key.width / 2, key.height / 2)
+                        const column = Math.max(0, Math.min(board.across - 1, Math.floor(p.x / board.cellWidth)))
+                        board.over = Math.max(0, Math.min(page.list.length - 1, Math.floor(p.y / board.cellHeight) * board.across + column))
+                    }
+                }
                 background: Rectangle {
                     radius: Theme.radiusCard
-                    color: Theme.plate(cell.hue)
-                    border { width: key.visualFocus || cell.running ? 2 : 0; color: Theme.hue(cell.hue) }
+                    color: cell.lit ? Theme.hue(cell.hue) : Theme.plate(cell.hue)
+                    border { width: key.visualFocus || cell.running ? 2 : 0; color: cell.lit ? Theme.text : Theme.hue(cell.hue) }
+                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
                     Rectangle { anchors.fill: parent; radius: parent.radius; color: key.pressed ? Theme.surfacePressed : key.hovered ? Theme.surface : "transparent" }
                 }
                 contentItem: Item {
-                    Icon { x: 16; y: 16; iconName: cell.modelData.icon ?? "command"; size: 26; color: Theme.hue(cell.hue) }
+                    Icon { x: 16; y: 15; iconName: cell.modelData.icon ?? "command"; size: 27; color: cell.lit ? Theme.plate(cell.hue) : Theme.hue(cell.hue) }
                     Text {
-                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16; bottomMargin: 14 }
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16; bottomMargin: 13 }
                         text: cell.modelData.name
                         textFormat: Text.PlainText
-                        color: Theme.text
+                        color: cell.lit ? Theme.plate(cell.hue) : Theme.text
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
                         wrapMode: Text.WordWrap
@@ -136,14 +222,23 @@ Item {
                     }
                     IconButton {
                         id: more
-                        visible: key.hovered || hovered || key.visualFocus || menu.opened
+                        visible: (key.hovered || hovered || key.visualFocus || menu.opened && menu.entry.id === cell.modelData.id) && !grip.active
                         anchors { right: parent.right; top: parent.top; margins: 8 }
                         iconName: "more"
+                        tint: cell.lit ? Theme.plate(cell.hue) : "transparent"
                         tip: "More"
-                        onClicked: menu.show(cell.modelData, cell.index, more)
+                        onClicked: menu.show(cell.modelData, more)
                     }
                 }
-                TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(cell.modelData, cell.index, null) }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(cell.modelData, null) }
+            }
+            Rectangle {
+                // where the one that is being moved will be
+                visible: board.over === cell.index && !grip.active
+                anchors { fill: parent; margins: 3 }
+                radius: Theme.radiusCard + 3
+                color: "transparent"
+                border { width: 2; color: Theme.accent }
             }
         }
     }
@@ -151,7 +246,7 @@ Item {
     // --- what it has answered ------------------------------------------------------------------------------
     Rectangle {
         id: output
-        visible: !page.automatic && page.answer !== null && page.list.length > 0
+        visible: !page.automatic && !page.editing && page.answer !== null && page.list.length > 0
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 24 }
         height: Math.min(page.height * 0.42, 74 + Math.max(20, answerText.implicitHeight))
         radius: Theme.radiusCard
@@ -159,7 +254,8 @@ Item {
         Text {
             id: answerTitle
             anchors { left: parent.left; leftMargin: 18; top: parent.top; topMargin: 15 }
-            text: (page.list.find(c => c.id === page.shown) ?? { name: "" }).name
+            text: (settings.commands.find(c => c.id === page.shown) ?? { name: "" }).name
+            textFormat: Text.PlainText
             color: Theme.text
             font.pixelSize: 14
             font.weight: Font.DemiBold
@@ -204,97 +300,15 @@ Item {
     PopupMenu {
         id: menu
         property var entry: ({})
-        property int at
-        function show(which, index, button) {
+        function show(which, button) {
             entry = which
-            at = index
             if (button)
                 popup(button, button.width - implicitWidth, button.height)
             else
                 popup()
         }
         PopupItem { text: "Edit"; iconName: "edit"; onTriggered: page.edit(menu.entry, menu.entry.id) }
-        PopupItem { visible: menu.at > 0; text: "Move forward"; iconName: "back"; onTriggered: commands.move(menu.entry.id, -1) }
-        PopupItem { visible: menu.at < page.list.length - 1; text: "Move back"; iconName: "forward"; onTriggered: commands.move(menu.entry.id, 1) }
+        PopupItem { text: "Make a copy"; iconName: "copy"; onTriggered: commands.save("", menu.entry) }
         PopupItem { text: "Remove"; iconName: "trash"; onTriggered: commands.remove(menu.entry.id) }
-    }
-    Question {
-        id: editor
-        property string id
-        property string icon: "command"
-        property string hue: "rose"
-        accept: "Save"
-        possible: nameField.text.trim().length > 0 && commandField.text.trim().length > 0
-        onOpened: nameField.forceActiveFocus()
-        onAccepted: commands.save(id, nameField.text, commandField.text, askField.checked, icon, hue)
-        Row {
-            width: parent.width
-            spacing: 14
-            Rectangle {
-                id: sample
-                width: 84
-                height: 84
-                radius: Theme.radiusCard
-                color: Theme.plate(editor.hue)
-                Icon { anchors.centerIn: parent; iconName: editor.icon; size: 34; color: Theme.hue(editor.hue) }
-            }
-            Column {
-                width: parent.width - sample.width - 14
-                spacing: 8
-                Field { id: nameField; width: parent.width; placeholderText: "Name"; onAccepted: commandField.forceActiveFocus() }
-                Field {
-                    id: commandField
-                    width: parent.width
-                    placeholderText: "Command, as in a terminal"
-                    font.family: "monospace"
-                    onAccepted: if (editor.possible) {
-                        editor.close()
-                        editor.accepted()
-                    }
-                }
-            }
-        }
-        Row {
-            spacing: 8
-            Repeater {
-                model: page.hues
-                AbstractButton {
-                    id: colour
-                    required property string modelData
-                    width: 34
-                    height: 34
-                    Accessible.name: modelData
-                    onClicked: editor.hue = modelData
-                    background: Rectangle {
-                        radius: 12
-                        color: Theme.hue(colour.modelData)
-                        border { width: editor.hue === colour.modelData || colour.visualFocus ? 3 : 0; color: Theme.text }
-                    }
-                }
-            }
-        }
-        Grid {
-            id: picker
-            columns: 8
-            spacing: 4
-            Repeater {
-                model: page.signs
-                AbstractButton {
-                    id: sign
-                    required property string modelData
-                    width: (sample.parent.width - 28) / 8
-                    height: 38
-                    hoverEnabled: true
-                    Accessible.name: modelData
-                    onClicked: editor.icon = modelData
-                    background: Rectangle {
-                        radius: 10
-                        color: editor.icon === sign.modelData ? Theme.plate(editor.hue) : sign.hovered || sign.visualFocus ? Theme.surfaceHover : "transparent"
-                    }
-                    contentItem: Item { Icon { anchors.centerIn: parent; iconName: sign.modelData; size: 19; color: editor.icon === sign.modelData ? Theme.hue(editor.hue) : Theme.textDim } }
-                }
-            }
-        }
-        Toggle { id: askField; width: parent.width; text: "Ask on the phone before it runs" }
     }
 }

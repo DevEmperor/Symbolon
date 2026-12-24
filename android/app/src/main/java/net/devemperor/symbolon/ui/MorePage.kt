@@ -62,6 +62,7 @@ fun MorePage(model: AppModel, state: UiState) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val connected = state.link == LinkState.CONNECTED
                 Cells(listOf(
+                    Tool(R.drawable.ic_deck, Hue.PETROL, R.string.commands, R.string.deck_more, Screen.DECK),
                     // an older PC program knows nothing about it
                     Tool(R.drawable.ic_terminal, Hue.ROSE, R.string.terminal, R.string.terminal_more, Screen.TERMINAL).takeIf { state.pc?.id in shells || !connected },
                     Tool(R.drawable.ic_pen, Hue.BLUE, R.string.tablet, R.string.tablet_more, Screen.TABLET),

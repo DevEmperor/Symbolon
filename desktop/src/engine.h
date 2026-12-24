@@ -60,6 +60,7 @@ public:
     void deskTaskDone(int token);
     // Key presses instead of a desktop function that this desktop does not offer.
     void pressKeys(const std::vector<uint16_t> &codes);
+    void typeText(const QString &text);
     // Moves the pointer by this many pixels, apart from what the touchpad does.
     void nudge(double dx, double dy);
     void note(const std::string &text);  // for tests, see Output::note
@@ -184,6 +185,7 @@ private:
     void queueTask(DeskTask task, int number, std::u32string text = {});
     void runOps(int64_t now);
     void openOutput();
+    void openForKeys();
     void applyKey(uint16_t code, bool down);
     void applyButton(int button, bool down);
     void releaseAll();

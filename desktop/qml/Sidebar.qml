@@ -165,7 +165,7 @@ Item {
             NavItem { page: "apps"; text: "Apps"; iconName: "grid"; narrow: sidebar.narrow; implicitHeight: middle.entry }
             NavItem { page: "camera"; text: "Camera"; iconName: "webcam"; narrow: sidebar.narrow; implicitHeight: middle.entry }
             Item { width: 1; height: middle.gap }
-            NavItem { page: "commands"; text: "Commands"; iconName: "command"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "commands"; text: "Deck"; iconName: "deck"; narrow: sidebar.narrow; implicitHeight: middle.entry }
         }
     }
     NavItem {

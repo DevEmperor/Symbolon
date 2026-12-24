@@ -33,6 +33,9 @@ enum class Screen(val parent: Screen? = null) {
     /** After pairing. */
     PERMISSIONS(MAIN),
     COMMAND(MAIN),
+    DECK(MAIN),
+    /** What a command says that was started there. */
+    DECK_OUTPUT(DECK),
     TERMINAL(MAIN),
     TABLET(MAIN),
     GAMEPAD(MAIN),
@@ -82,7 +85,7 @@ data class UiState(
     val pc get() = pcs.firstOrNull()
 
     /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
-    val steering get() = open && (screen == Screen.TABLET || screen == Screen.GAMEPAD || screen == Screen.PC_SCREEN || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
+    val steering get() = open && (screen == Screen.TABLET || screen == Screen.GAMEPAD || screen == Screen.DECK || screen == Screen.PC_SCREEN || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
     val stayOn get() = steering || open && (screen == Screen.MAIN && tab == Tab.REMOTE || screen == Screen.TERMINAL)
     /** Whether there is something to go back to inside the app. */
     val canGoBack get() = open && (keyboard || pc != null && (screen.parent != null || tab != Tab.HOME))

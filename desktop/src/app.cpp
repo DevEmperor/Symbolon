@@ -17,6 +17,7 @@
 #include "phonefiles.h"
 #include "players.h"
 #include "power.h"
+#include "programs.h"
 #include "qritem.h"
 #include "quiet.h"
 #include "rules.h"
@@ -44,6 +45,7 @@
 #include <QNetworkInterface>
 #include <QPainter>
 #include <QPalette>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -239,7 +241,12 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_players = std::make_unique<Players>(m_services, m_phones.get());
     m_sound = std::make_unique<Sound>(m_services, m_phones.get());
     m_pcNotifications = std::make_unique<PcNotifications>(m_services, m_phones.get(), m_pcStatus.get());
-    m_commands = std::make_unique<Commands>(m_services, m_phones.get());
+    m_commands = std::make_unique<Commands>(m_services, m_phones.get(), [this](const QString &kind, const QString &value) { perform(kind, value); });
+    connect(m_players.get(), &Players::nowChanged, m_commands.get(), [this] { m_commands->setGoing(QStringLiteral("play-pause"), m_players->now()[QStringLiteral("playing")].toBool()); });
+    connect(m_sound.get(), &Sound::mutedChanged, m_commands.get(), [this](bool muted, bool microphoneMuted) {
+        m_commands->setGoing(QStringLiteral("mute"), muted);
+        m_commands->setGoing(QStringLiteral("microphone"), microphoneMuted);
+    });
     m_rules = std::make_unique<Rules>(m_services, m_phones.get(), [this](const QString &act, const QString &value) {
         if (act == QLatin1String("pause"))
             m_players->pause();
@@ -453,6 +460,59 @@ void App::greet(Phone *phone)
             macs += interface.hardwareAddress().toLower();
     }
     phone->send(QStringLiteral("hello"), {{QStringLiteral("name"), pcName()}, {QStringLiteral("version"), version()}, {QStringLiteral("macs"), macs.join(u' ')}});
+}
+
+QVariantList App::programs() const
+{
+    return installedPrograms();
+}
+
+void App::perform(const QString &kind, const QString &value)
+{
+    if (kind == QLatin1String("text"))
+        return m_engine->typeText(value);
+    if (kind == QLatin1String("keys")) {
+        std::vector<uint16_t> codes;
+        for (const QString &code : value.section(QLatin1Char(' '), 0, 0).split(QLatin1Char('+'))) {
+            if (const int number = code.toInt(); number > 0 && number < KEY_MICMUTE && codes.size() < 8)
+                codes.push_back(static_cast<uint16_t>(number));
+        }
+        return m_engine->pressKeys(codes);
+    }
+    if (kind == QLatin1String("open")) {
+        if (value.startsWith(QLatin1String("app:"))) {
+            QStringList words = programCommand(value.mid(4));
+            if (words.isEmpty())
+                return m_services.warn(tr("The program is gone"), tr("Choose another one for this button in the deck"));
+            if (m_services.dryRun)
+                return m_services.note(QStringLiteral("program ") + words.join(QLatin1Char(' ')));
+            const QString program = words.takeFirst();
+            QProcess::startDetached(program, words, QDir::homePath());
+        } else {
+            QString path = value;
+            if (path.startsWith(QLatin1String("~/")))
+                path.replace(0, 1, QDir::homePath());
+            openWithDesktop(QUrl::fromUserInput(path, QDir::homePath()));
+        }
+        return;
+    }
+    static const QHash<QString, uint16_t> keys{
+        {QStringLiteral("louder"), KEY_VOLUMEUP}, {QStringLiteral("quieter"), KEY_VOLUMEDOWN}, {QStringLiteral("mute"), KEY_MUTE}, {QStringLiteral("microphone"), KEY_MICMUTE},
+        {QStringLiteral("brighter"), KEY_BRIGHTNESSUP}, {QStringLiteral("darker"), KEY_BRIGHTNESSDOWN}, {QStringLiteral("screenshot"), KEY_SYSRQ},
+    };
+    static const QHash<QString, int> actions{
+        {QStringLiteral("show-desktop"), Engine::ShowDesktop}, {QStringLiteral("overview"), Engine::Overview},
+        {QStringLiteral("desktop-left"), Engine::DesktopLeft}, {QStringLiteral("desktop-right"), Engine::DesktopRight},
+    };
+    // the desktop shows its own sign for a key, so these go the same way
+    if (const uint16_t key = keys.value(value))
+        m_engine->pressKeys({key});
+    else if (const int action = actions.value(value))
+        m_desktop->performAction(action);
+    else if (value == QLatin1String("lock") || value == QLatin1String("screen-off") || value == QLatin1String("sleep"))
+        m_power->act(value);
+    else if (value == QLatin1String("play-pause") || value == QLatin1String("next") || value == QLatin1String("previous"))
+        m_players->act(value);
 }
 
 void App::knock()

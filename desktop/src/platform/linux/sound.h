@@ -18,6 +18,10 @@ public:
 
     void mute();
 
+signals:
+    void mutedChanged(bool muted, bool microphoneMuted);
+
+public:
     struct Output {
         QString id;
         QString name;

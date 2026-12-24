@@ -26,6 +26,22 @@ qsizetype indexOf(const QVariantList &commands, const QString &id)
     return -1;
 }
 
+QString kindOf(const QVariantMap &entry)
+{
+    static const QStringList kinds{QStringLiteral("command"), QStringLiteral("keys"), QStringLiteral("text"), QStringLiteral("open"),
+                                   QStringLiteral("do"), QStringLiteral("several"), QStringLiteral("switch")};
+    const QString kind = entry.value(QStringLiteral("kind")).toString();
+    return kinds.contains(kind) ? kind : kinds.first();
+}
+
+QString newId()
+{
+    return QString::number(QRandomGenerator::global()->generate64() >> 1, 36);
+}
+
+constexpr qsizetype kMostSteps = 20;
+constexpr qsizetype kMostPages = 10;
+
 // What a command says, as long as somebody wants to know. A program that is still running afterwards would end with its next
 // word if nobody read it any more, so a small helper goes on reading.
 class Output : public QObject {
@@ -99,8 +115,9 @@ private:
 };
 }  // namespace
 
-Commands::Commands(const Services &services, Phones *phones, QObject *parent) : QObject(parent), m_services(services), m_phones(phones)
+Commands::Commands(const Services &services, Phones *phones, Deed deed, QObject *parent) : QObject(parent), m_services(services), m_phones(phones), m_deed(std::move(deed))
 {
+    updateLit();
     connect(phones, &Phones::connected, this, &Commands::tell);
     connect(phones, &Phones::received, this, [this](Phone *phone, const Message &message) {
         if (message.type() == QLatin1String("run-command"))
@@ -130,50 +147,222 @@ void Commands::tellAll()
 void Commands::tell(Phone *phone)
 {
     // the phone sees the names, not what is behind them
-    QJsonArray list;
-    for (const QVariant &value : m_services.settings->value(QStringLiteral("commands")).toList()) {
+    QJsonArray buttons, pages;
+    for (const QVariant &value : list()) {
         const QVariantMap entry = value.toMap();
-        list.append(QJsonObject{{QStringLiteral("id"), entry[QStringLiteral("id")].toString()}, {QStringLiteral("name"), entry[QStringLiteral("name")].toString()},
-                                {QStringLiteral("ask"), entry[QStringLiteral("ask")].toBool()}, {QStringLiteral("icon"), entry[QStringLiteral("icon")].toString()},
-                                {QStringLiteral("hue"), entry[QStringLiteral("hue")].toString()}});
+        QJsonObject button{{QStringLiteral("ask"), entry[QStringLiteral("ask")].toBool()}, {QStringLiteral("kind"), kindOf(entry)}};
+        for (const QString &key : {QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("icon"), QStringLiteral("hue"), QStringLiteral("page")})
+            button[key] = entry[key].toString();
+        buttons.append(button);
     }
-    phone->send(QStringLiteral("commands"), {{QStringLiteral("commands"), list}});
+    for (const QVariant &page : m_services.settings->value(QStringLiteral("deckPages")).toList())
+        pages.append(QJsonObject::fromVariantMap(page.toMap()));
+    phone->send(QStringLiteral("commands"), {{QStringLiteral("commands"), buttons}, {QStringLiteral("pages"), pages}});
+    phone->send(QStringLiteral("lit"), {{QStringLiteral("on"), QJsonArray::fromStringList(m_lit)}});
 }
 
-void Commands::save(const QString &id, const QString &name, const QString &command, bool ask, const QString &icon, const QString &hue)
+QVariantList Commands::list() const
 {
-    QVariantList commands = m_services.settings->value(QStringLiteral("commands")).toList();
-    const QVariantMap entry{
-        {QStringLiteral("id"), id.isEmpty() ? QString::number(QRandomGenerator::global()->generate(), 36) : id},
-        {QStringLiteral("name"), name.trimmed()}, {QStringLiteral("command"), command.trimmed()}, {QStringLiteral("ask"), ask},
-        {QStringLiteral("icon"), icon.isEmpty() ? QStringLiteral("command") : icon}, {QStringLiteral("hue"), hue.isEmpty() ? QStringLiteral("rose") : hue},
-    };
-    if (const qsizetype at = indexOf(commands, id); at >= 0)
-        commands[at] = entry;
-    else
-        commands.append(entry);
-    m_services.settings->set(QStringLiteral("commands"), commands);
+    return m_services.settings->value(QStringLiteral("commands")).toList();
+}
+
+void Commands::keep(const QVariantList &list)
+{
+    m_services.settings->set(QStringLiteral("commands"), list);
+    updateLit();
     tellAll();
+}
+
+void Commands::save(const QString &id, const QVariantMap &from)
+{
+    QVariantList buttons = list();
+    const QString kind = kindOf(from);
+    QVariantMap entry{
+        {QStringLiteral("id"), id.isEmpty() ? newId() : id}, {QStringLiteral("name"), from[QStringLiteral("name")].toString().trimmed()}, {QStringLiteral("kind"), kind},
+        {QStringLiteral("ask"), from[QStringLiteral("ask")].toBool()}, {QStringLiteral("page"), from[QStringLiteral("page")].toString()},
+        {QStringLiteral("icon"), from.value(QStringLiteral("icon"), QStringLiteral("command")).toString()},
+        {QStringLiteral("hue"), from.value(QStringLiteral("hue"), QStringLiteral("rose")).toString()},
+    };
+    if (kind == QLatin1String("several") || kind == QLatin1String("switch")) {
+        QVariantList steps;
+        for (const QVariant &value : from[QStringLiteral("steps")].toList().first(std::min<qsizetype>(kMostSteps, from[QStringLiteral("steps")].toList().size()))) {
+            const QVariantMap step = value.toMap();
+            steps.append(QVariantMap{{QStringLiteral("kind"), kindOf(step)}, {QStringLiteral("command"), step[QStringLiteral("command")].toString()},
+                                     {QStringLiteral("wait"), std::clamp(step[QStringLiteral("wait")].toInt(), 0, 10'000)}});
+        }
+        entry[QStringLiteral("steps")] = steps;
+    } else {
+        const QString value = from[QStringLiteral("command")].toString();
+        entry[QStringLiteral("command")] = kind == QLatin1String("text") ? value : value.trimmed();
+    }
+    if (const qsizetype at = indexOf(buttons, id); at >= 0)
+        buttons[at] = entry;
+    else
+        buttons.append(entry);
+    keep(buttons);
 }
 
 void Commands::remove(const QString &id)
 {
-    QVariantList commands = m_services.settings->value(QStringLiteral("commands")).toList();
-    if (const qsizetype at = indexOf(commands, id); at >= 0)
-        commands.removeAt(at);
-    m_services.settings->set(QStringLiteral("commands"), commands);
-    tellAll();
+    QVariantList buttons = list();
+    if (const qsizetype at = indexOf(buttons, id); at >= 0)
+        buttons.removeAt(at);
+    keep(buttons);
 }
 
-void Commands::move(const QString &id, int by)
+void Commands::put(const QString &id, const QString &page, const QString &before)
 {
-    QVariantList commands = m_services.settings->value(QStringLiteral("commands")).toList();
-    const qsizetype at = indexOf(commands, id);
-    if (at < 0 || at + by < 0 || at + by >= commands.size())
+    QVariantList buttons = list();
+    const qsizetype from = indexOf(buttons, id);
+    if (from < 0 || id == before)
         return;
-    commands.move(at, at + by);
-    m_services.settings->set(QStringLiteral("commands"), commands);
+    QVariantMap entry = buttons.takeAt(from).toMap();
+    entry[QStringLiteral("page")] = page;
+    const qsizetype to = indexOf(buttons, before);
+    buttons.insert(to < 0 ? buttons.size() : to, entry);
+    keep(buttons);
+}
+
+QString Commands::savePage(const QString &id, const QString &name)
+{
+    QVariantList pages = m_services.settings->value(QStringLiteral("deckPages")).toList();
+    const qsizetype at = indexOf(pages, id);
+    if (at < 0 && pages.size() >= kMostPages)
+        return {};
+    const QString mine = at < 0 ? newId() : id;
+    const QVariantMap page{{QStringLiteral("id"), mine}, {QStringLiteral("name"), name.trimmed()}};
+    if (at < 0)
+        pages.append(page);
+    else
+        pages[at] = page;
+    m_services.settings->set(QStringLiteral("deckPages"), pages);
     tellAll();
+    return mine;
+}
+
+void Commands::removePage(const QString &id)
+{
+    QVariantList pages = m_services.settings->value(QStringLiteral("deckPages")).toList();
+    const qsizetype at = indexOf(pages, id);
+    if (at < 0 || pages.size() < 2)
+        return;
+    pages.removeAt(at);
+    const QString next = pages[std::max<qsizetype>(0, at - 1)].toMap()[QStringLiteral("id")].toString();
+    QVariantList buttons = list();
+    for (QVariant &value : buttons) {
+        QVariantMap entry = value.toMap();
+        if (entry[QStringLiteral("page")].toString() == id) {
+            entry[QStringLiteral("page")] = next;
+            value = entry;
+        }
+    }
+    m_services.settings->set(QStringLiteral("deckPages"), pages);
+    keep(buttons);
+}
+
+void Commands::addUsual(const QString &page)
+{
+    static constexpr struct {
+        const char *deed, *name, *icon, *hue;
+    } kUsual[] = {
+        {"play-pause", "Play or pause", "play", "violet"}, {"previous", "Previous", "previous", "violet"}, {"next", "Next", "next", "violet"},
+        {"quieter", "Quieter", "minus", "petrol"}, {"louder", "Louder", "plus", "petrol"}, {"mute", "Sound off", "muted", "petrol"},
+        {"microphone", "Microphone off", "mic-off", "rose"}, {"show-desktop", "Show desktop", "monitor", "blue"}, {"overview", "All windows", "grid", "blue"},
+        {"screenshot", "Screenshot", "crop", "amber"}, {"lock", "Lock", "lock", "moss"},
+    };
+    QVariantList buttons = list();
+    for (const auto &usual : kUsual) {
+        buttons.append(QVariantMap{{QStringLiteral("id"), newId()}, {QStringLiteral("kind"), QStringLiteral("do")}, {QStringLiteral("command"), QString::fromLatin1(usual.deed)},
+                                   {QStringLiteral("name"), QString::fromLatin1(usual.name)}, {QStringLiteral("icon"), QString::fromLatin1(usual.icon)},
+                                   {QStringLiteral("hue"), QString::fromLatin1(usual.hue)}, {QStringLiteral("ask"), false}, {QStringLiteral("page"), page}});
+    }
+    keep(buttons);
+}
+
+void Commands::setGoing(const QString &deed, bool on)
+{
+    if (on == m_going.contains(deed))
+        return;
+    if (on)
+        m_going.insert(deed);
+    else
+        m_going.remove(deed);
+    updateLit();
+}
+
+void Commands::updateLit()
+{
+    const QStringList on = m_services.settings->value(QStringLiteral("deckOn")).toStringList();
+    QStringList lit;
+    for (const QVariant &value : list()) {
+        const QVariantMap entry = value.toMap();
+        const QString id = entry[QStringLiteral("id")].toString(), kind = kindOf(entry);
+        if ((kind == QLatin1String("switch") && on.contains(id)) || (kind == QLatin1String("several") && m_inRow.contains(id))
+            || (kind == QLatin1String("do") && m_going.contains(entry[QStringLiteral("command")].toString())))
+            lit.append(id);
+    }
+    if (lit == m_lit)
+        return;
+    m_lit = lit;
+    emit litChanged();
+    m_phones->broadcast(QStringLiteral("lit"), {{QStringLiteral("on"), QJsonArray::fromStringList(m_lit)}});
+}
+
+void Commands::press(const QVariantMap &entry, const QString &id)
+{
+    const QString kind = kindOf(entry);
+    const QVariantList steps = entry[QStringLiteral("steps")].toList();
+    if (kind == QLatin1String("switch")) {
+        if (steps.size() < 2)
+            return;
+        QStringList on = m_services.settings->value(QStringLiteral("deckOn")).toStringList();
+        const bool was = on.removeAll(id) > 0;
+        if (!was)
+            on.append(id);
+        step(steps[was ? 1 : 0].toMap());
+        if (!id.isEmpty()) {
+            m_services.settings->set(QStringLiteral("deckOn"), on);
+            updateLit();
+        }
+    } else if (kind == QLatin1String("several")) {
+        // pressed again while it is not through: it stops where it is
+        if (!m_inRow.remove(id)) {
+            m_inRow.insert(id);
+            goOn(steps, 0, id);
+        }
+        updateLit();
+    } else {
+        step(entry);
+    }
+}
+
+void Commands::goOn(const QVariantList &steps, qsizetype at, const QString &id)
+{
+    if (!m_inRow.contains(id))
+        return;
+    if (at >= steps.size()) {
+        m_inRow.remove(id);
+        return updateLit();
+    }
+    const QVariantMap now = steps[at].toMap();
+    step(now);
+    QTimer::singleShot(now[QStringLiteral("wait")].toInt(), this, [this, steps, at, id] { goOn(steps, at + 1, id); });
+}
+
+void Commands::step(const QVariantMap &step)
+{
+    const QString kind = kindOf(step), value = step[QStringLiteral("command")].toString();
+    if (value.isEmpty())
+        return;
+    if (kind == QLatin1String("command"))
+        QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), value}, QDir::homePath());
+    else
+        m_deed(kind, value);
+}
+
+void Commands::tryOut(const QVariantMap &entry)
+{
+    press(entry, {});
 }
 
 void Commands::start(const QString &id, bool toggle)
@@ -186,11 +375,13 @@ void Commands::start(const QString &id, bool toggle)
 
 void Commands::run(Phone *phone, const QString &id)
 {
-    const QVariantList commands = m_services.settings->value(QStringLiteral("commands")).toList();
+    const QVariantList commands = list();
     const qsizetype at = indexOf(commands, id);
     const QString key = (phone ? phone->hexId() : QString()) + id;
     if (at < 0 || m_running.contains(key))
         return;
+    if (kindOf(commands[at].toMap()) != QLatin1String("command"))
+        return press(commands[at].toMap(), id);
     if (!phone) {
         m_here[id] = QVariantMap{{QStringLiteral("running"), true}, {QStringLiteral("text"), QString()}, {QStringLiteral("code"), 0}};
         emit hereChanged();

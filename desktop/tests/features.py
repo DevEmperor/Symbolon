@@ -28,7 +28,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules", "terminal_commands", "connection_check", "pad"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
 IN_VM = ["device_camera", "device_pad"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -882,7 +882,7 @@ def rules(pc, phone, desktop):
     music = Player("one", "One", playing=True)
     until(lambda: phone.wait("players", 0.3)[0], 3)
     pc.command("test-set", "pauseOnCall", "false")
-    pc.call("commands", "save", "", "Mark", "touch " + pc.folder + "/mark", False)
+    pc.call("commands", "save", "", {"name": "Mark", "command": "touch " + pc.folder + "/mark", "ask": False})
     mark = pc.read("settings", "commands")[0]["id"]
     rule("notification", "command", app="Doorbell", words="ring", value=mark)
     rule("notification", "pause", words="dinner")
@@ -1205,7 +1205,7 @@ def pc_files(pc, phone, desktop):
 
 def commands(pc, phone, desktop):
     expect(phone.wait("commands", commands=[])[0], "no commands at first")
-    pc.call("commands", "save", "", "Say hello", "echo hello; echo problem >&2; exit 3", False)
+    pc.call("commands", "save", "", {"name": "Say hello", "command": "echo hello; echo problem >&2; exit 3", "ask": False})
     listed = phone.wait("commands")[0]["commands"]
     expect([c["name"] for c in listed] == ["Say hello"] and "command" not in listed[0], "the phone learns the name, not the command")
     hello = listed[0]["id"]
@@ -1222,28 +1222,28 @@ def commands(pc, phone, desktop):
 
     phone.say("run-command", id=hello)
     expect(output(hello) == ("hello\nproblem\n", 3), "it runs, and its output arrives")
-    pc.call("commands", "save", "", "Wait", "echo begin; sleep 30 & wait", True)
+    pc.call("commands", "save", "", {"name": "Wait", "command": "echo begin; sleep 30 & wait", "ask": True})
     wait = phone.wait("commands")[0]["commands"][1]
     expect(wait["ask"], "one that wants to be asked for")
     phone.say("run-command", id=wait["id"])
     expect((phone.wait("command-output", id=wait["id"])[0] or {}).get("text") == "begin\n", "a long one tells what it has so far")
     phone.say("stop-command", id=wait["id"])
     expect(output(wait["id"])[1] not in (None, 0), "and can be stopped")
-    pc.call("commands", "save", "", "Much", "seq 1 200000", False)
+    pc.call("commands", "save", "", {"name": "Much", "command": "seq 1 200000", "ask": False})
     much = phone.wait("commands")[0]["commands"][2]["id"]
     phone.say("run-command", id=much)
     text, code = output(much)
     expect(code == 0 and text.endswith("200000\n"), f"a lot of output does not stop it ({len(text)} characters arrive)")
-    pc.call("commands", "move", wait["id"], -1)
+    pc.call("commands", "put", wait["id"], "", hello)
     expect([c["name"] for c in phone.wait("commands")[0]["commands"]] == ["Wait", "Say hello", "Much"], "another order")
-    pc.call("commands", "save", hello, "Say hi", "echo hi", False)
+    pc.call("commands", "save", hello, {"name": "Say hi", "command": "echo hi", "ask": False})
     expect([c["name"] for c in phone.wait("commands")[0]["commands"]] == ["Wait", "Say hi", "Much"], "another name")
     pc.call("commands", "remove", much)
     expect(len(phone.wait("commands")[0]["commands"]) == 2, "one less")
     phone.say("run-command", id="rm -rf /")
     expect(not phone.wait("command-output", 0.5)[0], "anything else is not run")
     left = os.path.join(pc.folder, "left")
-    pc.call("commands", "save", "", "Behind", f"(sleep 0.5; echo later; echo again; touch {left}) & echo now", False)
+    pc.call("commands", "save", "", {"name": "Behind", "command": f"(sleep 0.5; echo later; echo again; touch {left}) & echo now", "ask": False})
     behind = phone.wait("commands")[0]["commands"][-1]["id"]
     phone.say("run-command", id=behind)
     expect(output(behind) == ("now\n", 0), "a command that leaves something running is over at once")
@@ -1328,6 +1328,103 @@ def pad(pc, phone, desktop):
     say(b"\x00\x01")
     say(b"\xff" * 40)
     expect(pc.command("status")[0] == 0, "nonsense does no harm")
+
+
+def deck(pc, phone, desktop):
+    """Buttons that do more than run a command, their pages, and which of them are lit."""
+    phone.wait("commands")
+
+    def add(name, kind, value="", page="", **more):
+        pc.call("commands", "save", "", {"name": name, "kind": kind, "command": value, "page": page, **more})
+        return phone.wait("commands")[0]["commands"][-1]
+
+    def press(button):
+        count = len(pc.lines())
+        phone.say("run-command", id=button["id"])
+        until(lambda: len(pc.lines()) > count, 1.5)
+        time.sleep(0.15)
+        return [line.split(" ", 1)[1] for line in pc.lines()[count:]]
+
+    save = add("Save", "keys", "29+31 Ctrl+S", icon="file", hue="blue")
+    expect(save["kind"] == "keys" and "command" not in save and "steps" not in save and save["hue"] == "blue", "the phone learns what kind it is, not what it does")
+    expect(press(save) == ["key 29 1", "key 31 1", "key 31 0", "key 29 0"], "keys are pressed together")
+    expect(press(add("Hey", "text", "Hi ")) == ["key 42 1", "key 35 1", "key 35 0", "key 42 0", "key 23 1", "key 23 0", "key 57 1", "key 57 0"], "a text is typed, with its space")
+    expect(press(add("Louder", "do", "louder")) == ["key 115 1", "key 115 0"], "louder")
+    expect(press(add("Desktop", "do", "show-desktop")) == ["action 4"], "a function of the desktop")
+    expect(press(add("Lock", "do", "lock")) == ["power lock"], "lock")
+    expect(press(add("Odd", "do", "format")) == [], "anything else does nothing")
+    expect(press(add("Page", "open", "https://example.org/a?b=1")) == ["open https://example.org/a?b=1"], "an address opens")
+    expect(press(add("Short", "open", "example.org")) == ["open http://example.org"], "also when it is typed in short")
+    expect(press(add("File", "open", pc.folder)) == ["open file://" + pc.folder], "a folder opens")
+    expect(press(add("Program", "open", "app:sub-test.desktop")) == [f"program {pc.folder}/a program --new 100%"], "a program starts, without the places for files")
+    expect(press(add("Gone", "open", "app:gone.desktop")) == [] and until(lambda: any("gone" in n["title"] for n in desktop.notifications.history)), "one that is gone says so")
+    mark = os.path.join(pc.folder, "mark")
+
+    # several things in a row
+    row = add("Row", "several", steps=[{"kind": "keys", "command": "30 A", "wait": 400}, {"kind": "command", "command": f"touch {mark}", "wait": 0}, {"kind": "do", "command": "lock", "wait": 0}])
+    phone.say("run-command", id=row["id"])
+    expect(phone.wait("lit", 1, on=[row["id"]])[0], "it is lit while it goes on")
+    expect(pc.noted("key 30 0") and not os.path.exists(mark), "the pause is kept")
+    before = sum("power lock" in line for line in pc.lines())
+    expect(until(lambda: os.path.exists(mark)) and until(lambda: sum("power lock" in line for line in pc.lines()) == before + 1), "and everything is done")
+    expect(phone.wait("lit", 1, on=[])[0], "then it goes out")
+    os.remove(mark)
+    phone.say("run-command", id=row["id"])
+    phone.wait("lit", 1, on=[row["id"]])
+    phone.say("run-command", id=row["id"])
+    phone.wait("lit", 1, on=[])
+    time.sleep(0.6)
+    expect(not os.path.exists(mark), "pressed again, it stops")
+    long = add("Long", "several", steps=[{"kind": "do", "command": "lock", "wait": 999999}] * 50)
+    kept = next(c for c in pc.read("settings", "commands") if c["id"] == long["id"])["steps"]
+    expect(len(kept) == 20 and kept[0]["wait"] == 10000, "neither endless rows nor endless pauses")
+
+    # a switch
+    switch = add("Light", "switch", steps=[{"kind": "keys", "command": "30 A"}, {"kind": "keys", "command": "48 B"}])
+    expect(press(switch) == ["key 30 1", "key 30 0"] and phone.wait("lit", 1, on=[switch["id"]])[0], "a switch goes on")
+    pc.stop()
+    pc.start()
+    time.sleep(0.3)
+    again = Phone(phone.identity)
+    expect((again.wait("lit")[0] or {}).get("on") == [switch["id"]], "and still knows it after a restart")
+    phone = again
+    phone.wait("commands")
+    os.remove(pc.log)  # it begins again with the first key
+    told = press(switch)
+    expect(told == ["key 48 1", "key 48 0"] and phone.wait("lit", 1, on=[])[0], f"then it goes off: {told}")
+
+    # what goes on lights up
+    mute = add("Mute", "do", "mute")
+    phone.say("set-volume", id="speakers", muted=True)
+    expect(phone.wait("lit", 2, on=[mute["id"]])[0], "silence lights the button for it")
+    music = Player("music", "Music", title="Song", artist=["A"], length=1_000_000)
+    play = add("Play", "do", "play-pause")
+    expect(until(lambda: set(pc.read("commands", "lit")) == {mute["id"], play["id"]}), "music too")
+    press(play)
+    expect(until(lambda: music.calls == ["PlayPause"]), "and the button reaches the player")
+
+    # pages
+    expect(pc.read("settings", "deckPages") == [{"id": "main", "name": "Main"}], "one page at first")
+    pc.call("commands", "savePage", "", "Video")
+    body = phone.wait("commands")[0]
+    while len(body["pages"]) < 2:
+        body = phone.wait("commands")[0]
+    video = body["pages"][1]["id"]
+    expect([p["name"] for p in body["pages"]] == ["Main", "Video"] and video, "another one")
+    cut = add("Cut", "keys", "29+45 Ctrl+X", page=video)
+    expect(cut["page"] == video, "with a button of its own")
+    pc.call("commands", "put", save["id"], video, cut["id"])
+    names = [c["name"] for c in phone.wait("commands")[0]["commands"] if c["page"] == video]
+    expect(names == ["Save", "Cut"], "one moves there, in front of it")
+    pc.call("commands", "removePage", video)
+    while len(body["pages"]) > 1 or any(c["page"] == video for c in body["commands"]):
+        body = phone.wait("commands", 2)[0]
+    expect(len([c for c in body["commands"] if c["name"] in ("Save", "Cut")]) == 2, "a page goes, its buttons stay")
+    pc.call("commands", "removePage", "main")
+    expect(len(pc.read("settings", "deckPages")) == 1, "there is always one")
+    count = len(pc.read("settings", "commands"))
+    pc.call("commands", "addUsual", "main")
+    expect(len(pc.read("settings", "commands")) == count + 11, "the usual ones at once")
 
 
 def device_pad(pc, phone, desktop):
@@ -2377,6 +2474,13 @@ def main():
         pc.env["HOME"] = os.path.realpath(pc.folder + "/home")
         pc.env["SHELL"] = "/bin/sh"
         pc.start()
+    if group == "deck":
+        pc.stop()
+        pc.env["XDG_DATA_HOME"] = pc.folder + "/data"
+        os.makedirs(pc.folder + "/data/applications/sub")
+        with open(pc.folder + "/data/applications/sub/test.desktop", "w") as file:
+            file.write(f"[Desktop Entry]\nType=Application\nName=Test\nExec=\"{pc.folder}/a program\" --new %U 100%%\n[Desktop Action x]\nExec=other\n")
+        pc.start()
     if group in IN_VM:
         pc.stop()
         subprocess.run(["modprobe", "-a", "uinput", "evdev"], stderr=subprocess.DEVNULL)
@@ -2396,7 +2500,7 @@ def main():
     try:
         identity = pair()
         phone = Phone(identity)
-        if group not in ("power", "commands"):
+        if group not in ("power", "commands", "deck"):
             phone.wait("hello")
         phone.say("hello", name="Test phone", model="Model", version="1")
         globals()[group](pc, phone, desktop)

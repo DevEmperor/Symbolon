@@ -15,7 +15,7 @@ Item {
             go("overview", "Home", "home", "overview start"), go("notifications", "Notifications", "bell"), go("messages", "Messages", "message", "sms text"),
             go("calls", "Calls", "call", "dial number telephone contacts missed"), go("apps", "Apps", "grid", "install apk launcher"),
             go("photos", "Photos", "photos", "pictures videos albums gallery screenshots backup"), go("files", "Files", "folder", "storage folders documents"), go("clipboard", "Clipboard", "clipboard", "copy history paste"), go("notes", "Notes", "note", "write list todo memo"), go("control", "Screen", "phone", "mirror control mouse"),
-            go("camera", "Camera and microphone", "webcam", "webcam video meeting voice"), go("commands", "Commands", "command", "scripts run"), go("commands/rules", "Rules", "wand", "automatic when then lock away battery"), go("settings", "Settings", "settings", "options theme colours dark light"),
+            go("camera", "Camera and microphone", "webcam", "webcam video meeting voice"), go("commands", "Deck", "deck", "commands buttons keys scripts run macros"), go("commands/rules", "Rules", "wand", "automatic when then lock away battery"), go("settings", "Settings", "settings", "options theme colours dark light"),
             go("settings/connection", "Check the connection", "wifi", "speed test network firewall vpn problem trouble slow")
         ]
         const act = (text, icon, words, run) => list.push({ text: text, kind: "Action", icon: icon, words: words, run: run })
@@ -55,7 +55,7 @@ Item {
             if (theme.id !== settings.theme)
                 list.push({ text: "Theme " + theme.name, kind: "Look", icon: "palette", words: "colours", run: () => settings.theme = theme.id })
         for (const command of settings.commands)
-            list.push({ text: command.name, kind: "Command", icon: "terminal", words: command.command, run: () => commands.start(command.id) })
+            list.push({ text: command.name, kind: "Deck", icon: command.icon ?? "terminal", words: command.command ?? "", run: () => commands.start(command.id) })
         return list
     }
     readonly property var found: {
@@ -117,7 +117,7 @@ Item {
             height: 54
             leftPadding: 50
             rightPadding: 16
-            placeholderText: "Search pages, actions and commands"
+            placeholderText: "Search pages, actions and the deck"
             placeholderTextColor: Theme.textFaint
             color: Theme.text
             selectionColor: Theme.accentStrong

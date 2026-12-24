@@ -30,7 +30,10 @@ private val COMMAND_ICONS = mapOf(
     "archive" to R.drawable.ic_archive, "photos" to R.drawable.ic_photos, "globe" to R.drawable.ic_globe, "wifi" to R.drawable.ic_wifi, "bluetooth" to R.drawable.ic_bluetooth,
     "sync" to R.drawable.ic_sync, "calendar" to R.drawable.ic_calendar, "clock" to R.drawable.ic_clock, "alarm" to R.drawable.ic_alarm, "message" to R.drawable.ic_message,
     "bolt" to R.drawable.ic_bolt, "torch" to R.drawable.ic_torch, "game" to R.drawable.ic_game, "keyboard" to R.drawable.ic_keyboard, "star" to R.drawable.ic_star,
-    "wand" to R.drawable.ic_wand, "play" to R.drawable.ic_play,
+    "wand" to R.drawable.ic_wand, "play" to R.drawable.ic_play, "search" to R.drawable.ic_search, "previous" to R.drawable.ic_previous, "next" to R.drawable.ic_next,
+    "mic-off" to R.drawable.ic_mic_off, "headphones" to R.drawable.ic_headphones, "video" to R.drawable.ic_video, "record" to R.drawable.ic_record, "plus" to R.drawable.ic_plus,
+    "minus" to R.drawable.ic_minus, "grid" to R.drawable.ic_grid, "crop" to R.drawable.ic_crop, "copy" to R.drawable.ic_copy, "text" to R.drawable.ic_text, "call" to R.drawable.ic_call,
+    "bell" to R.drawable.ic_bell, "pen" to R.drawable.ic_pen, "location" to R.drawable.ic_location, "eye-off" to R.drawable.ic_eye_off, "left" to R.drawable.ic_left, "forward" to R.drawable.ic_forward,
 )
 
 fun iconOf(name: String) = COMMAND_ICONS[name] ?: R.drawable.ic_command

@@ -44,6 +44,7 @@ import net.devemperor.symbolon.ui.CommandScreen
 import net.devemperor.symbolon.ui.ConnectScreen
 import net.devemperor.symbolon.ui.ConnectionSettings
 import net.devemperor.symbolon.ui.ControlPadView
+import net.devemperor.symbolon.ui.DeckScreen
 import net.devemperor.symbolon.ui.GamePadScreen
 import net.devemperor.symbolon.ui.GamePadView
 import net.devemperor.symbolon.ui.GesturesScreen
@@ -128,7 +129,8 @@ class MainActivity : ComponentActivity() {
                         Screen.CONNECT -> ConnectScreen(model, state)
                         Screen.MAIN -> MainScreen(model, state, onPad = { pad = it })
                         Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
-                        Screen.COMMAND -> CommandScreen(model, state)
+                        Screen.COMMAND, Screen.DECK_OUTPUT -> CommandScreen(model, state)
+                        Screen.DECK -> DeckScreen(model, state)
                         Screen.TERMINAL -> TerminalScreen(model, state)
                         Screen.TABLET -> TabletScreen(model, state)
                         Screen.GAMEPAD -> GamePadScreen(model, state) { gamepad = it }

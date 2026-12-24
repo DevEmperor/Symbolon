@@ -314,7 +314,6 @@ private fun Steering(model: AppModel) {
     }
 }
 
-/** What the PC shows and what it plays, on this phone. */
 /** What one of the two can be for the other: the PC a second screen and loudspeakers for the phone, the phone camera and microphone for the PC. */
 @Composable
 private fun ForEachOther(model: AppModel, state: UiState, link: PcLink) {
@@ -403,41 +402,22 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.trace(mark: androidx.compos
 @Composable
 private fun Commands(model: AppModel, link: PcLink) {
     val all by model.hub.pcControl.commands.collectAsStateWithLifecycle()
-    val run by model.hub.pcControl.run.collectAsStateWithLifecycle()
     val commands = all[link.id].orEmpty()
-    var asking by remember { mutableStateOf<PcCommand?>(null) }
-    fun start(command: PcCommand) {
-        model.hub.pcControl.start(link, command)
-        model.show(Screen.COMMAND)
+    val press = rememberDeckPress(model, link, Screen.COMMAND, open = true)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Section(R.string.commands, Modifier.weight(1f))
+        if (commands.isNotEmpty()) WordButton(stringResource(R.string.deck_open), Modifier.padding(top = 12.dp)) { model.show(Screen.DECK) }
     }
-    // tapped on the home screen
-    val asked by model.hub.pcControl.asked.collectAsStateWithLifecycle()
-    LaunchedEffect(asked, commands) {
-        asking = commands.find { it.id == asked } ?: return@LaunchedEffect
-        model.hub.pcControl.asked.value = null
-    }
-    Section(R.string.commands)
     if (commands.isEmpty()) Hint(stringResource(R.string.commands_none), Modifier.padding(horizontal = 4.dp))
     BoxWithConstraints {
         val columns = (maxWidth / 108.dp).toInt().coerceIn(2, 5)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (line in commands.chunked(columns)) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-                for (command in line) Column(
-                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 96.dp).press(RoundedCornerShape(18.dp)) { if (command.ask) asking = command else start(command) }
-                        .background(colours.plate(command.hue)).padding(12.dp),
-                    Arrangement.SpaceBetween,
-                ) {
-                    val running = run?.command == command.id && run?.code == null
-                    Ic(if (running) R.drawable.ic_sync else iconOf(command.icon), null, tint = colours.hue(command.hue))
-                    Spacer(Modifier.height(10.dp))
-                    Text(if (running) stringResource(R.string.command_runs) else command.name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+            // the rest is on the page of its own
+            for (line in commands.take(columns * 3).chunked(columns)) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                for (command in line) DeckKey(model, link, command, true, Modifier.weight(1f).fillMaxHeight().heightIn(min = 92.dp)) { press(command) }
                 repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-    }
-    asking?.let { command ->
-        Question(stringResource(R.string.command_ask, command.name), null, stringResource(R.string.command_run), { asking = null }) { start(command) }
     }
 }
 

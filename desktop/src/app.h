@@ -119,6 +119,8 @@ public:
     Q_INVOKABLE void openMirror();
     Q_INVOKABLE void closeMirror(bool back);
     Q_INVOKABLE void copyText(const QString &text);
+    // The programs of this PC: maps with id and name.
+    Q_INVOKABLE QVariantList programs() const;
     // Types what is on the clipboard of this PC on the phone.
     Q_INVOKABLE void pasteTo(symbolon::Phone *phone);
     Q_INVOKABLE void chooseDownloadFolder();
@@ -150,6 +152,7 @@ private:
     void renewPairingSecret();
     void greet(Phone *phone);
     void knock();
+    void perform(const QString &kind, const QString &value);  // see Commands::Deed
     void createTray();
     void updateTray();
     std::unique_ptr<QQmlApplicationEngine> load(const QString &name);

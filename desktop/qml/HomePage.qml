@@ -16,7 +16,7 @@ Item {
         notifications: { title: "Notifications", part: notificationsCard }, controls: { title: "Phone controls", part: controlsCard },
         media: { title: "Playing on the phone", part: mediaCard }, photos: { title: "Newest photos", part: photosCard },
         clipboard: { title: "Clipboard", part: clipboardCard }, transfers: { title: "Transfers", part: transfersCard },
-        commands: { title: "Commands", part: commandsCard }, terminals: { title: "Terminals on the phone", part: terminalsCard }
+        commands: { title: "Deck", part: commandsCard }, terminals: { title: "Terminals on the phone", part: terminalsCard }
     })
     readonly property var usual: ["live", "notifications", "controls", "media", "photos", "clipboard", "transfers", "commands", "terminals"]
     readonly property var order: {
@@ -722,16 +722,49 @@ Item {
             id: card
             readonly property var list: settings.commands
             readonly property bool worth: list.length > 0
-            title: "Commands"
-            iconName: "command"
+            title: "Deck"
+            iconName: "deck"
             hue: "rose"
-            tools: TextButton { implicitHeight: 32; flat: true; text: "Edit"; onClicked: app.page = "commands" }
-            Flow {
+            tools: TextButton { implicitHeight: 32; flat: true; text: "All"; onClicked: app.page = "commands" }
+            Grid {
+                id: deckKeys
                 width: parent.width
                 spacing: 6
+                columns: Math.max(3, Math.floor((width + spacing) / 92))
                 Repeater {
-                    model: card.list.slice(0, 8)
-                    TextButton { required property var modelData; text: modelData.name; onClicked: commands.start(modelData.id) }
+                    model: card.list.slice(0, deckKeys.columns * 2)
+                    AbstractButton {
+                        id: deckKey
+                        required property var modelData
+                        readonly property string hue: modelData.hue ?? "rose"
+                        readonly property bool lit: commands.lit.indexOf(modelData.id) >= 0
+                        width: (deckKeys.width - (deckKeys.columns - 1) * deckKeys.spacing) / deckKeys.columns
+                        height: 66
+                        hoverEnabled: true
+                        padding: 0
+                        Accessible.name: modelData.name
+                        onClicked: commands.start(modelData.id)
+                        scale: pressed && !Theme.calm ? 0.96 : 1
+                        Behavior on scale { NumberAnimation { duration: 90 } }
+                        background: Rectangle {
+                            radius: 13
+                            color: deckKey.lit ? Theme.hue(deckKey.hue) : Theme.plate(deckKey.hue)
+                            border { width: deckKey.visualFocus ? 2 : 0; color: Theme.accent }
+                            Rectangle { anchors.fill: parent; radius: parent.radius; color: deckKey.pressed ? Theme.surfacePressed : deckKey.hovered ? Theme.surface : "transparent" }
+                        }
+                        contentItem: Item {
+                            Icon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 12 } iconName: deckKey.modelData.icon ?? "command"; size: 21; color: deckKey.lit ? Theme.plate(deckKey.hue) : Theme.hue(deckKey.hue) }
+                            Text {
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 6; bottomMargin: 9 }
+                                text: deckKey.modelData.name
+                                textFormat: Text.PlainText
+                                color: deckKey.lit ? Theme.plate(deckKey.hue) : Theme.text
+                                font.pixelSize: 12
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
                 }
             }
         }
