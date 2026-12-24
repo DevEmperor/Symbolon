@@ -302,3 +302,19 @@ PC opens the stream then, and for ten seconds the phone does not ask its user ag
 | 9 | only for the screen of a PC, one or more of: 0 = pointer to x u16, y u16 (0 to 65535), 1 = button u8, down u8, 2 = wheel vertical i16, horizontal i16 in 1/120 notches |
 
 Whoever ends it says so and closes only their own half, so that the other side still gets everything.
+
+## Sharing with a browser
+
+A connection that begins with `GET `, `HEAD` or `POST` is one of a browser. It is only answered while somebody shares something
+on the PC, only for devices of the networks this PC is in, and only below `/SECRET/`, where SECRET are 128 random bits
+that are new each time. Everything else is a 404. There is no encryption here, because a browser would warn of the
+certificate of a PC at home.
+
+| Request | Answer |
+|---|---|
+| `GET /SECRET/` | the page |
+| `GET /SECRET/state` | version (changes with everything that is shared) |
+| `GET /SECRET/file/ID/NAME` | a file, also in parts (`Range`), or a folder as a ZIP |
+| `GET /SECRET/all` | everything as one ZIP |
+| `GET /SECRET/small/ID` | a small picture |
+| `POST /SECRET/up?name=NAME` | takes the body as a file, if this is allowed: 200, or 403, 411, 500 and 507 with the reason |

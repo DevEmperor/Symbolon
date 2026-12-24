@@ -93,7 +93,7 @@ int main(int argc, char *argv[])
             std::fputs(qPrintable(answer), code == 0 ? stdout : stderr);
             // the menu of a file manager shows no output
             const QString command = parser.positionalArguments().first();
-            if (code != 0 && !isatty(STDERR_FILENO) && (command == QLatin1String("send") || command == QLatin1String("open")))
+            if (code != 0 && !isatty(STDERR_FILENO) && (command == QLatin1String("send") || command == QLatin1String("open") || command == QLatin1String("share")))
                 notify(answer.trimmed());
             return code < 0 ? 1 : code;
         }

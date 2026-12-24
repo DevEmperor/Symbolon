@@ -29,6 +29,7 @@
 #include "terminals.h"
 #include "transfers.h"
 #include "videoview.h"
+#include "webshare.h"
 
 #include <QAction>
 #include <QApplication>
@@ -272,6 +273,9 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     settingChanged(QStringLiteral("downloadFolder"));
     settingChanged(QStringLiteral("allowBrowsing"));
     m_channel->setPhoneStreamHandler([this](const Id &phone, const Message &request, SecureSocket &socket) { servePhoneStream(phone, request, socket); });
+    m_web = std::make_unique<WebShare>(m_services, WebShare::Around{[this] { return addresses(); }, [this] { return pcName(); }, [this] { return m_settings->downloadFolder(); }, m_options.port ? m_options.port : kPort}, this);
+    m_web->setObjectName(QStringLiteral("web"));
+    m_channel->setWebHandler([this](PlainSocket &socket, const QString &address) { m_web->serve(socket, address); });
 
     m_pairingTimeout.setSingleShot(true);
     m_pairingTimeout.setInterval(10 * 60 * 1000);
@@ -307,6 +311,7 @@ App::~App()
     m_power.reset();
     m_phones.reset();
     m_channel->stop();
+    m_web.reset();
     m_engine->stop();
 }
 
@@ -739,6 +744,7 @@ void App::createTray()
     forPhone(tr("Send the clipboard"), [this](Phone *phone) { m_share->sendClipboard(phone); });
     forPhone(tr("Ring the phone"), [](Phone *phone) { phone->ring(!phone->ringing()); });
     m_menu->addSeparator();
+    connect(m_menu->addAction(tr("Share by QR code…")), &QAction::triggered, this, [this] { showPage(QStringLiteral("share")); });
     m_quietAction = m_menu->addAction(tr("No pop-ups for an hour"));
     m_quietAction->setCheckable(true);
     connect(m_quietAction, &QAction::triggered, this, [this](bool on) { on ? m_quiet->pause(60) : m_quiet->resume(); });
@@ -795,6 +801,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
     window->rootContext()->setContextProperty(QStringLiteral("quiet"), m_quiet);
     window->rootContext()->setContextProperty(QStringLiteral("notes"), m_notes.get());
     window->rootContext()->setContextProperty(QStringLiteral("rules"), m_rules.get());
+    window->rootContext()->setContextProperty(QStringLiteral("web"), m_web.get());
     window->rootContext()->setContextProperty(QStringLiteral("checkup"), m_checkup.get());
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());

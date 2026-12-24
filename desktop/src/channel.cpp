@@ -66,6 +66,38 @@ void setSocketTimeout(int fd, int option, int seconds)
 }
 }  // namespace
 
+// --- a browser --------------------------------------------------------------------------------------------
+
+PlainSocket::~PlainSocket() { ::close(m_fd); }
+
+qint64 PlainSocket::read(char *out, qint64 most)
+{
+    ssize_t got;
+    do
+        got = ::recv(m_fd, out, static_cast<size_t>(most), 0);
+    while (got < 0 && errno == EINTR);
+    return got;
+}
+
+bool PlainSocket::write(QByteArrayView data) { return writeAll(m_fd, reinterpret_cast<const uint8_t *>(data.data()), static_cast<size_t>(data.size())); }
+
+void PlainSocket::setTimeout(int seconds)
+{
+    setSocketTimeout(m_fd, SO_RCVTIMEO, seconds);
+    setSocketTimeout(m_fd, SO_SNDTIMEO, seconds);
+}
+
+void PlainSocket::finish()
+{
+    // to close while something unread is still there would throw away what was written last
+    ::shutdown(m_fd, SHUT_WR);
+    setSocketTimeout(m_fd, SO_RCVTIMEO, 2);
+    char rest[16 * 1024];
+    for (int i = 0; i < 400 && read(rest, sizeof rest) > 0; ++i) {}
+}
+
+void PlainSocket::shutdown() { ::shutdown(m_fd, SHUT_RDWR); }
+
 // --- one connection ---------------------------------------------------------------------------------------
 
 SecureSocket::SecureSocket(int fd, View receiveKey, View sendKey) : m_fd(fd), m_in(receiveKey), m_out(sendKey) {}
@@ -167,6 +199,10 @@ void ChannelServer::stop()
     {
         const std::scoped_lock lock(m_mutex);
         for (const auto &weak : m_sockets) {
+            if (const auto socket = weak.lock())
+                socket->shutdown();
+        }
+        for (const auto &weak : m_browsers) {
             if (const auto socket = weak.lock())
                 socket->shutdown();
         }
@@ -293,6 +329,23 @@ void ChannelServer::serve(int fd, const QString &address)
     setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, &unanswered, sizeof unanswered);
     setSocketTimeout(fd, SO_RCVTIMEO, 10);
     setSocketTimeout(fd, SO_SNDTIMEO, 30);
+
+    std::array<char, 4> greeting{};
+    if (m_web && ::recv(fd, greeting.data(), greeting.size(), MSG_PEEK | MSG_WAITALL) == ssize_t(greeting.size())
+        && std::ranges::any_of(std::array{"GET ", "HEAD", "POST"}, [&](const char *verb) { return std::equal(greeting.begin(), greeting.end(), verb); })) {
+        const auto socket = std::make_shared<PlainSocket>(fd);
+        {
+            const std::scoped_lock lock(m_mutex);
+            std::erase_if(m_browsers, [](const auto &weak) { return weak.expired(); });
+            m_browsers.push_back(socket);
+        }
+        // somebody may think for a while about where to save something, and the browser reads nothing until then
+        const unsigned patient = 600'000;
+        setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, &patient, sizeof patient);
+        if (m_running)
+            m_web(*socket, address);
+        return;
+    }
 
     constexpr size_t kHelloSize = 4 + 16 + 65 + 16 + 4 + 32;
     Bytes hello(kHelloSize);

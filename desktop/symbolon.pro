@@ -25,7 +25,7 @@ OTHER_FILES += $$files(qml/*.qml)
 # The window, its icons, and the colours and the font that the phone uses as well
 window.prefix = /
 window.base = $$PWD
-window.files = $$files($$PWD/qml/*) $$files($$PWD/icons/*.svg)
+window.files = $$files($$PWD/qml/*) $$files($$PWD/icons/*.svg) $$PWD/web/page.html
 design.prefix = /
 design.base = $$PWD/..
 design.files = $$PWD/../design/themes.json $$files($$PWD/../design/fonts/commissioner-*.ttf)

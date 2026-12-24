@@ -11,6 +11,9 @@ class SymbolonMenu(GObject.GObject, Nautilus.MenuProvider):
         paths = [file.get_location().get_path() for file in files]
         if not paths or None in paths:
             return []
-        item = Nautilus.MenuItem(name="Symbolon::send", label="Send to phone")
-        item.connect("activate", lambda _: subprocess.Popen(["symbolon", "send", *paths]))
-        return [item]
+        items = []
+        for command, label in (("send", "Send to phone"), ("share", "Share by QR code")):
+            item = Nautilus.MenuItem(name=f"Symbolon::{command}", label=label)
+            item.connect("activate", lambda _, command=command: subprocess.Popen(["symbolon", command, *paths]))
+            items.append(item)
+        return items

@@ -56,9 +56,27 @@ private:
     uint64_t m_writeCount = 0;
 };
 
+// A connection of somebody who does not speak the protocol above, such as a browser. Blocks as well.
+class PlainSocket {
+public:
+    explicit PlainSocket(int fd) : m_fd(fd) {}
+    ~PlainSocket();
+    PlainSocket(const PlainSocket &) = delete;
+
+    qint64 read(char *out, qint64 most);  // 0 or less if nothing more comes
+    bool write(QByteArrayView data);
+    void setTimeout(int seconds);         // for both directions
+    void finish();                        // nothing more will be written; waits a moment until the other side has it all
+    void shutdown();                      // from any thread
+
+private:
+    const int m_fd;
+};
+
 class ChannelServer : public QObject {
     Q_OBJECT
 public:
+    using WebHandler = std::function<void(PlainSocket &, const QString &address)>;
     // Both run in a thread of their own; when they return, the connection is closed.
     using StreamHandler = std::function<void(SecureSocket &)>;
     using PhoneStreamHandler = std::function<void(const Id &phone, const Message &request, SecureSocket &)>;
@@ -70,6 +88,8 @@ public:
     void stop();
     void setDevices(const std::vector<Device> &devices);
     void setPhoneStreamHandler(PhoneStreamHandler handler) { m_phoneStream = std::move(handler); }
+    // Browsers knock on the same port, so that one gap in a firewall is enough. Both before start().
+    void setWebHandler(WebHandler handler) { m_web = std::move(handler); }
 
     void send(const Id &phone, const QJsonObject &body, const QByteArray &blob = {});
     // Asks the phone for an extra connection. `failed` is called instead (in any thread) if none comes.
@@ -110,8 +130,10 @@ private:
     std::thread m_acceptor;
     std::list<Worker> m_workers;  // accept thread only
     PhoneStreamHandler m_phoneStream;
+    WebHandler m_web;
 
     std::mutex m_mutex;           // for everything below
+    std::list<std::weak_ptr<PlainSocket>> m_browsers;
     std::vector<Device> m_devices;
     std::map<Id, std::shared_ptr<Control>> m_controls;
     std::map<uint32_t, Ticket> m_tickets;

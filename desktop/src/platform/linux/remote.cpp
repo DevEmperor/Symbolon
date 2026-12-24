@@ -7,6 +7,7 @@
 #include "phonefiles.h"
 #include "share.h"
 #include "transfers.h"
+#include "webshare.h"
 
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -51,7 +52,8 @@ QString Remote::help()
         "                     Shows a notification on the phone that stays there\n"
         "  run COMMAND...     Runs a command here and tells the phone when it has ended\n"
         "  note TEXT          Writes a note that is on this PC and on the phones\n"
-        "  screen             Shows the screen of the phone in a window\n");
+        "  screen             Shows the screen of the phone in a window\n"
+        "  share [FILE...]    Shares files with any device, by a QR code\n");
 }
 
 int Remote::run(const QStringList &command)
@@ -215,6 +217,21 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
     if (name == QLatin1String("note") && !rest.isEmpty()) {
         // also without a phone
         m_app->notes()->add(rest.join(u' '), QStringLiteral("amber"));
+        return 0;
+    }
+
+    if (name == QLatin1String("share")) {
+        QList<QUrl> files;
+        for (const QString &argument : rest) {
+            const QUrl url = QUrl::fromUserInput(argument, folder, QUrl::AssumeLocalFile);
+            if (!url.isLocalFile() || !QFileInfo::exists(url.toLocalFile())) {
+                answer = QStringLiteral("%1 does not exist.\n").arg(argument);
+                return 1;
+            }
+            files += url;
+        }
+        m_app->web()->add(files);
+        m_app->showPage(QStringLiteral("share"));
         return 0;
     }
 

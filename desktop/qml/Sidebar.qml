@@ -140,7 +140,7 @@ Item {
     Flickable {
         id: middle
         // in a low window the entries move together a little, so that all of them can be seen
-        readonly property real entry: Math.max(32, Math.min(38, (height - 3 * gap - 15 * 2) / 12))
+        readonly property real entry: Math.max(32, Math.min(38, (height - 3 * gap - 16 * 2) / 13))
         readonly property real gap: height < 520 ? 4 : 10
         anchors { left: parent.left; right: parent.right; top: searchButton.bottom; topMargin: 10; bottom: last.top; bottomMargin: 6 }
         contentHeight: entries.height
@@ -160,6 +160,7 @@ Item {
             NavItem { page: "files"; text: "Files"; iconName: "folder"; narrow: sidebar.narrow; implicitHeight: middle.entry }
             NavItem { page: "clipboard"; text: "Clipboard"; iconName: "clipboard"; narrow: sidebar.narrow; implicitHeight: middle.entry }
             NavItem { page: "notes"; text: "Notes"; iconName: "note"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "share"; text: "Share"; iconName: "qr"; narrow: sidebar.narrow; implicitHeight: middle.entry }
             Item { width: 1; height: middle.gap }
             NavItem { page: "control"; text: "Screen"; iconName: "phone"; narrow: sidebar.narrow; implicitHeight: middle.entry }
             NavItem { page: "apps"; text: "Apps"; iconName: "grid"; narrow: sidebar.narrow; implicitHeight: middle.entry }

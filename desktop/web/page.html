@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-version="{{version}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<title>{{name}} shares with you</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: Commissioner; font-weight: 400; src: url(font/400); font-display: swap }
+@font-face { font-family: Commissioner; font-weight: 600; src: url(font/600); font-display: swap }
+:root {
+  --ground: #f4f2f1; --card: #fefdfd; --tile: #f0eeed; --line: #dbd6d4; --pc: #d0e0ef; --phone: #fad8c7; --text: #161312; --dim: #534f4d;
+  --pc-mark: #2e597c; --phone-mark: #7b4529; --soft: #fee2df; --accent: #bc1f2b; --fill: #d53c40; --over: #c32831; --good: #006e35; --warn: #7b5100;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #14100f; --card: #201c1b; --tile: #2c2827; --line: #3d3938; --pc: #182d3f; --phone: #3f2315; --text: #f2edeb; --dim: #c3bebc;
+    --pc-mark: #92c0e8; --phone-mark: #e9aa8c; --soft: #4f1a19; --accent: #ff817c; --good: #72cf8e; --warn: #e6b061;
+  }
+}
+* { box-sizing: border-box; margin: 0 }
+body { background: var(--ground); color: var(--text); font: 17px/1.4 Commissioner, system-ui, sans-serif; padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) }
+main { max-width: 600px; margin: 0 auto; display: grid; gap: 14px }
+main > * { min-width: 0 }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.token { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 124px }
+.token > svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: none; border-radius: 24px }
+.token div { position: relative; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 0 26px 0 14px; min-width: 0; font-weight: 600; text-align: center }
+.token div + div { padding: 0 14px 0 26px }
+.token span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+h1 { font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; padding: 8px 4px 0 }
+h2 { font-size: 16px; font-weight: 600; padding: 10px 4px 0 }
+.group { display: grid; gap: 3px }
+.row { display: grid; grid-template-columns: 48px 1fr 24px; align-items: center; gap: 14px; background: var(--card); color: inherit; text-decoration: none; padding: 11px 16px 11px 11px; border-radius: 6px }
+.row:first-child { border-top-left-radius: 20px; border-top-right-radius: 20px }
+.row:last-child { border-bottom-left-radius: 20px; border-bottom-right-radius: 20px }
+a.row:active { background: var(--tile) }
+@media (hover: hover) { a.row:hover { background: var(--tile) } }
+.plate { width: 48px; height: 48px; border-radius: 13px; background: var(--pc); color: var(--pc-mark); display: grid; place-content: center; overflow: hidden }
+.plate img { width: 48px; height: 48px; object-fit: cover }
+.said { min-width: 0 }
+.said b { display: block; font-weight: 400; overflow-wrap: anywhere }
+.said small { font-size: 14px; color: var(--dim) }
+.row > svg { color: var(--accent) }
+.main { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; border: 0; border-radius: 17px; background: var(--fill); color: #fff; font: 600 17px Commissioner, system-ui, sans-serif; text-decoration: none; cursor: pointer; padding: 10px 18px }
+.main:hover { background: var(--over) }
+.quiet { background: var(--soft); color: var(--accent) }
+.quiet:hover { background: var(--soft) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.words { background: var(--card); border-radius: 20px; padding: 16px; display: grid; gap: 12px }
+pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; user-select: text; -webkit-user-select: text }
+.drop { background: var(--phone); color: var(--phone-mark); border-radius: 20px; padding: 20px 16px; display: grid; justify-items: center; gap: 12px; text-align: center }
+.drop p { color: var(--text) }
+.drop.over { outline: 3px dashed var(--phone-mark); outline-offset: -8px }
+progress { appearance: none; width: 100%; height: 5px; border: 0; border-radius: 3px; background: var(--tile); overflow: hidden; display: block; margin-top: 6px }
+progress::-webkit-progress-bar { background: var(--tile) }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 3px }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 3px }
+.up .plate { background: var(--phone); color: var(--phone-mark) }
+.failed small { color: var(--warn) }
+.done > svg { color: var(--good) }
+.hint { color: var(--dim); font-size: 14px; padding: 4px; text-align: center }
+[hidden] { display: none !important }
+#over { position: fixed; inset: 0; background: var(--ground); display: grid; place-content: center; text-align: center; padding: 24px; gap: 8px }
+</style>
+<main>
+  <div class="token" role="img" aria-label="{{name}} and this device">
+    <svg viewBox="0 0 600 124" preserveAspectRatio="none">
+      <path fill="var(--pc)" d="M0 0H291L306 21 293 45 311 66 295 90 304 108 296 124H0Z"/>
+      <path fill="var(--phone)" d="M600 0H294L309 21 296 45 314 66 298 90 307 108 299 124H600Z"/>
+    </svg>
+    <div style="color:var(--pc-mark)"><svg width="34" height="34" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2.5"/><path d="M12 16.5V20M8.5 20h7"/></svg><span style="color:var(--text)">{{name}}</span></div>
+    <div style="color:var(--phone-mark)"><svg width="34" height="34" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.8"/><path d="M11 18.5h2"/></svg><span style="color:var(--text)">This device</span></div>
+  </div>
+  <h1>{{title}}</h1>
+  {{text}}
+  {{items}}
+  {{upload}}
+  <p class="hint">Only devices in this network can open this page, for as long as the PC shares it</p>
+</main>
+<div id="over" hidden><h1>{{name}} has stopped sharing</h1><p>Ask for a new link there</p></div>
+<script>
+const $ = id => document.getElementById(id), root = document.documentElement
+let running = 0, misses = 0
+const icons = {
+  file: '<path d="M13.5 3H7.5A2.5 2.5 0 0 0 5 5.500v13A2.500 2.500 0 0 0 7.500 21h9a2.500 2.500 0 0 0 2.500-2.500V8.500z"/><path d="M13.500 3v5.500H19"/>',
+  check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', warning: '<path d="M12 8v5M12 16.500v.1"/><circle cx="12" cy="12" r="9"/>', close: '<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>'
+}
+const icon = (name, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${icons[name]}</svg>`
+const size = n => n < 1000 ? n + ' bytes' : n < 1e6 ? (n / 1e3).toFixed(0) + ' kB' : n < 1e9 ? (n / 1e6).toFixed(1) + ' MB' : (n / 1e9).toFixed(2) + ' GB'
+
+if ($('copy')) $('copy').onclick = async () => {
+  const words = $('words'), said = $('copy').lastElementChild
+  let done = false
+  try { await navigator.clipboard.writeText(words.textContent); done = true } catch {
+    // browsers only offer the new way to encrypted pages
+    const field = document.createElement('textarea')
+    field.value = words.textContent
+    field.readOnly = true
+    field.style.cssText = 'position:fixed;top:0;opacity:0'
+    document.body.append(field)
+    field.select()
+    field.setSelectionRange(0, field.value.length)
+    done = document.execCommand('copy')
+    field.remove()
+    if (!done) getSelection().selectAllChildren(words)
+  }
+  said.textContent = done ? 'Copied' : 'Selected, now copy it'
+  setTimeout(() => said.textContent = 'Copy the text', 2500)
+}
+
+const queue = []
+function send(files) {
+  for (const file of files) {
+    const row = document.createElement('div')
+    row.className = 'row up'
+    row.innerHTML = `<span class="plate">${icon('file')}</span><span class="said"><b></b><small>Waits</small></span><span></span>`
+    row.querySelector('b').textContent = file.name
+    $('sent').append(row)
+    queue.push({ file, row })
+  }
+  next()
+}
+function next() {
+  if (running >= 2 || !queue.length) return
+  const { file, row } = queue.shift(), said = row.querySelector('small'), sign = row.lastElementChild
+  ++running
+  const bar = document.createElement('progress')
+  bar.max = 1
+  bar.value = 0
+  row.querySelector('.said').append(bar)
+  const request = new XMLHttpRequest()
+  const over = (good, words) => {
+    --running
+    bar.remove()
+    row.classList.add(good ? 'done' : 'failed')
+    said.textContent = words
+    sign.outerHTML = icon(good ? 'check' : 'warning')
+    next()
+  }
+  request.open('POST', 'up?name=' + encodeURIComponent(file.name))
+  request.upload.onprogress = e => { bar.value = e.loaded / Math.max(1, e.total); said.textContent = size(e.loaded) + ' of ' + size(e.total) }
+  request.onload = () => over(request.status === 200, request.status === 200 ? size(file.size) + ', sent' : request.responseText || 'It did not work')
+  request.onerror = () => over(false, 'The connection was lost')
+  request.send(file)
+  next()
+}
+if ($('pick')) {
+  $('pick').onclick = () => $('files').click()
+  $('files').onchange = e => { send(e.target.files); e.target.value = '' }
+  const drop = $('drop')
+  addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over') })
+  addEventListener('dragleave', e => { if (!e.relatedTarget) drop.classList.remove('over') })
+  addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); send([...e.dataTransfer.files]) })
+}
+addEventListener('beforeunload', e => { if (running) e.preventDefault() })
+
+// what is new on the PC appears here as well
+async function look() {
+  if (document.hidden) return
+  try {
+    const answer = await fetch('state', { cache: 'no-store' })
+    misses = 0
+    if (answer.status === 404) $('over').hidden = false
+    else if ((await answer.json()).version != root.dataset.version && !running && !queue.length && !document.querySelector('.up')) location.reload()
+  } catch { if (++misses === 3 && !running) $('over').hidden = false }
+}
+setInterval(look, 4000)
+document.addEventListener('visibilitychange', look)
+</script>
+</html>

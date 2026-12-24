@@ -73,7 +73,7 @@ Window {
             active: !window.pairing
             readonly property var pages: ({
                 overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", calls: "CallsPage.qml", photos: "PhotosPage.qml", files: "FilesPage.qml",
-                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", apps: "AppsPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", notes: "NotesPage.qml", settings: "SettingsPage.qml"
+                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", apps: "AppsPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", notes: "NotesPage.qml", share: "SharePage.qml", settings: "SettingsPage.qml"
             })
             // "settings/look" is a part of "settings"
             source: window.pairing ? "" : pages[app.page.split("/")[0]] ?? "HomePage.qml"
@@ -152,12 +152,14 @@ Window {
         DropArea {
             id: drop
             anchors.fill: parent
-            enabled: !window.pairing && app.current.connected
+            enabled: !window.pairing && (app.current.connected || app.page === "share")
             keys: ["text/uri-list"]
             // into the folder that is open, or simply to the phone
             readonly property bool intoFolder: app.page === "files" && app.current && app.current.files.path.length > 0
             onDropped: event => {
                 event.acceptProposedAction()
+                if (app.page === "share")
+                    return web.add(event.urls)
                 if (app.page === "apps")
                     return app.current.apps.install(event.urls)
                 if (intoFolder)
@@ -176,7 +178,7 @@ Window {
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             Text {
                 anchors.centerIn: parent
-                text: !app.current ? "" : app.page === "apps" ? "Install on " + app.current.name : drop.intoFolder ? "Copy to " + app.current.files.path.split("/").pop() : "Send to " + app.current.name
+                text: app.page === "share" ? "Share with any device" : !app.current ? "" : app.page === "apps" ? "Install on " + app.current.name : drop.intoFolder ? "Copy to " + app.current.files.path.split("/").pop() : "Send to " + app.current.name
                 textFormat: Text.PlainText
                 color: Theme.text
                 font.pixelSize: 21

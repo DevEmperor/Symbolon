@@ -28,7 +28,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "asked_pictures", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "asked_pictures", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
 IN_VM = ["device_camera", "device_pad"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -964,6 +964,117 @@ def asked_pictures(pc, phone, desktop):
 
     phone.say("picture-asked", how="off")
     expect(until(lambda: "switched off" in news()), "a phone that does not allow it says so")
+
+
+def web_share(pc, phone, desktop):
+    folder = os.path.join(pc.folder, "things")
+    os.makedirs(folder + "/trip/day one")
+    big = os.urandom(3_000_000)
+    odd = "Grüße \"x\" & <b>.txt"
+    for name, data in (("photo.png", PNG), ("film.mp4", big), (odd, b"hello"), ("trip/a.txt", b"A" * 1000), ("trip/day one/ß.txt", b""), ("trip/large.bin", os.urandom(9_000_000))):
+        with open(f"{folder}/{name}", "wb") as file:
+            file.write(data)
+
+    def ask(verb, path, body=None, **headers):
+        line = http.client.HTTPConnection("127.0.0.1", channel.PORT, timeout=20)
+        line.request(verb, path, body, {k.replace("_", "-"): v for k, v in headers.items()})
+        answer = line.getresponse()
+        data = answer.read()
+        line.close()
+        return answer.status, data, answer.headers
+
+    expect(ask("GET", "/")[0] == 404, "without sharing there is nothing")
+    code, _ = pc.command("share", f"{folder}/photo.png", f"{folder}/film.mp4", f"{folder}/{odd}", f"{folder}/trip")
+    expect(code == 0 and pc.read("web", "on") and pc.read("app", "page") == "share", "the command line shares files and shows the code")
+    link = pc.read("web", "link")
+    root = "/" + link.split("/", 3)[3]
+    expect(link.startswith("http://") and len(root) == 24 and root.endswith("/"), f"the link has a long secret: {len(root)}")
+    expect(pc.command("share", "nothing.txt")[0] == 1, "a file that does not exist is refused")
+
+    status, body, headers = ask("GET", root)
+    text = body.decode()
+    expect(status == 200 and "photo.png" in text and "&lt;b&gt;.txt" in text and "<b>.txt" not in text and "default-src 'none'" in headers["Content-Security-Policy"], "the page shows the files, and names cannot do any harm")
+    expect("{{" not in text and "Download everything" in text and "Choose files" not in text, "and is complete")
+    for wrong in ("/", "/x/", root[:-2] + "x/", root[:12] + "/", root + "file/99/x", root + "file/1x/../../etc/passwd", root + "../../etc/passwd", root + "font/1"):
+        expect(ask("GET", wrong)[0] == 404, f"nothing at …{wrong[-14:]}")
+    expect(ask("GET", root[:-1])[0] == 301, "the slash at the end is not needed")
+    links = {m[1]: m[0] for m in re.findall(r'href="(file/\d+/([^"]+))"', text)}
+    status, data, headers = ask("GET", root + links["film.mp4"])
+    expect(status == 200 and data == big and headers["Content-Type"] == "video/mp4" and headers["Content-Disposition"].startswith("attachment"), "a file arrives as it is")
+    status, data, headers = ask("GET", root + links["film.mp4"], Range="bytes=1000000-")
+    expect(status == 206 and data == big[1000000:] and headers["Content-Range"] == "bytes 1000000-2999999/3000000", "an interrupted download goes on")
+    expect(ask("GET", root + links["film.mp4"], Range="bytes=-10")[1] == big[-10:] and ask("GET", root + links["film.mp4"], Range="bytes=5-9")[1] == big[5:10] and ask("GET", root + links["film.mp4"], Range="bytes=3000000-")[0] == 416, "in every way")
+    expect(ask("HEAD", root + links["film.mp4"])[1] == b"" and ask("HEAD", root + links["film.mp4"])[2]["Content-Length"] == "3000000", "or only its length")
+    name = next(k for k in links if k.startswith("Gr"))
+    status, data, headers = ask("GET", root + links[name])
+    expect(status == 200 and data == b"hello" and "filename*=UTF-8''Gr%C3%BC%C3%9Fe" in headers["Content-Disposition"], "umlauts in names")
+    small = ask("GET", root + "small/1")
+    expect(small[0] == 200 and small[1][:2] == b"\xff\xd8", "pictures have a small picture")
+
+    def unpack(data):
+        import io
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(data)) as packed:
+            return packed.testzip(), {i.filename: packed.read(i) for i in packed.infolist()}
+    status, data, headers = ask("GET", root + links["trip.zip"])
+    broken, inside = unpack(data)
+    expect(status == 200 and len(data) == int(headers["Content-Length"]) and broken is None and sorted(inside) == ["trip/a.txt", "trip/day one/ß.txt", "trip/large.bin"] and len(inside["trip/large.bin"]) == 9_000_000, f"a folder comes as a ZIP: {sorted(inside)}")
+    broken, inside = unpack(ask("GET", root + "all")[1])
+    expect(broken is None and len(inside) == 6 and inside["film.mp4"] == big and odd in inside, "and everything at once as well")
+    with open(pc.folder + "/x.zip", "wb") as file:
+        file.write(ask("GET", root + "all")[1])
+    tested = subprocess.run(["bsdtar", "-tf", pc.folder + "/x.zip"], capture_output=True, text=True)
+    expect(tested.returncode == 0 and "trip/large.bin" in tested.stdout, "another program can read it too")
+    visits = pc.read("web", "visits")
+    expect(any(v["name"] == "film.mp4" and v["state"] == "done" and "Another device" in v["detail"] for v in visits), "the PC shows what was taken")
+
+    # sending
+    expect(ask("POST", root + "up?name=a.txt", b"x")[0] == 403 and not os.path.exists(pc.downloads + "/a.txt"), "nobody can send anything that was not allowed")
+    before = json.loads(ask("GET", root + "state")[1])["version"]
+    pc.call("web", "setReceive", True)
+    expect(json.loads(ask("GET", root + "state")[1])["version"] > before and "Choose files" in ask("GET", root)[1].decode(), "the open page notices that it may send now")
+    agent = {"User_Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)"}
+    expect(ask("POST", root + "up?name=IMG%201.jpg", big, **agent)[0] == 200 and open(pc.downloads + "/IMG 1.jpg", "rb").read() == big, "a file comes from a browser")
+    expect(until(lambda: "From: iPhone" in (desktop.notifications.find("IMG 1.jpg") or {}).get("body", "")), "a notification says from where")
+    expect(ask("POST", root + "up?name=IMG%201.jpg", b"other", **agent)[0] == 200 and open(pc.downloads + "/IMG 1 (2).jpg", "rb").read() == b"other", "nothing is overwritten")
+    ask("POST", root + "up?name=..%2F..%2Fevil.sh", b"1"), ask("POST", root + "up?name=%2Fetc%2Fevil2", b"1"), ask("POST", root + "up?name=..%5C.bashrc", b"1"), ask("POST", root + "up?name=", b"1")
+    expect(sorted(os.listdir(pc.downloads)) == ["IMG 1 (2).jpg", "IMG 1.jpg", "bashrc", "evil.sh", "evil2", "file"], f"names lead nowhere else: {sorted(os.listdir(pc.downloads))}")
+    expect(ask("POST", root + "up?name=empty", b"")[0] == 200 and os.path.getsize(pc.downloads + "/empty") == 0, "also an empty one")
+    expect(ask("POST", root + "up?name=huge", b"", Content_Length=str(10**16))[0] == 507, "too large for the disk")
+    half = socket.create_connection(("127.0.0.1", channel.PORT), 5)
+    half.sendall(f"POST {root}up?name=half HTTP/1.1\r\nContent-Length: 1000\r\n\r\n".encode() + b"x" * 500)
+    until(lambda: os.path.exists(pc.downloads + "/half.part"))
+    half.close()
+    expect(until(lambda: not os.path.exists(pc.downloads + "/half.part")) and not os.path.exists(pc.downloads + "/half"), "half a file does not stay")
+    for rubbish in (b"GET \r\n\r\n", b"GET / HTTP/1.1\r\n" + b"x" * 20000, b"POST / HTTP/1.1\r\nContent-Length: -5\r\n\r\n", b"GET " + root.encode() + b"%00%ff HTTP/1.1\r\n\r\n"):
+        line = socket.create_connection(("127.0.0.1", channel.PORT), 5)
+        line.sendall(rubbish)
+        line.recv(100)
+        line.close()
+    expect(pc.read("web", "on"), "rubbish does no harm")
+    pc.command("test-shot", "share", pc.folder + "/share.png", "900", "700")
+
+    # text, and the end
+    pc.call("web", "setText", "the password is <script>alert(1)</script>")
+    page = ask("GET", root)[1].decode()
+    expect("&lt;script&gt;alert(1)" in page and "<script>alert" not in page, "a text is shown as it is")
+    slow = socket.create_connection(("127.0.0.1", channel.PORT), 5)
+    slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    slow.sendall(f"GET {root}all HTTP/1.1\r\n\r\n".encode())
+    slow.recv(100)
+    expect(until(lambda: any(v["state"] == "running" for v in pc.read("web", "visits"))), "a download is under way")
+    pc.call("web", "stop")
+    expect(not pc.read("web", "on") and ask("GET", root)[0] == 404 and ask("POST", root + "up?name=late", b"x")[0] == 404, "when it is over, the link is dead")
+    while slow.recv(1 << 20):
+        pass
+    slow.close()
+    expect(until(lambda: not any(v["state"] == "running" for v in pc.read("web", "visits"))), "and what was under way stops")
+    pc.call("web", "start")
+    expect(pc.read("web", "link") != link and len(pc.read("web", "items")) == 4 and ask("GET", root)[0] == 404, "sharing again makes a new link")
+    pc.call("web", "clear")
+    expect(not pc.read("web", "on") and pc.read("web", "items") == [], "everything can be thrown away")
+    phone.say("ping")
+    expect(pc.read("phone", "connected"), "the phone has not noticed anything")
 
 
 def photo_backup(pc, phone, desktop):
