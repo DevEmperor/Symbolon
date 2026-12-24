@@ -61,10 +61,30 @@ void VideoView::setSource(QObject *source)
     emit sourceChanged();
 }
 
+void VideoView::setStill(const QString &still)
+{
+    if (still == m_still)
+        return;
+    m_still = still;
+    m_stillPicture = QImage::fromData(QByteArray::fromBase64(QStringView(still).mid(still.indexOf(u',') + 1).toLatin1())).convertToFormat(QImage::Format_RGB32);
+    renew();
+    emit stillChanged();
+}
+
+// A still one fills the area, whatever its shape is.
+QImage VideoView::picture() const
+{
+    if (m_source)
+        return m_source->picture();
+    const QSize size = m_stillPicture.isNull() ? QSize() : QSizeF(width(), height()).scaled(m_stillPicture.size(), Qt::KeepAspectRatio).toSize();
+    return size.isEmpty() || size == m_stillPicture.size() ? m_stillPicture
+                                                          : m_stillPicture.copy((m_stillPicture.width() - size.width()) / 2, (m_stillPicture.height() - size.height()) / 2, size.width(), size.height());
+}
+
 void VideoView::renew()
 {
     m_changed = true;
-    const bool ready = m_source && !m_source->picture().isNull();
+    const bool ready = !picture().isNull();
     if (ready != m_ready) {
         m_ready = ready;
         emit readyChanged();
@@ -99,7 +119,7 @@ void VideoView::cutCorners(QImage &image, int radius)
 QSGNode *VideoView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
     auto *node = static_cast<QSGImageNode *>(old);
-    QImage image = m_source ? m_source->picture() : QImage();
+    QImage image = picture();
     if (image.isNull() || width() <= 0 || height() <= 0) {
         delete node;
         return nullptr;
@@ -113,7 +133,9 @@ QSGNode *VideoView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         node->setMipmapFiltering(QSGTexture::Linear);
         m_changed = true;
     }
-    if (std::exchange(m_changed, false) || radius != std::exchange(m_cut, radius)) {
+    // all three have to be remembered; the size of a still one changes with the window
+    const bool changed = std::exchange(m_changed, false), cut = radius != std::exchange(m_cut, radius), shape = image.size() != std::exchange(m_size, image.size());
+    if (changed || cut || shape) {
         const QSizeF size = image.size();
         QQuickWindow::CreateTextureOptions options = QQuickWindow::TextureHasMipmaps;
         if (radius > 0) {
@@ -124,8 +146,7 @@ QSGNode *VideoView::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         }
         node->setTexture(window()->createTextureFromImage(image, options));
         node->setSourceRect(QRectF(QPointF(0, 0), size));
-    }
-    node->setTextureCoordinatesTransform(m_mirrored ? QSGImageNode::MirrorHorizontally : QSGImageNode::NoTransform);
+    }    node->setTextureCoordinatesTransform(m_mirrored ? QSGImageNode::MirrorHorizontally : QSGImageNode::NoTransform);
     node->setRect(boundingRect());
     return node;
 }

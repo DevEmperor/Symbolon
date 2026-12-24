@@ -54,16 +54,19 @@ Item {
         Item {
             id: glass
             anchors { fill: parent; margins: stage.rim }
-            Picture {
-                // its own corners would reach beyond the body
+            Rectangle {
                 anchors.fill: parent
-                visible: !stage.live
-                clip: true
+                visible: !stage.live && !background.ready
                 radius: body.corner
-                ground: body.color
-                source: stage.phone.wallpaper
-                placeholder: Theme.phoneTile
-                cache: false
+                color: Theme.phoneTile
+            }
+            VideoView {
+                // not a Picture: the corners of a very round phone would reach beyond its body
+                id: background
+                anchors.fill: parent
+                visible: !stage.live && ready
+                still: stage.phone.wallpaper
+                radius: body.corner
             }
             VideoView {
                 id: video
@@ -74,7 +77,7 @@ Item {
             }
             Rectangle {
                 // a smooth edge around the picture
-                visible: stage.live && stage.drawn
+                visible: stage.drawn && (stage.live || background.ready)
                 anchors { fill: parent; margins: -2 }
                 radius: body.corner + 2
                 color: "transparent"
