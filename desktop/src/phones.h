@@ -19,6 +19,7 @@ class Messages;
 class Notifier;
 class PcScreen;
 class Phone;
+class Gallery;
 class PhoneApps;
 class PhoneCamera;
 class PhoneCast;
@@ -36,6 +37,7 @@ struct Services {
     bool dryRun = false;                              // tests: nothing outside of the program may change
     std::function<void(const QString &)> note;        // tests: what would have happened
     std::function<void(const QString &)> copy;        // puts a text on the clipboard of this PC
+    std::function<void(const QString &, const QByteArray &)> copyFile;  // a file, and what it shows as a PNG
     std::function<void(Phone *, const QString &)> showPage;  // opens the window
     std::function<bool()> quiet;                             // no pop-ups at the moment
     std::function<void(const QString &, bool)> holdMusic;    // pauses what is playing while this phone is in a call, and goes on with it
@@ -98,6 +100,7 @@ class Phone : public QObject {
     Q_PROPERTY(QObject *microphone READ microphoneObject CONSTANT)
     Q_PROPERTY(QObject *pcScreen READ pcScreenObject CONSTANT)
     Q_PROPERTY(QObject *apps READ appsObject CONSTANT)
+    Q_PROPERTY(QObject *photos READ photosObject CONSTANT)
 
 public:
     Phone(const Services &services, const Id &id, QString name, QObject *parent);
@@ -125,6 +128,7 @@ public:
     QObject *microphoneObject() const;
     QObject *pcScreenObject() const;
     QObject *appsObject() const;
+    QObject *photosObject() const;
 
     const Id &id() const { return m_id; }
     QString hexId() const { return toHex(m_id); }
@@ -202,6 +206,7 @@ private:
     PhoneCast *m_microphone;
     PcScreen *m_pcScreen;
     PhoneApps *m_apps;
+    Gallery *m_photos;
 };
 
 class Phones : public QObject {

@@ -23,7 +23,7 @@ namespace symbolon {
 
 namespace {
 std::mutex thumbMutex;
-QHash<QString, std::weak_ptr<PhoneDisk>> thumbDisks;
+QHash<QString, std::pair<std::weak_ptr<PhoneDisk>, std::weak_ptr<PhoneDisk>>> thumbDisks;  // for small and for large pictures
 
 QJsonObject question(const char *op, const QString &path) { return {{QStringLiteral("op"), QLatin1StringView(op)}, {QStringLiteral("path"), path}}; }
 
@@ -73,25 +73,12 @@ void download(PhoneDisk &disk, const QList<Remote> &files, const QString &folder
         if (!tops.contains(top) || !wanted.contains(u'/'))
             tops[top] = freeName(folder, top);
         const QString path = folder + u'/' + tops[top] + wanted.mid(top.size());
-        QDir().mkpath(QFileInfo(path).path());
-        QFile file(path + QStringLiteral(".part"));
-        if (!file.open(QIODevice::WriteOnly))
-            return job.finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The folder %1 cannot be written").arg(folder));
-        bool written = true;
-        QString error = disk.read(entry.path, 0, -1, [&](View piece) {
-            written = file.write(reinterpret_cast<const char *>(piece.data()), static_cast<qint64>(piece.size())) == static_cast<qint64>(piece.size());
-            job.done += static_cast<qint64>(piece.size());
-            return written && job.state == TransferJob::Running;
+        const QString error = disk.save(entry.path, path, entry.time, [&job](qint64 length) {
+            job.done += length;
+            return job.state == TransferJob::Running;
         });
-        if (!written || !file.flush())
-            error = QCoreApplication::translate("Transfer", "There is not enough space on the PC");
-        if (entry.time > 0)
-            file.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.time), QFileDevice::FileModificationTime);
-        file.close();
-        if (!error.isEmpty() || !file.rename(path)) {
-            file.remove();
+        if (!error.isEmpty())
             return job.finish(TransferJob::Failed, error);
-        }
         const std::scoped_lock lock(job.mutex);
         job.paths += path;
         if (const QString first = folder + u'/' + tops[top]; !job.entries.contains(first))
@@ -156,16 +143,11 @@ bool isPicture(const QString &name)
     };
     return kinds.contains(name.section(u'.', -1).toLower());
 }
-
-bool isVideo(const QString &name)
-{
-    static const QStringList kinds = {QStringLiteral("mp4"), QStringLiteral("mkv"), QStringLiteral("webm"), QStringLiteral("3gp"), QStringLiteral("mov")};
-    return kinds.contains(name.section(u'.', -1).toLower());
-}
 }  // namespace
 
 PhoneFiles::PhoneFiles(Phone *phone)
-    : Feature(phone), m_disk(std::make_shared<PhoneDisk>(m_services.channel, phone->id())), m_thumbs(std::make_shared<PhoneDisk>(m_services.channel, phone->id()))
+    : Feature(phone), m_disk(std::make_shared<PhoneDisk>(m_services.channel, phone->id())), m_thumbs(std::make_shared<PhoneDisk>(m_services.channel, phone->id())),
+      m_pictures(std::make_shared<PhoneDisk>(m_services.channel, phone->id()))
 {
     m_pool.setMaxThreadCount(1);
     m_transferPool.setMaxThreadCount(2);
@@ -173,13 +155,12 @@ PhoneFiles::PhoneFiles(Phone *phone)
     m_pool.setExpiryTimeout(10'000);
     m_transferPool.setExpiryTimeout(10'000);
     const std::scoped_lock lock(thumbMutex);
-    thumbDisks[phone->hexId()] = m_thumbs;
+    thumbDisks[phone->hexId()] = {m_thumbs, m_pictures};
 }
 
 PhoneFiles::~PhoneFiles()
 {
-    m_disk->close();
-    m_thumbs->close();
+    disconnected();
     m_pool.clear();
     m_transferPool.clear();
     for (QObject *object : m_phone->transfers()->list())
@@ -188,16 +169,18 @@ PhoneFiles::~PhoneFiles()
     m_transferPool.waitForDone();
 }
 
-std::shared_ptr<PhoneDisk> PhoneFiles::thumbDisk(const QString &phone)
+std::shared_ptr<PhoneDisk> PhoneFiles::thumbDisk(const QString &phone, bool large)
 {
     const std::scoped_lock lock(thumbMutex);
-    return thumbDisks.value(phone).lock();
+    const auto disks = thumbDisks.value(phone);
+    return (large ? disks.second : disks.first).lock();
 }
 
 void PhoneFiles::disconnected()
 {
     m_disk->close();
     m_thumbs->close();
+    m_pictures->close();
 }
 
 void PhoneFiles::work(std::function<void()> task)
@@ -232,7 +215,7 @@ void PhoneFiles::begin()
                 if (m_places.isEmpty()) {
                     m_error = answer[QStringLiteral("error")].toString();
                     emit changed();
-                } else if (m_path.isEmpty() && !m_photos) {
+                } else if (m_path.isEmpty()) {
                     open(m_places.first().toMap()[QStringLiteral("path")].toString());
                 }
             });
@@ -242,58 +225,36 @@ void PhoneFiles::begin()
     }
 }
 
-void PhoneFiles::loadLatest()
+QString PhoneFiles::thumb(const QString &phone, const QString &path)
 {
-    if (!m_phone->connected())
-        return;
-    work([this, disk = m_disk, phone = m_phone->hexId()] {
-        const QJsonObject answer = disk->ask({{QStringLiteral("op"), QStringLiteral("recent")}, {QStringLiteral("count"), 12}});
-        QVariantList latest;
-        for (const QJsonValue value : answer[QStringLiteral("entries")].toArray()) {
-            const QString path = value[QStringLiteral("path")].toString();
-            latest.append(QVariantMap{
-                {QStringLiteral("name"), value[QStringLiteral("name")].toString()}, {QStringLiteral("path"), path}, {QStringLiteral("video"), isVideo(path)},
-                {QStringLiteral("thumb"), QStringLiteral("image://phone/%1/%2").arg(phone, QString::fromLatin1(QUrl::toPercentEncoding(path)))},
-            });
-        }
-        QMetaObject::invokeMethod(this, [this, latest] {
-            if (latest == m_latest)
-                return;
-            m_latest = latest;
-            emit latestChanged();
-        });
-    });
+    return QStringLiteral("image://phone/%1/%2").arg(phone, QString::fromLatin1(QUrl::toPercentEncoding(path)));
 }
 
-void PhoneFiles::open(const QString &path) { show(path, false); }
-void PhoneFiles::openPhotos() { show({}, true); }
-void PhoneFiles::refresh() { show(m_path, m_photos); }
+void PhoneFiles::open(const QString &path) { show(path); }
+void PhoneFiles::refresh() { show(m_path); }
 
-void PhoneFiles::show(const QString &path, bool photos)
+void PhoneFiles::show(const QString &path)
 {
     const int number = ++m_shown;
-    if (path != m_path || photos != m_photos) {
+    if (path != m_path) {
         m_path = path;
-        m_photos = photos;
         m_entries.clear();
         m_error.clear();
         emit changed();
     }
-    work([this, disk = m_disk, path, photos, number, phone = m_phone->hexId()] {
-        const QJsonObject answer = disk->ask(photos ? QJsonObject{{QStringLiteral("op"), QStringLiteral("recent")}, {QStringLiteral("count"), 600}} : question("list", path));
+    work([this, disk = m_disk, path, number, phone = m_phone->hexId()] {
+        const QJsonObject answer = disk->ask(question("list", path));
         QList<QJsonObject> found;
         for (const QJsonValue value : answer[QStringLiteral("entries")].toArray())
             found.append(value.toObject());
-        if (!photos) {
-            QCollator order;
-            order.setNumericMode(true);
-            order.setCaseSensitivity(Qt::CaseInsensitive);
-            std::ranges::sort(found, [&order](const QJsonObject &a, const QJsonObject &b) {
-                const bool folderA = a[QStringLiteral("folder")].toBool();
-                const bool folderB = b[QStringLiteral("folder")].toBool();
-                return folderA != folderB ? folderA : order.compare(a[QStringLiteral("name")].toString(), b[QStringLiteral("name")].toString()) < 0;
-            });
-        }
+        QCollator order;
+        order.setNumericMode(true);
+        order.setCaseSensitivity(Qt::CaseInsensitive);
+        std::ranges::sort(found, [&order](const QJsonObject &a, const QJsonObject &b) {
+            const bool folderA = a[QStringLiteral("folder")].toBool();
+            const bool folderB = b[QStringLiteral("folder")].toBool();
+            return folderA != folderB ? folderA : order.compare(a[QStringLiteral("name")].toString(), b[QStringLiteral("name")].toString()) < 0;
+        });
         QVariantList entries;
         for (const QJsonObject &entry : std::as_const(found)) {
             const QString name = entry[QStringLiteral("name")].toString();
@@ -302,8 +263,8 @@ void PhoneFiles::show(const QString &path, bool photos)
             entries.append(QVariantMap{
                 {QStringLiteral("name"), name}, {QStringLiteral("path"), file}, {QStringLiteral("folder"), folder},
                 {QStringLiteral("size"), folder ? QString() : sizeText(entry[QStringLiteral("size")].toInteger())},
-                {QStringLiteral("time"), timeText(entry[QStringLiteral("time")].toInteger())}, {QStringLiteral("video"), isVideo(name)},
-                {QStringLiteral("thumb"), !folder && isPicture(name) ? QStringLiteral("image://phone/%1/%2").arg(phone, QString::fromLatin1(QUrl::toPercentEncoding(file))) : QString()},
+                {QStringLiteral("time"), timeText(entry[QStringLiteral("time")].toInteger())},
+                {QStringLiteral("thumb"), !folder && isPicture(name) ? thumb(phone, file) : QString()},
             });
         }
         const QString error = answer[QStringLiteral("ok")].toBool() ? QString() : answer[QStringLiteral("error")].toString();
@@ -375,7 +336,23 @@ void PhoneFiles::remove(const QStringList &paths)
 
 void PhoneFiles::fetch(const QStringList &paths) { get(paths, m_services.settings->downloadFolder(), false); }
 
+Transfer *PhoneFiles::fetchInto(const QStringList &paths, const QString &folder) { return get(paths, folder, false); }
+
+void PhoneFiles::fetchTo(const QStringList &paths)
+{
+    auto *dialog = new QFileDialog(nullptr, tr("Save on this PC"), m_services.settings->downloadFolder());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setFileMode(QFileDialog::Directory);
+    connect(dialog, &QFileDialog::fileSelected, this, [this, paths](const QString &folder) { get(paths, folder, false); });
+    dialog->open();
+}
+
 void PhoneFiles::openFile(const QString &path)
+{
+    borrow(path, [](const QString &copy) { openWithDesktop(QUrl::fromLocalFile(copy)); });
+}
+
+void PhoneFiles::borrow(const QString &path, std::function<void(const QString &)> done)
 {
     // a folder of its own for every file, so that names do not get in each other's way
     const QDir opened(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/opened"));
@@ -384,30 +361,32 @@ void PhoneFiles::openFile(const QString &path)
         if (now - old.toLongLong() > 24 * 3600 * 1000)
             QDir(opened.filePath(old)).removeRecursively();
     }
-    get({path}, opened.filePath(QString::number(now)), true);
+    const Transfer *transfer = get({path}, opened.filePath(QString::number(now)), true);
+    if (!transfer)
+        return;
+    connect(transfer, &Transfer::ended, this, [transfer, done = std::move(done)] {
+        if (transfer->state() == QLatin1String("done") && !transfer->paths().isEmpty())
+            done(transfer->paths().first());
+    });
 }
 
-void PhoneFiles::get(const QStringList &paths, const QString &folder, bool openAfterwards)
+Transfer *PhoneFiles::get(const QStringList &paths, const QString &folder, bool borrowed)
 {
     if (paths.isEmpty())
-        return;
-    if (!m_phone->connected())
-        return m_services.warn(tr("That did not work"), tr("%1 is not connected").arg(m_phone->name()));
+        return nullptr;
+    if (!m_phone->connected()) {
+        m_services.warn(tr("That did not work"), tr("%1 is not connected").arg(m_phone->name()));
+        return nullptr;
+    }
     const auto disk = std::make_shared<PhoneDisk>(m_services.channel, m_phone->id());
     const auto job = std::make_shared<TransferJob>();
     job->incoming = true;
-    job->quiet = openAfterwards;
+    job->quiet = borrowed;
     job->stop = [disk] { disk->close(); };
     for (const QString &path : paths)
         job->names += path.section(u'/', -1);
-    const Transfer *transfer = m_phone->transfers()->add(job);
-    if (openAfterwards) {
-        connect(transfer, &Transfer::ended, this, [transfer] {
-            if (transfer->state() == QLatin1String("done"))
-                transfer->open();
-        });
-    }
-    m_transferPool.start([disk, job, paths, folder, openAfterwards] {
+    Transfer *transfer = m_phone->transfers()->add(job);
+    m_transferPool.start([disk, job, paths, folder, borrowed] {
         QList<Remote> files;
         QString error;
         for (const QString &path : paths) {
@@ -429,13 +408,14 @@ void PhoneFiles::get(const QStringList &paths, const QString &folder, bool openA
             download(*disk, files, folder, *job);
         else
             job->finish(TransferJob::Failed, error);
-        if (openAfterwards) {
+        if (borrowed) {
             // it is only a copy; programs say so if somebody wants to change it
             const std::scoped_lock lock(job->mutex);
             for (const QString &path : std::as_const(job->paths))
                 QFile::setPermissions(path, QFileDevice::ReadOwner);
         }
     });
+    return transfer;
 }
 
 void PhoneFiles::chooseUpload()
@@ -465,7 +445,7 @@ void PhoneFiles::showInFileManager()
     QString path;
     for (const QVariant &place : std::as_const(m_places)) {
         const QString root = place.toMap()[QStringLiteral("path")].toString();
-        if (!m_photos && (m_path + u'/').startsWith(root + u'/'))
+        if ((m_path + u'/').startsWith(root + u'/'))
             path = place.toMap()[QStringLiteral("name")].toString() + m_path.sliced(root.size());
     }
     QUrl address;
@@ -510,6 +490,8 @@ void PhoneFiles::uploadInto(const QList<QUrl> &urls, const QString &folder)
 // --- small pictures ---------------------------------------------------------------------------------------
 
 namespace {
+constexpr int kSmall = 512;  // up to this size, Android has them ready
+
 class ThumbResponse : public QQuickImageResponse, public QRunnable {
 public:
     ThumbResponse(const QString &id, int size) : m_phone(id.section(u'/', 0, 0)), m_path(QUrl::fromPercentEncoding(id.section(u'/', 1).toLatin1())), m_size(size)
@@ -523,7 +505,7 @@ public:
 
     void run() override
     {
-        const auto disk = m_cancelled ? nullptr : PhoneFiles::thumbDisk(m_phone);
+        const auto disk = m_cancelled ? nullptr : PhoneFiles::thumbDisk(m_phone, m_size > kSmall);
         if (disk) {
             QByteArray picture;
             QJsonObject body = question("thumb", m_path);
@@ -543,18 +525,27 @@ private:
 };
 }  // namespace
 
-ThumbProvider::ThumbProvider() { m_pool.setMaxThreadCount(1); }
+ThumbProvider::ThumbProvider()
+{
+    for (QThreadPool *pool : {&m_pool, &m_largePool}) {
+        pool->setMaxThreadCount(1);
+        pool->setExpiryTimeout(10'000);
+    }
+}
 
 ThumbProvider::~ThumbProvider()
 {
-    m_pool.clear();
-    m_pool.waitForDone();
+    for (QThreadPool *pool : {&m_pool, &m_largePool}) {
+        pool->clear();
+        pool->waitForDone();
+    }
 }
 
 QQuickImageResponse *ThumbProvider::requestImageResponse(const QString &id, const QSize &size)
 {
-    auto *response = new ThumbResponse(id, size.width() > 0 ? std::clamp(size.width(), 64, 512) : 256);
-    m_pool.start(response);
+    const int wanted = size.width() > 0 ? std::clamp(size.width(), 64, 4096) : 256;
+    auto *response = new ThumbResponse(id, wanted);
+    (wanted > kSmall ? m_largePool : m_pool).start(response);
     return response;
 }
 

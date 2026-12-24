@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import Symbolon
 
-// Folders and photos on the phone
+// Folders on the phone
 Item {
     id: page
     readonly property var phone: app.current
@@ -33,7 +33,7 @@ Item {
         return { icon: "file", hue: "" }
     }
     // the folders of a place stand above its files, unless there are very many of them
-    readonly property var folders: files.photos ? [] : files.entries.filter(e => e.folder)
+    readonly property var folders: files.entries.filter(e => e.folder)
     readonly property bool tiled: folders.length > 0 && folders.length <= 60
     readonly property var signs: ({ DCIM: "camera", Pictures: "photos", Movies: "video", Music: "music", Download: "receive", Downloads: "receive", Documents: "text", Recordings: "mic", Podcasts: "headphones", Alarms: "alarm", Ringtones: "bell", Notifications: "bell", Audiobooks: "headphones", Android: "extension" })
 
@@ -51,7 +51,7 @@ Item {
         width: parent.width
         title: "Files"
         IconButton {
-            visible: page.ready && !page.files.photos
+            visible: page.ready
             iconName: "plus"
             tip: "New folder"
             onClicked: {
@@ -63,7 +63,7 @@ Item {
             }
         }
         IconButton {
-            visible: page.ready && !page.files.photos
+            visible: page.ready
             iconName: "send"
             tip: "Copy files into this folder"
             onClicked: page.files.chooseUpload()
@@ -94,17 +94,11 @@ Item {
         visible: page.ready
         anchors { left: parent.left; leftMargin: 16; top: head.bottom }
         spacing: 2
-        TextButton {
-            implicitHeight: 34
-            flat: !page.files.photos
-            text: "Photos"
-            onClicked: page.files.openPhotos()
-        }
         Repeater {
             model: page.files.places
             TextButton {
                 required property var modelData
-                readonly property bool here: !page.files.photos && (page.files.path + "/").startsWith(modelData.path + "/")
+                readonly property bool here: (page.files.path + "/").startsWith(modelData.path + "/")
                 implicitHeight: 34
                 flat: !here
                 text: modelData.name
@@ -114,7 +108,7 @@ Item {
     }
     Flickable {
         id: trail
-        readonly property var steps: page.ready && !page.files.photos ? page.files.trail.slice(1) : []
+        readonly property var steps: page.ready ? page.files.trail.slice(1) : []
         visible: steps.length > 0
         anchors { left: places.right; leftMargin: 8; right: parent.right; rightMargin: 16; top: places.top }
         height: 34
@@ -151,14 +145,14 @@ Item {
     Empty {
         visible: page.ready && page.files.entries.length === 0 && !page.files.loading
         y: page.height * 0.4
-        title: page.files.error ? "This folder cannot be shown" : page.files.photos ? "No photos" : "This folder is empty"
-        text: page.files.error ? page.files.error : page.files.photos ? "Photos and videos on the phone appear here" : "Drop files here to copy them to the phone"
+        title: page.files.error ? "This folder cannot be shown" : "This folder is empty"
+        text: page.files.error ? page.files.error : "Drop files here to copy them to the phone"
     }
 
     // --- a folder -------------------------------------------------------------------------------------------
     ListView {
         id: list
-        visible: page.ready && !page.files.photos
+        visible: page.ready
         anchors { fill: parent; topMargin: head.height + 42; bottomMargin: bar.visible ? bar.height : 0 }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -252,121 +246,15 @@ Item {
         }
     }
 
-    // --- photos ---------------------------------------------------------------------------------------------
-    GridView {
-        id: grid
-        readonly property int columns: Math.max(3, Math.floor((page.width - 40) / 132))
-        visible: page.ready && page.files.photos
-        anchors { fill: parent; topMargin: head.height + 42; leftMargin: 24; rightMargin: 14; bottomMargin: bar.visible ? bar.height : 0 }
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        cellWidth: Math.floor((width - 10) / columns)
-        cellHeight: cellWidth
-        cacheBuffer: 400
-        model: SyncedList { key: "path"; list: grid.visible ? page.files.entries : [] }
-        Controls.ScrollBar.vertical: Bar {}
-        delegate: Controls.AbstractButton {
-            id: photo
-            required property var modelData
-            readonly property bool marked: page.chosen.indexOf(modelData.path) >= 0
-            width: grid.cellWidth
-            height: grid.cellHeight
-            hoverEnabled: true
-            Accessible.name: modelData.name
-            onClicked: page.chosen.length > 0 ? page.choose(modelData.path) : page.files.openFile(modelData.path)
-            onPressAndHold: page.choose(modelData.path)
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: menu.show(photo.modelData, null)
-            }
-            background: null
-            contentItem: Item {
-                Rectangle {
-                    anchors { fill: parent; margins: 2 }
-                    color: Theme.surface
-                    Column {
-                        visible: picture.status === Image.Error && !photo.modelData.video
-                        anchors { left: parent.left; right: parent.right; margins: 10; verticalCenter: parent.verticalCenter }
-                        spacing: 8
-                        Icon { anchors.horizontalCenter: parent.horizontalCenter; iconName: "image"; size: 22; color: Theme.textFaint }
-                        Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideMiddle
-                            text: photo.modelData.name
-                            color: Theme.textDim
-                            font.pixelSize: 12
-                        }
-                    }
-                    Image {
-                        id: picture
-                        anchors { fill: parent; margins: photo.marked ? 8 : 0 }
-                        source: photo.modelData.thumb
-                        sourceSize: Qt.size(256, 256)
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        opacity: status === Image.Ready ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: Theme.anim } }
-                        Behavior on anchors.margins { NumberAnimation { duration: Theme.animFast } }
-                    }
-                    Rectangle {
-                        visible: photo.modelData.video
-                        anchors.centerIn: parent
-                        width: 34
-                        height: 34
-                        radius: 17
-                        color: "#a0000000"
-                        Icon { anchors.centerIn: parent; iconName: "play"; size: 18; color: "#ffffff" }
-                    }
-                    Controls.AbstractButton {
-                        visible: photo.hovered || hovered || photo.marked
-                        anchors { right: parent.right; top: parent.top; margins: 5 }
-                        width: 26
-                        height: 26
-                        hoverEnabled: true
-                        Accessible.name: "Select"
-                        onClicked: page.choose(photo.modelData.path)
-                        background: Rectangle {
-                            radius: 13
-                            color: photo.marked ? Theme.accentStrong : "#90000000"
-                        }
-                        contentItem: Item { Icon { anchors.centerIn: parent; iconName: "check"; size: 15; color: "#ffffff" } }
-                    }
-                }
-            }
-        }
-    }
-
-    // --- something is selected ------------------------------------------------------------------------------
-    Rectangle {
+    Controls.Action { shortcut: "Escape"; enabled: page.chosen.length > 0; onTriggered: page.chosen = [] }
+    Controls.Action { shortcut: StandardKey.SelectAll; enabled: page.ready && page.files.entries.length > 0; onTriggered: page.chosen = page.files.entries.map(e => e.path) }
+    Controls.Action { shortcut: StandardKey.Delete; enabled: page.chosen.length > 0; onTriggered: page.askToDelete(page.chosen) }
+    SelectionBar {
         id: bar
-        visible: page.ready && page.chosen.length > 0
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1 }
-        height: 58
-        color: Theme.side
-        bottomRightRadius: Theme.radius
-        Rectangle { width: parent.width; height: 1; color: Theme.border }
-        Text {
-            anchors { left: parent.left; leftMargin: 26; verticalCenter: parent.verticalCenter }
-            text: page.chosen.length + " selected"
-            color: Theme.textDim
-            font.pixelSize: 14
-        }
-        Row {
-            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            spacing: 6
-            TextButton { flat: true; text: "Cancel"; onClicked: page.chosen = [] }
-            TextButton { flat: true; text: "Delete"; onClicked: page.askToDelete(page.chosen) }
-            TextButton {
-                emphasized: true
-                text: "Save on this PC"
-                onClicked: {
-                    page.files.fetch(page.chosen)
-                    page.chosen = []
-                    app.page = "overview"
-                }
-            }
-        }
+        count: page.ready ? page.chosen.length : 0
+        onCancelled: page.chosen = []
+        TextButton { flat: true; text: "Delete"; onClicked: page.askToDelete(page.chosen) }
+        TextButton { emphasized: true; text: "Save on this PC"; onClicked: { page.files.fetch(page.chosen); page.chosen = [] } }
     }
 
     PopupMenu {
@@ -386,6 +274,10 @@ Item {
         PopupItem {
             text: "Save on this PC"
             onTriggered: page.files.fetch([menu.entry.path])
+        }
+        PopupItem {
+            text: "Save to a folder…"
+            onTriggered: page.files.fetchTo([menu.entry.path])
         }
         PopupItem {
             text: "Rename"

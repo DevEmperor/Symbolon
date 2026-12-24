@@ -26,13 +26,15 @@ public:
     Q_INVOKABLE void sendClip(symbolon::Phone *phone, const QString &id);
 
     Clips *clips() const { return m_clips.get(); }
+    void copy(const Clipboard::Content &content);
+    // A picture that came from a phone, as a file and as a PNG. It does not go back there.
+    void copyPicture(const QString &file, const QByteArray &png);
 
 private:
     void clipboardChanged();
     void received(Phone *phone, const Message &message);
     void clipboardArrived(Phone *phone, const Message &message);
     void readClipboard(std::function<void(QJsonObject, QByteArray)> done);
-    void copy(const Clipboard::Content &content);
 
     const Services &m_services;
     Phones *const m_phones;

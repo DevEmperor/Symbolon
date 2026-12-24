@@ -154,6 +154,17 @@ void Share::copy(const Clipboard::Content &content)
         m_desktop->clipboard()->set(content);
 }
 
+void Share::copyPicture(const QString &file, const QByteArray &png)
+{
+    m_last = hashOf(png);
+    m_lastTime.start();
+    m_changedAt = {};
+    Clipboard::Content content = {{QStringLiteral("text/uri-list"), QUrl::fromLocalFile(file).toEncoded() + "\r\n"}};
+    if (!png.isEmpty())  // a video has none
+        content[kPng] = png;
+    copy(content);
+}
+
 void Share::received(Phone *phone, const Message &message)
 {
     const QString type = message.type();

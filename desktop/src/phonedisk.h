@@ -21,6 +21,9 @@ public:
     QString read(const QString &path, qint64 offset, qint64 length, const std::function<bool(View)> &sink, const std::function<void(qint64)> &begin = {});
     // Takes `size` bytes from `source`, which returns nothing if it cannot go on.
     QString write(const QString &path, qint64 size, qint64 time, const std::function<QByteArray()> &source);
+    // Copies a file to `to` on this PC, which appears there only when it is complete, with its `time`. `progress` hears how much
+    // has arrived since the last time and returns false to stop.
+    QString save(const QString &path, const QString &to, qint64 time, const std::function<bool(qint64)> &progress);
     // From any thread: ends what is going on.
     void close();
 

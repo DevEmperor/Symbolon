@@ -289,6 +289,17 @@ Item {
                 Switch { key: "openLinks"; text: "Open links from the phone at once" }
                 Switch { visible: app.dolphin; key: "showInDolphin"; text: "Show the phone in the sidebar of Dolphin"; detail: "While it is connected and allows access to its files" }
             }
+            Group {
+                Switch { key: "showNewPhotos"; text: "Show new photos and screenshots"; detail: "A pop-up with the picture and buttons to save or copy it" }
+                Switch { key: "copyScreenshots"; text: "Copy new screenshots to the clipboard"; detail: "Ready to be pasted a moment after they are taken" }
+                Line {
+                    visible: app.current !== null
+                    text: "Keep a copy of all photos on this PC"
+                    detail: app.current ? app.current.photos.backup.text : ""
+                    clickable: false
+                    TextButton { implicitHeight: 34; flat: true; text: "Open"; onClicked: app.page = "photos/copy" }
+                }
+            }
         }
     }
 

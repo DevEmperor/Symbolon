@@ -1,6 +1,10 @@
 #include "phonedisk.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 
 namespace symbolon {
 
@@ -152,6 +156,33 @@ QString PhoneDisk::read(const QString &path, qint64 offset, qint64 length, const
         left -= static_cast<qint64>(piece->size());
     }
     return {};
+}
+
+QString PhoneDisk::save(const QString &path, const QString &to, qint64 time, const std::function<bool(qint64)> &progress)
+{
+    QDir().mkpath(QFileInfo(to).path());
+    QFile file(to + QStringLiteral(".part"));
+    if (!file.open(QIODevice::WriteOnly))
+        return QCoreApplication::translate("Transfer", "The folder %1 cannot be written").arg(QFileInfo(to).path());
+    bool written = true;
+    qint64 size = 0;
+    QString error = read(path, 0, -1, [&](View piece) {
+        const auto length = static_cast<qint64>(piece.size());
+        written = file.write(reinterpret_cast<const char *>(piece.data()), length) == length;
+        return written && progress(length);
+    }, [&size](qint64 whole) { size = whole; });
+    if (!written || !file.flush())
+        error = QCoreApplication::translate("Transfer", "There is not enough space on the PC");
+    else if (error.isEmpty() && file.size() != size)
+        error = lost();
+    if (time > 0)
+        file.setFileTime(QDateTime::fromMSecsSinceEpoch(time), QFileDevice::FileModificationTime);
+    file.close();
+    if (error.isEmpty() && !file.rename(to))
+        error = QCoreApplication::translate("Transfer", "The folder %1 cannot be written").arg(QFileInfo(to).path());
+    if (!error.isEmpty())
+        file.remove();
+    return error;
 }
 
 QString PhoneDisk::write(const QString &path, qint64 size, qint64 time, const std::function<QByteArray()> &source)

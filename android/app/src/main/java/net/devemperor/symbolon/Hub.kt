@@ -29,6 +29,7 @@ import net.devemperor.symbolon.features.PcControl
 import net.devemperor.symbolon.features.PcFiles
 import net.devemperor.symbolon.features.PcStatus
 import net.devemperor.symbolon.features.PhoneControl
+import net.devemperor.symbolon.features.Photos
 import net.devemperor.symbolon.features.Ringer
 import net.devemperor.symbolon.features.Sharing
 import net.devemperor.symbolon.features.Slides
@@ -95,9 +96,10 @@ class Hub(val app: Application) {
     val controls = Controls(this)
     val casts = Casts(this)
     val pcScreen = PcScreen(this)
+    val photos = Photos(this)
     private val features = listOf(
         status, pcStatus, clipboards, sharing, ringer, notifications, calls, CallLog(this), messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
-        Apps(this),
+        Apps(this), photos,
     )
 
     val lock = AppLock(this)

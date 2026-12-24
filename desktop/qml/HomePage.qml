@@ -25,9 +25,9 @@ Item {
     }
     readonly property var hidden: settings.homeHidden
 
-    onThereChanged: if (there) phone.files.loadLatest()
-    onPhoneChanged: if (there) phone.files.loadLatest()
-    Component.onCompleted: if (there) phone.files.loadLatest()
+    onThereChanged: if (there) phone.photos.loadLatest()
+    onPhoneChanged: if (there) phone.photos.loadLatest()
+    Component.onCompleted: if (there) phone.photos.loadLatest()
 
     Flickable {
         id: flick
@@ -259,7 +259,7 @@ Item {
                 readonly property var actions: [
                     { text: "Send files", icon: "send", hue: "petrol", run: () => page.phone.transfers.chooseFiles() },
                     { text: "Show screen", icon: "phone", hue: "blue", run: () => app.page = "control" },
-                    { text: "Photos", icon: "photos", hue: "violet", run: () => { page.phone.files.openPhotos(); app.page = "files" } },
+                    { text: "Photos", icon: "photos", hue: "violet", run: () => app.page = "photos" },
                     { text: page.phone.ringing ? "Stop ringing" : "Ring phone", icon: "bell", hue: "amber", run: () => page.phone.ring(!page.phone.ringing) }
                 ]
                 Repeater {
@@ -639,12 +639,12 @@ Item {
         id: photosCard
         Card {
             id: card
-            readonly property var latest: page.phone.files.latest
+            readonly property var latest: page.phone.photos.latest
             readonly property bool worth: page.there && (page.phone.can.files ?? "yes") === "yes" && latest.length > 0
             title: "Newest photos"
             iconName: "photos"
             hue: "blue"
-            tools: TextButton { implicitHeight: 32; flat: true; text: "All"; onClicked: { page.phone.files.openPhotos(); app.page = "files" } }
+            tools: TextButton { implicitHeight: 32; flat: true; text: "All"; onClicked: app.page = "photos" }
             Grid {
                 id: wall
                 columns: 4
@@ -660,7 +660,7 @@ Item {
                         height: wall.cell
                         hoverEnabled: true
                         Accessible.name: modelData.name
-                        onClicked: page.phone.files.openFile(modelData.path)
+                        onClicked: page.phone.photos.shown = modelData.path
                         background: null
                         padding: 0
                         contentItem: Picture {

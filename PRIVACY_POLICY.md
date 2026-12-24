@@ -38,7 +38,8 @@ switched on.
 Nothing of this is copied to the PC in advance and kept there, apart from the files you send. The PC program keeps the
 list of the last transfers and notifications in memory and forgets it when it ends. A file of the phone that you only
 open on the PC is kept in a temporary folder until the program starts the next time. On the PC, it stores the paired
-phones, your settings and your commands.
+phones, your settings and your commands. If you switch on the copy of all photos, they are saved in a folder of this PC that
+you choose, together with a list of what has been saved. This is off at first, and switching it off leaves the folder alone.
 
 If you allow the terminal on the PC, the phone sends what you type there and receives what the PC answers. Symbolon keeps
 this in memory only, while the terminal is open. The shell itself may write a history on the PC, as in any terminal.

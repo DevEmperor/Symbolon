@@ -58,11 +58,17 @@ class Files(hub: Hub) : Feature(hub) {
         fun fine(body: JSONObject = JSONObject(), blob: ByteArray = ByteArray(0)) = stream.writeMessage(Message(body.put("ok", true), blob))
         fun wrong(reason: String) = stream.writeMessage(Message(JSONObject().put("ok", false).put("error", reason)))
         val path = question.optString("path")
-        if (question.optString("op") !in setOf("roots", "recent") && !allowed(path)) return wrong("Not found")
+        if (question.optString("op") !in setOf("roots", "recent", "albums", "photos", "trash") && !allowed(path)) return wrong("Not found")
         val file = File(path)
         when (question.optString("op")) {
             "roots" -> fine(JSONObject().put("entries", roots()))
-            "recent" -> fine(JSONObject().put("entries", recent(question.optInt("count", 200))))
+            "recent" -> fine(hub.photos.page("", 0, question.optInt("count", 200)))
+            "albums" -> fine(JSONObject().put("entries", hub.photos.albums()))
+            "photos" -> fine(hub.photos.page(question.optString("album"), question.optInt("from"), question.optInt("count", 200)))
+            "trash" -> {
+                val paths = question.getJSONArray("paths")
+                hub.photos.trash((0 until paths.length()).map(paths::getString))?.let { wrong(it) } ?: fine()
+            }
             "list" -> {
                 val all = file.listFiles() ?: return wrong(if (file.isDirectory) "This folder cannot be read" else "Not found")
                 val list = JSONArray()
@@ -115,21 +121,6 @@ class Files(hub: Hub) : Feature(hub) {
 
     private fun describe(file: File) = JSONObject().put("name", file.name).put("path", file.path).put("folder", file.isDirectory)
         .put("size", if (file.isDirectory) 0 else file.length()).put("time", file.lastModified())
-
-    /** The latest photos and videos. */
-    private fun recent(count: Int): JSONArray {
-        val list = JSONArray()
-        val columns = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED)
-        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
-        val kinds = "media_type IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
-        context.contentResolver.query(files, columns, kinds, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { row ->
-            while (row.moveToNext() && list.length() < count.coerceAtMost(2000)) {
-                val path = row.getString(0)?.takeIf { File(it).exists() } ?: continue
-                list.put(JSONObject().put("name", path.substringAfterLast('/')).put("path", path).put("folder", false).put("size", row.getLong(1)).put("time", row.getLong(2) * 1000))
-            }
-        }
-        return list
-    }
 
     private fun read(file: File, offset: Long, length: Long, stream: SecureSocket, wrong: (String) -> Unit) {
         val input = try {
@@ -186,6 +177,8 @@ class Files(hub: Hub) : Feature(hub) {
 
     private fun thumbnail(file: File, size: Int): ByteArray? = runCatching {
         val name = file.name.lowercase()
+        // what Android has stored is too small for it
+        if (size > 512 && name.endsWithAny("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "avif")) return Photos.large(file, size.coerceAtMost(4096))
         val bounds = Size(size, size)
         val bitmap = when {
             name.endsWithAny("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "avif") -> stored(file, bounds) ?: ThumbnailUtils.createImageThumbnail(file, bounds, null)

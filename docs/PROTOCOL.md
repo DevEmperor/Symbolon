@@ -207,6 +207,11 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 * `{"kind":"browse"}`, then questions and answers in turn. The PC asks the phone: `roots`, `recent`, `list`, `stat`,
   `read`, `write`, `mkdir`, `delete`, `move`, `copy`, `thumb`. The phone asks the PC only for `list`, and only sees the
   home folder without hidden files.
+* The same line has the photos: `albums` gives id, name, count and cover, `photos` with album (empty: all), from and count
+  gives path, name, time, size, video, length, width and height, the latest first, then `next` and `more`. `trash` with
+  paths puts photos into the trash of the phone. `thumb` takes a size, up to 512 the small picture that Android keeps, up to
+  4096 the photo itself, upright and as a JPEG. `photos-changed` says that there is something else to see, with `new` for
+  one that was just taken.
 * "Open in the file manager" starts a small WebDAV server on the PC. It listens on localhost only, and its address
   contains a secret that changes with every start. For KDE programs, the plugin in `desktop/kde/worker` shows the same folders as
   `symbolon://phone-ID/`. It asks the running program for the address over D-Bus.

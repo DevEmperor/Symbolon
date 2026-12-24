@@ -135,6 +135,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     if (m_services.dryRun)
         pretendToOpen = m_services.note;
     m_services.copy = [this](const QString &text) { copyText(text); };
+    m_services.copyFile = [this](const QString &file, const QByteArray &png) { m_share->copyPicture(file, png); };
     m_services.showPage = [this](Phone *phone, const QString &page) {
         setCurrent(phone);
         showPage(page);

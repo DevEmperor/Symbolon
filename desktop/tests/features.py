@@ -26,7 +26,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup"]
 IN_VM = ["device_camera"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -529,6 +529,20 @@ class Storage:
     def __init__(self, folder):
         self.folder = folder
         self.questions = []
+        self.trashed = []
+        self.page = 1000     # as many photos are sent at once
+        self.broken = set()  # paths that cannot be read
+        self.slow = 0
+
+    def photos(self):
+        """The latest first."""
+        found = []
+        for album in ("DCIM", "DCIM/Camera", "Pictures/Screenshots"):
+            for name in os.listdir(f"{self.folder}/{album}") if os.path.isdir(f"{self.folder}/{album}") else []:
+                if name.endswith((".png", ".jpg", ".mp4")):
+                    video = name.endswith(".mp4")
+                    found.append(self.entry(f"/storage/emulated/0/{album}/{name}") | {"video": video, "length": 65_400 if video else 0, "width": 40, "height": 30})
+        return sorted(found, key=lambda e: -e["time"])
 
     def real(self, path):
         assert path.startswith("/storage/emulated/0")
@@ -558,12 +572,30 @@ class Storage:
             if q["op"] == "roots":
                 stream.send({"ok": True, "entries": [{"name": "Phone", "path": "/storage/emulated/0", "folder": True, "size": 0, "time": 0, "free": 5_000_000_000, "total": 9_000_000_000}]})
             elif q["op"] == "recent":
-                stream.send({"ok": True, "entries": [self.entry("/storage/emulated/0/DCIM/" + n) for n in sorted(os.listdir(self.folder + "/DCIM"))]})
+                stream.send({"ok": True, "entries": self.photos()[:q["count"]]})
+            elif q["op"] == "albums":
+                albums = {}
+                for photo in self.photos():
+                    name = photo["path"].split("/")[-2]
+                    albums.setdefault(name, {"id": name, "name": name, "count": 0, "cover": photo["path"]})["count"] += 1
+                stream.send({"ok": True, "entries": list(albums.values())})
+            elif q["op"] == "photos":
+                photos = [p for p in self.photos() if not q.get("album") or p["path"].split("/")[-2] == q["album"]]
+                end = q["from"] + min(q["count"], self.page)
+                stream.send({"ok": True, "entries": photos[q["from"]:end], "next": end, "more": end < len(photos), "count": len(photos)})
+            elif q["op"] == "trash":
+                self.trashed += q["paths"]
+                for path in q["paths"]:
+                    os.unlink(self.real(path))
+                stream.send({"ok": True})
             elif q["op"] == "list":
                 stream.send({"ok": True, "entries": [self.entry(f"{path}/{n}") for n in os.listdir(self.real(path)) if q.get("hidden") or not n.startswith(".")]})
             elif q["op"] == "stat":
                 stream.send({"ok": True, "entry": self.entry(path)})
             elif q["op"] == "read":
+                time.sleep(self.slow)
+                if path in self.broken:
+                    return stream.send({"ok": False, "error": "This file cannot be read"})
                 data = open(self.real(path), "rb").read()
                 part = data[q["offset"]:q["offset"] + q["length"]] if "length" in q else data[q["offset"]:]
                 stream.send({"ok": True, "size": len(data), "length": len(part)})
@@ -623,7 +655,7 @@ def phone_files(pc, phone, desktop):
     pc.call("files", "open", root + "/Music")
     expect(until(lambda: names() == ["Album 9", "Album 10"]), "numbers are sorted as numbers")
     expect([t["name"] for t in pc.read("files", "trail")] == ["Phone", "Music"], "the way back")
-    pc.call("files", "openPhotos")
+    pc.call("files", "open", root + "/DCIM")
     expect(until(lambda: names() == ["one.png"]) and pc.read("files", "entries")[0]["thumb"].startswith("image://phone/"), "photos have small pictures")
     pc.call("files", "open", root + "/Gone")
     expect(until(lambda: pc.read("files", "error")), "a folder that does not exist says so")
@@ -655,6 +687,147 @@ def phone_files(pc, phone, desktop):
     expect(open(folder + "/list.txt").read() == "milk" and open(folder + "/up/deep/x.txt").read() == "X", "folders are uploaded")
     expect(until(lambda: "up" in names()), "the page shows them")
     expect(disk.questions.count("roots") == 1, "the storage is only asked for once")
+
+
+def library(folder, name, when, content=PNG):
+    """A picture in the storage of the phone, taken at some time like "2025-03-09 12:00"."""
+    path = f"{folder}/{name}"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "wb").write(content)
+    os.utime(path, (time.mktime(time.strptime(when, "%Y-%m-%d %H:%M")),) * 2)
+    return "/storage/emulated/0/" + name
+
+
+def photos(pc, phone, desktop):
+    disk, folder = storage(pc, phone)
+    subprocess.run(["rm", "-r", folder + "/DCIM"], check=True)
+    disk.page = 4
+    taken = [library(folder, f"DCIM/Camera/a{i}.jpg", f"2025-03-{i + 10} 12:00", PNG + bytes([i])) for i in range(6)]
+    film = library(folder, "DCIM/Camera/film.mp4", "2025-04-01 08:30", b"film" * 50_000)
+    shot = library(folder, "Pictures/Screenshots/s.png", "2025-04-02 09:00")
+
+    def shown():
+        return [p["name"] for p in pc.read("photos", "photos") or []]
+
+    pc.call("photos", "watch", True)
+    expect(until(lambda: shown() == ["s.png", "film.mp4", "a5.jpg", "a4.jpg"]), f"the latest photos first: {shown()}")
+    albums = pc.read("photos", "albums")
+    expect([(a["name"], a["count"]) for a in albums] == [("All", 8), ("Screenshots", 1), ("Camera", 7)], "all of them, and the albums")
+    one = pc.read("photos", "photos")[1]
+    expect(one["video"] and one["length"] == "1:05" and one["day"] and one["thumb"].startswith("image://phone/"), "a video says how long it is")
+    expect(pc.read("photos", "more") is True, "there are more")
+    pc.call("photos", "loadMore")
+    pc.call("photos", "loadMore")
+    expect(until(lambda: len(shown()) == 8) and pc.read("photos", "more") is False and len(set(shown())) == 8, "which are loaded once")
+    pc.call("photos", "choose", "Screenshots")
+    expect(until(lambda: shown() == ["s.png"]), "one album")
+
+    pc.call("photos", "copy", shot)
+    expect(pc.noted("copy image/png "), "a picture goes to the clipboard")
+    expect(any("copy text/uri-list file://" in line and "s.png" in line for line in pc.lines()), "also as a file")
+    pc.call("photos", "choose", "")
+    until(lambda: "a0.jpg" in shown() or pc.call("photos", "loadMore"))
+    pc.call("photos", "move", [taken[0]])
+    expect(until(lambda: disk.trashed == [taken[0]], 6) and open(pc.downloads + "/a0.jpg", "rb").read() == PNG + b"\0", "moved here, and into the trash there")
+    disk.broken.add(taken[1])
+    pc.call("photos", "move", [taken[1]])
+    time.sleep(1)
+    expect(taken[1] not in disk.trashed and os.path.exists(folder + "/DCIM/Camera/a1.jpg"), "but not if it did not arrive")
+    disk.broken.clear()
+    pc.call("photos", "remove", [taken[1]])
+    expect(until(lambda: taken[1] in disk.trashed) and until(lambda: "a1.jpg" not in shown()), "deleted ones go into the trash")
+
+    # a new one
+    pc.command("test-set", "showNewPhotos", "true")
+    new = library(folder, "Pictures/Screenshots/new.png", time.strftime("%Y-%m-%d %H:%M"))
+    phone.say("photos-changed", new=[p for p in disk.photos() if p["path"] == new][0] | {"screenshot": True})
+    expect(until(lambda: desktop.notifications.find("New screenshot")), "a new screenshot is announced")
+    expect(until(lambda: shown()[:1] == ["new.png"]), "and on the page")
+    expect(pc.read("photos", "photos")[0]["day"] == "Today", "among those of today")
+    desktop.notifications.press(desktop.notifications.find("New screenshot"), "save")
+    expect(until(lambda: os.path.exists(pc.downloads + "/new.png")), "its button saves it")
+    pc.command("test-set", "showNewPhotos", "false")
+    pc.command("test-set", "copyScreenshots", "true")
+    phone.say("photos-changed", new=[p for p in disk.photos() if p["path"] == new][0] | {"screenshot": True})
+    expect(until(lambda: any("copy text/uri-list" in line and "new.png" in line for line in pc.lines())), "or it is on the clipboard at once")
+    time.sleep(0.5)
+    expect(sum("New screenshot" in n["title"] for n in desktop.notifications.history) == 1, "without a pop-up if nobody wants one")
+
+
+def photo_backup(pc, phone, desktop):
+    disk, folder = storage(pc, phone)
+    subprocess.run(["rm", "-r", folder + "/DCIM"], check=True)
+    copies = pc.folder + "/copies"
+    for i in range(6):
+        library(folder, f"DCIM/Camera/a{i}.jpg", f"2025-0{i + 1}-10 12:00", PNG + bytes([i]))
+    library(folder, "DCIM/Camera/film.mp4", "2025-04-01 08:30", b"film" * 50_000)
+
+    def saved():
+        return sorted(os.path.relpath(os.path.join(at, name), copies) for at, _, names in os.walk(copies) for name in names)
+
+    def state():
+        return pc.read("photos", "backup")
+
+    expect(state()["on"] is False and state()["folder"].endswith("/Test phone"), "off at first, with a folder for this phone")
+    pc.call("photos", "setBackup", "folder", copies)
+    pc.call("photos", "setBackup", "videos", False)
+    time.sleep(0.6)
+    expect(saved() == [], "nothing is copied by itself")
+    disk.slow = 0.15
+    pc.call("photos", "setBackup", "on", True)
+    expect(until(lambda: len(saved()) >= 2), "photos are copied")
+    expect(saved()[0] == "2025/01/a0.jpg" and state()["running"], "the oldest first, by year and month")
+    expect(until(lambda: " of 6 saved" in state()["text"]), f"it says how far it is: {state()['text']}")
+
+    # the phone is gone in the middle of it
+    phone.close()
+    expect(until(lambda: not state()["running"]), "without the phone, it stops")
+    some = len([n for n in saved() if not n.endswith(".part")])
+    expect(some < 6, f"in the middle, after {some}")
+    disk.slow = 0
+    disk.questions.clear()
+    phone = Phone(phone.identity)
+    phone.streams.extend([disk.serve] * 20)
+    phone.say("hello", name="Test phone", model="Model", version="1")
+    expect(until(lambda: len(saved()) == 6 and not state()["running"], 8), f"it goes on by itself: {saved()}")
+    expect(disk.questions.count("read") <= 7 - some, f"where it stopped, with {disk.questions.count('read')} of them")
+    expect(not [n for n in saved() if n.endswith(".part")], "nothing half is left behind")
+    expect(open(copies + "/2025/03/a2.jpg", "rb").read() == PNG + b"\2" and abs(os.path.getmtime(copies + "/2025/03/a2.jpg") - os.path.getmtime(folder + "/DCIM/Camera/a2.jpg")) < 2, "each as it was, with its time")
+    expect("Everything is saved" in state()["text"], "and it says so")
+
+    # what is new, and what was deleted on the phone
+    os.unlink(folder + "/DCIM/Camera/a0.jpg")
+    disk.questions.clear()
+    library(folder, "DCIM/Camera/b.jpg", "2025-06-10 12:00", PNG + b"b")
+    phone.say("photos-changed")
+    expect(until(lambda: "2025/06/b.jpg" in saved()) and disk.questions.count("read") == 1, "a new one is copied, and only that")
+    expect("2025/01/a0.jpg" in saved(), "what is deleted on the phone stays here")
+    # another picture with the same name
+    library(folder, "Pictures/Screenshots/b.jpg", "2025-06-11 12:00", PNG + b"another")
+    pc.call("photos", "backUpNow")
+    expect(until(lambda: "2025/06/b (2).jpg" in saved()) and open(copies + "/2025/06/b.jpg", "rb").read() == PNG + b"b", "a second one with the same name stands next to it")
+    pc.call("photos", "setBackup", "videos", True)
+    expect(until(lambda: "2025/04/film.mp4" in saved()), "videos, if they are wanted")
+
+    # looking at all of them again does not copy anything twice
+    until(lambda: not state()["running"])
+    disk.questions.clear()
+    count = len(saved())
+    pc.call("photos", "forgetBackup")
+    until(lambda: "photos" in disk.questions, 4)
+    until(lambda: not state()["running"])
+    time.sleep(0.3)
+    expect(len(saved()) - count <= 1 and disk.questions.count("read") <= 1, f"what is there already counts: {disk.questions.count('read')} read again")
+    # one that cannot be read does not stop the others
+    disk.broken.add(library(folder, "DCIM/Camera/c0.jpg", "2025-07-01 12:00", PNG + b"c0"))
+    library(folder, "DCIM/Camera/c1.jpg", "2025-07-02 12:00", PNG + b"c1")
+    pc.call("photos", "backUpNow")
+    expect(until(lambda: "2025/07/c1.jpg" in saved()), "one that cannot be read does not hold up the others")
+    pc.call("photos", "setBackup", "on", False)
+    library(folder, "DCIM/Camera/d.jpg", "2025-08-02 12:00", PNG + b"d")
+    phone.say("photos-changed")
+    time.sleep(1)
+    expect("2025/08/d.jpg" not in saved(), "switched off, nothing is copied")
 
 
 def file_manager(pc, phone, desktop):

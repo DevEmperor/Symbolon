@@ -10,8 +10,18 @@ Window {
     title: "Symbolon"
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
-    onClosing: app.windowClosed()
+    onClosing: {
+        app.windowClosed()
+        leavePhoto()
+    }
+    function leavePhoto() {
+        if (app.current)
+            app.current.photos.shown = ""
+    }
+    Connections { target: app; function onPageChanged() { window.leavePhoto() } }
 
+    // the page needs the Escape key itself
+    readonly property bool busy: page.item && page.item.chosen !== undefined && page.item.chosen.length > 0
     readonly property bool pairing: app.pairingOpen || app.pairingCode.length > 0 || !app.current
 
     Rectangle {
@@ -62,7 +72,7 @@ Window {
             anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             active: !window.pairing
             readonly property var pages: ({
-                overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", calls: "CallsPage.qml", files: "FilesPage.qml",
+                overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", calls: "CallsPage.qml", photos: "PhotosPage.qml", files: "FilesPage.qml",
                 clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", apps: "AppsPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
             })
             // "settings/look" is a part of "settings"
@@ -103,7 +113,7 @@ Window {
         }
         Shortcut {
             sequences: ["Escape", StandardKey.Close]
-            enabled: !finder.active
+            enabled: !finder.active && !viewer.active && !window.busy
             onActivated: window.close()
         }
         Shortcut {
@@ -114,12 +124,20 @@ Window {
         Shortcut { sequences: ["Ctrl+,"]; enabled: !window.pairing; onActivated: app.page = "settings" }
         // Ctrl and a number go to a page
         Repeater {
-            model: ["overview", "notifications", "messages", "calls", "files", "clipboard", "control", "apps", "camera"]
+            model: ["overview", "notifications", "messages", "calls", "photos", "files", "clipboard", "control", "apps"]
             Item {
                 required property string modelData
                 required property int index
                 Shortcut { sequence: "Ctrl+" + (index + 1); enabled: !window.pairing; onActivated: app.page = modelData }
             }
+        }
+        // one photo, over everything else
+        Loader {
+            id: viewer
+            anchors.fill: parent
+            z: 15
+            active: !window.pairing && app.current.photos.shown.length > 0
+            source: "PhotoViewer.qml"
         }
         Loader {
             id: finder

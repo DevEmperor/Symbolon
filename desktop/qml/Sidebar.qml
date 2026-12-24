@@ -152,7 +152,8 @@ Item {
             NavItem { page: "messages"; text: "Messages"; iconName: "message"; narrow: sidebar.narrow }
             NavItem { page: "calls"; text: "Calls"; iconName: "call"; narrow: sidebar.narrow }
             Item { width: 1; height: 10 }
-            NavItem { page: "files"; text: "Files and photos"; iconName: "folder"; narrow: sidebar.narrow }
+            NavItem { page: "photos"; text: "Photos"; iconName: "photos"; narrow: sidebar.narrow }
+            NavItem { page: "files"; text: "Files"; iconName: "folder"; narrow: sidebar.narrow }
             NavItem { page: "clipboard"; text: "Clipboard"; iconName: "clipboard"; narrow: sidebar.narrow }
             Item { width: 1; height: 10 }
             NavItem { page: "control"; text: "Screen"; iconName: "phone"; narrow: sidebar.narrow }

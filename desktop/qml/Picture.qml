@@ -21,8 +21,8 @@ Item {
     Image {
         id: image
         anchors.fill: parent
-        // twice the size, for sharp screens
-        sourceSize: Qt.size(Math.ceil(picture.width) * 2, Math.ceil(picture.height) * 2)
+        // twice the size, for sharp screens, and in steps, so that it is not fetched again for every pixel
+        sourceSize: Qt.size(Math.ceil(picture.width / 64) * 128, Math.ceil(picture.height / 64) * 128)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         clip: true
