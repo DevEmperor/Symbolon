@@ -1,6 +1,7 @@
 # Touchpad and air mouse
 
-Both are under *Control* in the app.
+Both are under *Control* in the app. At the top you change between *Touchpad*, *Air mouse* and *Remote*, and the button next to them opens the
+[keyboard](Keyboard-and-remote).
 
 <p>
 <img src="pictures/phone-touchpad.webp" width="250" alt="Touchpad">

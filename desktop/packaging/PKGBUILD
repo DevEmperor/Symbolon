@@ -1,6 +1,6 @@
 # Local Arch package of the PC program, built straight from the project folder: desktop/packaging/build.sh
 pkgname=symbolon
-pkgver=0.14.1# taken from the VERSION file (pkgver())
+pkgver=0.14.2# taken from the VERSION file (pkgver())
 pkgrel=1
 pkgdesc="Connects an Android phone: screen, camera, mouse, keyboard, files, clipboard, notifications, calls, messages and music"
 arch=('x86_64')

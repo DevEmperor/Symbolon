@@ -1,5 +1,8 @@
 # Keyboard and remote
 
+Both are under *Control* in the app: the remote is at the top next to the touchpad and the air mouse, and the keyboard has a button of its own
+beside them.
+
 <p>
 <img src="pictures/phone-keyboard.webp" width="250" alt="Keyboard">
 <img src="pictures/phone-remote.webp" width="250" alt="Remote">

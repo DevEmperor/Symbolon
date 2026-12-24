@@ -75,7 +75,8 @@ windows.
 ## The screen of the phone stays black, or cannot be used
 
 Apps with secret content forbid others to see them, see [Screen of the phone](Phone-screen#what-stays-black). If you see the picture, but clicks do
-nothing, the permission *Accessibility* is missing. Some phones switch it off after an update of the app.
+nothing, the permission *Accessibility* is missing. Some phones switch it off after an update of the app. On Samsung phones, Symbolon is one page
+further, under *Installed apps*.
 
 ## Zoom, Discord or Chrome do not see the camera
 

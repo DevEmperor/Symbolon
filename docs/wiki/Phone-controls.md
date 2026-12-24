@@ -10,7 +10,7 @@ The card *Phone controls* on the start page of the PC switches things on the pho
 | Switch | What it needs |
 |---|---|
 | Ringer: sound, vibrate, silent | Permission *Do not disturb* for silent |
-| Do not disturb | Permission *Do not disturb* |
+| Do not disturb | Permission *Do not disturb*, and the helper to end what was switched on at the phone |
 | Torch | |
 | Automatic rotation, brightness, keep the screen on | Permission *Change system settings* |
 | Volumes for media, ringing, notifications and alarms | |
