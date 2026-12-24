@@ -140,7 +140,7 @@ Item {
                         Face {
                             id: face
                             anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
-                            name: entry.call.name
+                            name: entry.call.number.length > 0 ? entry.call.name : ""  // "Unknown number" is nobody's name
                             source: page.calls.faces[entry.call.number] ?? ""
                         }
                         Text {
