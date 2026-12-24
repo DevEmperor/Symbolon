@@ -29,7 +29,7 @@ for command in ("ip link set lo up", "ip route add 224.0.0.0/4 dev lo", "ip link
 sys.path[:0] = [ROOT + "/desktop/tests", HERE]
 import localsend
 import quickshare
-from channel import Connection, Pc, Phone, pair, until
+from channel import Connection, Pc, Phone, new_folder, pair, until
 from desktop import Desktop, Player
 from features import Film, Storage
 from PIL import Image
@@ -104,7 +104,7 @@ class Stage:
         until(lambda: self.pc.command("status")[0] == 0, 8)
 
     def cover(self, seed):
-        path = f"/tmp/symbolon-cover-{os.getpid()}.jpg"
+        path = new_folder() + "/cover.jpg"
         landscape(seed, (300, 300)).save(path)
         return "file://" + path
 
