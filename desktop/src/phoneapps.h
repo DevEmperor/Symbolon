@@ -26,6 +26,7 @@ public:
     QVariantList list() const { return m_list; }
     QVariantList pinned() const { return m_pinned; }
     bool loaded() const { return m_loaded; }
+    bool windows() const;
     QVariantMap icons() const { return m_icons; }
     QString news() const { return m_news; }
 
@@ -36,6 +37,10 @@ public:
     Q_INVOKABLE void start(const QString &id);
     // Starts it and shows the screen of the phone here.
     Q_INVOKABLE void show(const QString &id);
+    // Opens it in a window of its own, for which the phone needs its helper.
+    Q_INVOKABLE void window(const QString &id);
+    // The way that fits: in a window if that is possible, otherwise as show().
+    Q_INVOKABLE void open(const QString &id);
     Q_INVOKABLE void pin(const QString &id, bool on);
     // "info" or "remove". Both open a page of the phone
     Q_INVOKABLE void act(const QString &id, const QString &what);

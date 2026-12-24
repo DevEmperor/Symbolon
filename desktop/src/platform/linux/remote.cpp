@@ -1,6 +1,7 @@
 #include "remote.h"
 
 #include "app.h"
+#include "appcast.h"
 #include "commands.h"
 #include "dolphin.h"
 #include "localsend.h"
@@ -167,6 +168,8 @@ bool Remote::poke(const QStringList &words, bool call, QString &answer)
         object = m_app->services().settings;
     else if (words[0] == QLatin1String("page"))
         object = m_app->shownPage();
+    else if (words[0] == QLatin1String("window"))
+        object = m_app->lastApp();
     else if (QObject *part = m_app->findChild<QObject *>(words[0], Qt::FindDirectChildrenOnly))
         object = part;
     else if (m_app->current())

@@ -6,6 +6,9 @@ Item {
     id: page
     readonly property var phone: app.current
     readonly property var apps: phone.apps
+    // they open in windows of their own if the helper is there
+    readonly property bool windows: phone.can.helper === "yes" && phone.can.windows === "yes"
+    readonly property bool hinted: phone.connected && phone.can.windows === "yes" && ((phone.can.helper === "none" && settings.helperHint) || phone.can.helper === "gone")
     readonly property string wanted: field.text.trim().toLowerCase()
     readonly property var found: {
         if (wanted.length === 0)
@@ -57,13 +60,13 @@ Item {
             width: Math.min(420, parent.width - 48)
             iconName: "search"
             placeholderText: "Search the apps of the phone"
-            onAccepted: if (page.found.length > 0) page.apps.show(page.found[0].id)
+            onAccepted: if (page.found.length > 0) page.apps.open(page.found[0].id)
             Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && text.length > 0
             Keys.onEscapePressed: clear()
         }
         GridView {
             id: grid
-            anchors { left: parent.left; right: parent.right; top: field.bottom; bottom: news.visible ? news.top : parent.bottom; margins: 14; topMargin: 14 }
+            anchors { left: parent.left; right: parent.right; top: field.bottom; bottom: news.visible ? news.top : hint.visible ? hint.top : parent.bottom; margins: 14; topMargin: 14 }
             clip: true
             readonly property int across: Math.max(3, Math.floor(width / 108))
             cellWidth: width / across
@@ -90,7 +93,7 @@ Item {
                     ToolTip.visible: hovered && label.truncated
                     ToolTip.delay: 500
                     ToolTip.text: cell.it.name
-                    onClicked: page.apps.show(cell.it.id)
+                    onClicked: page.apps.open(cell.it.id)
                     background: Rectangle {
                         radius: 18
                         color: tile.pressed ? Qt.darker(Theme.phoneTile, 1.06) : tile.hovered ? Theme.phoneTile : "transparent"
@@ -172,11 +175,36 @@ Item {
                 elide: Text.ElideRight
             }
         }
+        Rectangle {
+            id: hint
+            visible: page.hinted && !news.visible
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14 }
+            height: Math.max(52, hintText.implicitHeight + 22)
+            radius: 15
+            color: Theme.phoneTile
+            Icon { id: hintSign; anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } iconName: "open"; size: 18; color: Theme.phoneMark }
+            Text {
+                id: hintText
+                anchors { left: hintSign.right; leftMargin: 12; right: hintButtons.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                text: page.phone.can.helper === "gone" ? "The helper on the phone is not running, so apps do not open in windows" : "Apps can open in windows of their own, for which the phone needs a helper"
+                color: Theme.text
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
+            }
+            Row {
+                id: hintButtons
+                anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter }
+                spacing: 4
+                TextButton { implicitHeight: 34; text: page.phone.can.helper === "gone" ? "Start again" : "Set up"; onClicked: app.askForHelper(page.phone) }
+                IconButton { visible: page.phone.can.helper !== "gone"; iconName: "close"; iconSize: 15; tip: "Do not show this again"; onClicked: settings.helperHint = false }
+            }
+        }
         PopupMenu {
             id: menu
             property var it: null
             implicitWidth: 230
-            PopupItem { text: "Open and show it here"; iconName: "cast"; onTriggered: page.apps.show(menu.it.id) }
+            PopupItem { visible: page.windows; height: visible ? implicitHeight : 0; text: "Open in a window"; iconName: "open"; onTriggered: page.apps.window(menu.it.id) }
+            PopupItem { text: page.windows ? "Show the screen of the phone" : "Open and show it here"; iconName: "cast"; onTriggered: page.apps.show(menu.it.id) }
             PopupItem { text: "Open on the phone"; iconName: "phone"; onTriggered: page.apps.start(menu.it.id) }
             PopupItem { text: menu.it && menu.it.pinned ? "Unpin" : "Pin to the top"; iconName: "pin"; onTriggered: page.apps.pin(menu.it.id, !menu.it.pinned) }
             PopupItem { text: "App info on the phone"; iconName: "info"; onTriggered: page.apps.act(menu.it.id, "info") }

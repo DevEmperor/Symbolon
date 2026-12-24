@@ -24,6 +24,7 @@ import net.devemperor.symbolon.features.Clipboards
 import net.devemperor.symbolon.features.Controls
 import net.devemperor.symbolon.features.Copies
 import net.devemperor.symbolon.features.Files
+import net.devemperor.symbolon.features.Helper
 import net.devemperor.symbolon.features.Media
 import net.devemperor.symbolon.features.Messages
 import net.devemperor.symbolon.features.Notes
@@ -42,6 +43,7 @@ import net.devemperor.symbolon.features.SpeedTest
 import net.devemperor.symbolon.features.Status
 import net.devemperor.symbolon.features.Terminals
 import net.devemperor.symbolon.features.Widgets
+import net.devemperor.symbolon.media.Cast
 import net.devemperor.symbolon.media.Casts
 import net.devemperor.symbolon.media.PcScreen
 import net.devemperor.symbolon.net.Crypto
@@ -107,9 +109,11 @@ class Hub(val app: Application) {
     val photos = Photos(this)
     val notes = Notes(this)
     val speed = SpeedTest(this)
+    val apps = Apps(this)
+    val helper = Helper(this)
     private val features = listOf(
         status, pcStatus, clipboards, sharing, outbox, ringer, notifications, calls, CallLog(this), messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
-        Apps(this), photos, notes, speed, sims, Copies(this),
+        apps, photos, notes, speed, sims, Copies(this), helper,
     )
 
     val lock = AppLock(this)
@@ -297,7 +301,9 @@ class Hub(val app: Application) {
         )
         val can = Permission.entries.associate { it.key to if (off[it] == true) "off" else if (it.granted(app)) "yes" else "permission" } +
             // for these, somebody agrees each time
-            ("casts" to if (s.casts) "yes" else "off") + ("apps" to if (s.apps) "yes" else "off")
+            ("casts" to if (s.casts) "yes" else "off") + ("apps" to if (s.apps) "yes" else "off") +
+            // these need the helper that a PC starts by cable. "gone" is one that was there before
+            ("helper" to if (helper.running.value != null) "yes" else if (helper.known) "gone" else "none") + ("windows" to if (s.windows) "yes" else "off")
         if (link == null && can == told) return
         told = can
         for (to in link?.let(::listOf) ?: links.value) to.send("can", JSONObject(can))
@@ -319,7 +325,8 @@ class Hub(val app: Application) {
         if (before.lock != settings.lock || before.theme != settings.theme || before.ownTint != settings.ownTint) Widgets.refresh(app)
         if (before.battery != settings.battery) status.switched()
         if (before.switches != settings.switches) controls.switched()
-        if (before.casts && !settings.casts) casts.stopAll()
+        if (before.casts && !settings.casts) casts.stopAsked()
+        if (before.windows && !settings.windows) casts.stop(Cast.Source.APP)
         if (before.notifications != settings.notifications) notifications.switched()
         if (before.calls != settings.calls) calls.switched()
         if (before.phoneMedia != settings.phoneMedia || before.mediaNotification != settings.mediaNotification) media.switched()

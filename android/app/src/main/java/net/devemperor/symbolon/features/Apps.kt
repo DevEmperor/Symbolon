@@ -23,6 +23,7 @@ import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.R
+import net.devemperor.symbolon.helper.IHelper
 import net.devemperor.symbolon.net.Message
 import org.json.JSONArray
 import org.json.JSONObject
@@ -113,6 +114,15 @@ class Apps(hub: Hub) : Feature(hub) {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         hub.sharing.open(pc, intent, app.label.toString(), context.getString(R.string.app_from, pc.pc.name))
         return "waiting"
+    }
+
+    /** Opens it on a display of the helper. */
+    fun startOn(helper: IHelper, id: String, display: Int): Boolean {
+        val component = ComponentName.unflattenFromString(id.substringBefore('#')) ?: return false
+        val user = id.substringAfter('#', "").toLongOrNull()?.let(users::getUserForSerialNumber) ?: Process.myUserHandle()
+        // only what the launcher of this phone also opens
+        val app = known[id] ?: launcher.getActivityList(component.packageName, user).find { it.componentName == component } ?: return false
+        return helper.start(display, app.componentName.flattenToString(), user.hashCode())
     }
 
     private fun page(pc: PcLink, id: String, what: String) {

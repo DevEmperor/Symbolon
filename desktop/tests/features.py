@@ -29,7 +29,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -2936,6 +2936,173 @@ def mirror(pc, phone, desktop):
 INPUT, STATE = 9, 10
 
 
+def helper(pc, phone, desktop):
+    """The PC starts it with adb, which is a script here."""
+    log, devices, answer = (os.path.join(pc.folder, name) for name in ("adb.log", "adb.devices", "adb.answer"))
+
+    def cable(text, says="begun"):
+        for path, content in ((answer, says), (devices, "List of devices attached\n" + text)):
+            with open(path, "w") as file:
+                file.write(content)
+
+    def called():
+        return open(log).read().splitlines() if os.path.exists(log) else []
+
+    read = lambda name: pc.read("helper", name)
+    secret = "0123456789abcdef" * 2
+    cable("")
+    expect(read("state") == "" and not pc.call("helper", "nothing"), "an app that does not know about it says nothing")
+    phone.say("can", helper="none", windows="yes")
+    expect(until(lambda: read("state") == "none") and not read("starting"), "there is none, and nobody starts one")
+
+    pc.call("helper", "start")
+    expect(phone.wait("helper-wanted")[0] and read("starting") and read("waits") == "cable", "it asks the phone for its word")
+    for bad in ("", "short", secret[:-1] + ";", secret.upper(), secret + "0", secret + "\n"):
+        phone.say("helper-secret", secret=bad)
+    time.sleep(0.3)
+    expect(not called(), "nothing that could be a command gets into the command line")
+    phone.say("helper-secret", secret=secret)
+    expect(until(lambda: "devices" in called()), "adb looks for the phone")
+    cable("SERIAL\tunauthorized\n")
+    expect(until(lambda: read("waits") == "allow", 4), "somebody has to allow this PC on the phone")
+    cable("SERIAL\tdevice\nOTHER\toffline\n")
+    expect(until(lambda: any("shell" in line for line in called()), 4), "then it is started")
+    line = next(line for line in called() if "shell" in line)
+    expect(line.startswith("-s SERIAL shell ") and f"HelperMain {secret} " in line and "setsid" in line, f"without the cable, it goes on: {line}")
+    expect(until(lambda: read("waits") == "phone") and sum("shell" in line for line in called()) == 1, "once")
+    phone.say("can", helper="yes", windows="yes")
+    expect(until(lambda: read("state") == "yes") and not read("starting") and read("problem") == "", "and is there")
+    pc.call("helper", "start")
+    expect(not phone.wait("helper-wanted", 0.4)[0], "nobody needs a second one")
+
+    # --- after a restart of the phone
+    cable("")
+    phone.say("can", helper="gone", windows="yes")
+    expect(phone.wait("helper-wanted")[0], "after it has gone, the PC tries by itself")
+    phone.say("helper-secret", secret=secret)
+    expect(until(lambda: read("starting") is False, 5) and read("problem") == "", "and does not talk about it when there is no cable")
+    phone.say("can", helper="none", windows="yes")
+    until(lambda: read("state") == "none")
+    phone.say("can", helper="gone", windows="yes")
+    until(lambda: read("state") == "gone")
+    expect(not phone.wait("helper-wanted", 0.4)[0], "once for each connection")
+
+    # --- what can go wrong
+    def attempt():
+        phone.arrived.clear()
+        pc.call("helper", "start")
+        phone.wait("helper-wanted")
+        phone.say("helper-secret", secret=secret)
+
+    cable("SERIAL\tdevice\n")
+    attempt()
+    expect(until(lambda: not read("starting"), 7) and "did not start on the phone" in read("problem"), "a helper that does not come is told")
+    cable("SERIAL\tno permissions (user in plugdev group; are your udev rules wrong?); see [http://developer.android.com]\n")
+    attempt()
+    expect(until(lambda: "may not talk to the phone" in read("problem"), 5), "so are missing rights on this PC")
+    cable("SERIAL\tdevice\n", "missing")
+    attempt()
+    expect(not until(lambda: read("waits") == "phone", 1) and read("starting"), "a phone without the app is not the right one")
+    pc.call("app", "askForHelper", None)
+    code, text = pc.command("test-shot", "apps", pc.folder + "/guide.png", "900", "640")
+    expect(code == 0, "the guide can be seen " + text)
+    pc.call("helper", "cancel")
+    expect(not read("starting") and read("problem") == "", "it can be left")
+
+    # --- the switches that need it
+    phone.say("controls", can={"wifi": "helper", "torch": "yes"}, state={"wifi": True, "torch": False})
+    expect(until(lambda: pc.read("controls", "can") == {"wifi": "helper", "torch": "yes"}), "without it, a switch says what is missing")
+    pc.command("test-shot", "overview", pc.folder + "/x.png", "900", "640")
+
+
+def app_windows(pc, phone, desktop):
+    films = []
+
+    def expected():
+        phone.streams.append(lambda stream: films.append(Film(stream)))
+        before = len(films)
+        return lambda: until(lambda: films[before] if len(films) > before else None)
+
+    def changes(film_):
+        return [json.loads(data) for kind, data in film_.arrived if kind == CHANGE]
+
+    window = lambda name: pc.read("window", name)
+    phone.say("can", helper="none", windows="yes")
+    pc.call("apps", "watch", True)
+    phone.say("apps", apps=[{"id": "a/.A", "name": "Älpler", "own": True}, {"id": "b/.B", "name": "Zebra", "own": True}])
+    phone.say("app-icon", PNG, id="a/.A")
+    until(lambda: pc.read("apps", "loaded") and "a/.A" in pc.read("apps", "icons"))
+    pc.call("helper", "start")
+    expect("adb" in pc.read("helper", "problem") and not pc.read("helper", "starting"), "without adb, the PC says what is missing")
+    pc.call("apps", "open", "a/.A")
+    expect(phone.wait("app-start", id="a/.A")[0] and window("state") is None, "without the helper, the app opens on the phone")
+
+    # --- it opens
+    phone.say("can", helper="yes", windows="yes")
+    until(lambda: pc.read("helper", "state") == "yes")
+    next_ = expected()
+    pc.call("apps", "open", "a/.A")
+    film_ = next_()
+    asked = film_.request
+    expect(asked["kind"] == "app" and asked["app"] == "a/.A" and asked["density"] == 160 and asked["width"] > 200 and asked["height"] > asked["width"] and "sound" not in asked, f"the phone hears how large it is: {asked}")
+    expect(window("name") == "Älpler" and window("state") == "asking" and window("icon").startswith("data:"), "the window has its name and its picture")
+    film_.agree()
+    size = (asked["width"] // 16 * 16, asked["height"] // 16 * 16)
+    film_.format(width=size[0], height=size[1], sound=False)
+    film_.play(film(f"{size[0]}x{size[1]}")[:5])
+    expect(until(lambda: window("state") == "running") and until(lambda: len(film_.seen()) == 6), "it runs")
+    code, text = pc.command("test-shot", "app", pc.folder + "/app.png", "0", "0")
+    expect(code == 0 and near(colour_at(pc.folder + "/app.png", 0.75, 0.8), (255, 0, 0)), "and shows the app " + text)
+
+    # --- mouse, keyboard, size
+    film_.arrived.clear()
+    pc.call("window", "input", "press", {"code": 4, "meta": 0})
+    pc.call("window", "input", "text", {"text": "Grüße 😀"})
+    expect(until(lambda: len(changes(film_)) == 2) and changes(film_) == [{"input": {"kind": "press", "code": 4, "meta": 0}}, {"input": {"kind": "text", "text": "Grüße 😀"}}], f"what is typed arrives: {changes(film_)}")
+    film_.arrived.clear()
+    pc.command("test-shot", "app", pc.folder + "/app.png", "612", "500")
+    expect(until(lambda: changes(film_)) and changes(film_)[-1] == {"width": 600, "height": 448, "density": 160}, f"the app gets the size of the window: {changes(film_)}")
+    film_.arrived.clear()
+    pc.call("window", "enlarge", 1)
+    expect(until(lambda: changes(film_)) and changes(film_)[-1]["density"] == 184, "larger letters")
+    pc.call("window", "enlarge", 0)
+    expect(until(lambda: changes(film_)[-1]["density"] == 160), "and as usual again")
+    expect(pc.read("settings", "appWindows") == {"a/.A": {"width": 600, "height": 448, "zoom": 1}}, "it is kept for the next time")
+
+    # --- several, and the end
+    pc.call("apps", "open", "a/.A")
+    next_ = expected()
+    pc.call("apps", "open", "b/.B")
+    second = next_()
+    expect(second.request["app"] == "b/.B" and len(films) == 2, "one window for each app")
+    second.stream.send({"ok": False, "error": "locked"})
+    expect(until(lambda: window("state") == "off") and "The phone is locked" in window("problem"), "a locked phone is told")
+    pc.command("test-shot", "app", pc.folder + "/x.png", "0", "0")
+    next_ = expected()
+    pc.call("window", "again")
+    second = next_()
+    second.agree()
+    second.format(width=320, height=640, sound=False)
+    second.play(film("320x640")[:2])
+    until(lambda: window("state") == "running")
+    second.send(END, b"closed")
+    expect(until(lambda: window("app") == "a/.A"), "its window goes when somebody leaves the app")
+    film_.send(END, b"helper")
+    expect(until(lambda: window("state") == "off") and "helper is not running" in window("problem"), "without the helper, the window says so")
+    phone.say("can", helper="gone", windows="yes")
+    until(lambda: pc.read("helper", "state") == "gone")
+    pc.command("test-shot", "app", pc.folder + "/x.png", "0", "0")
+    next_ = expected()
+    pc.call("window", "again")
+    film_ = next_()
+    pc.call("app", "closeApp", None)
+    expect(window("app") == "a/.A", "closing nothing closes nothing")
+
+    # --- the phone is removed while its window is open
+    pc.call("app", "forget", pc.read("phone", "id"))
+    expect(until(lambda: window("app") is None), "no window without its phone")
+
+
 def filming(pc, phone, thing, begin):
     """What the phone gets asked for when `begin` is done."""
     films = []
@@ -3433,6 +3600,13 @@ def main():
         os.makedirs(pc.folder + "/data/applications/sub")
         with open(pc.folder + "/data/applications/sub/test.desktop", "w") as file:
             file.write(f"[Desktop Entry]\nType=Application\nName=Test\nExec=\"{pc.folder}/a program\" --new %U 100%%\n[Desktop Action x]\nExec=other\n")
+        pc.start()
+    if group == "helper":
+        pc.stop()
+        pc.env["SYMBOLON_TEST_ADB"] = pc.folder + "/adb"
+        with open(pc.folder + "/adb", "w") as file:
+            file.write(f"#!/bin/sh\necho \"$*\" >>'{pc.folder}/adb.log'\ncat '{pc.folder}/adb.'$([ \"$1\" = devices ] && echo devices || echo answer)\n")
+        os.chmod(pc.folder + "/adb", 0o755)
         pc.start()
     if group in IN_VM:
         pc.stop()

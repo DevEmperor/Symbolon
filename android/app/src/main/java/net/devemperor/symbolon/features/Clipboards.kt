@@ -115,6 +115,26 @@ class Clipboards(hub: Hub) : Feature(hub) {
         }
     }
 
+    /** The helper sees it at once, wherever it was copied. */
+    fun copied(text: String, secret: Boolean) {
+        if (!hub.settings.value.clipboardOnOpen || secret || text.hashCode() == last) return
+        last = text.hashCode()
+        for (link in hub.links.value) if (link.connected) link.send("clipboard", JSONObject().put("text", text).put("asked", false))
+    }
+
+    /** Copied in a window on this PC, so that is where it is wanted. */
+    fun give(pc: PcLink, text: String) {
+        if (text.isEmpty()) return
+        last = text.hashCode()
+        pc.send("clipboard", JSONObject().put("text", text).put("asked", true))
+    }
+
+    /** Only on the way into a text field here. */
+    fun lend(text: String) {
+        last = text.hashCode()
+        runCatching { clipboard.setPrimaryClip(ClipData.newPlainText("Symbolon", text)) }
+    }
+
     fun ask(from: PcLink) = from.send("clipboard-wanted")
 
     private fun toast(text: Int) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()

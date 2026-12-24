@@ -20,6 +20,15 @@ QString explain(const QString &reason, PhoneCast::Kind kind)
         return PhoneCast::tr("This is switched off in the settings of Symbolon on the phone");
     if (reason == QLatin1String("stopped"))
         return PhoneCast::tr("It was stopped on the phone");
+    // somebody has gone back out of the app
+    if (reason == QLatin1String("closed"))
+        return {};
+    if (reason == QLatin1String("helper"))
+        return PhoneCast::tr("The helper is not running on the phone any more");
+    if (reason == QLatin1String("notHere"))
+        return PhoneCast::tr("The phone cannot open this app here");
+    if (reason == QLatin1String("locked") && kind == PhoneCast::Kind::App)
+        return PhoneCast::tr("The phone is locked. Unlock it, or allow windows while it is locked in the settings of Symbolon on the phone");
     if (reason == QLatin1String("locked"))
         return kind == PhoneCast::Kind::Screen ? PhoneCast::tr("The phone was locked, and Android then ends it") : PhoneCast::tr("The phone was locked");
     if (reason == QLatin1String("background"))
@@ -81,7 +90,7 @@ void PhoneCast::start(const QVariantMap &wishes)
     QVariantMap all = usual();
     all.insert(wishes);
     QJsonObject request = QJsonObject::fromVariantMap(all);
-    request[QStringLiteral("kind")] = m_kind == Kind::Screen ? QStringLiteral("screen") : m_kind == Kind::Camera ? QStringLiteral("camera") : QStringLiteral("microphone");
+    request[QStringLiteral("kind")] = m_kind == Kind::Screen ? QStringLiteral("screen") : m_kind == Kind::Camera ? QStringLiteral("camera") : m_kind == Kind::App ? QStringLiteral("app") : QStringLiteral("microphone");
     m_stream = CastStream::open(m_services.channel, m_phone->id(), request);
     m_state = QStringLiteral("asking");
     m_problem.clear();
@@ -90,7 +99,7 @@ void PhoneCast::start(const QVariantMap &wishes)
     m_paused = false;
     if (m_kind == Kind::Microphone)
         m_muted = false;
-    m_stream->seen = m_watchers > 0 || m_kind == Kind::Screen;
+    m_stream->seen = isSeen();
     // what an earlier one still has to say is of no interest any more
     connect(m_stream.get(), &CastStream::begun, this, [this] {
         m_state = QStringLiteral("running");
@@ -199,7 +208,7 @@ void PhoneCast::watch(bool on)
 {
     m_watchers += on ? 1 : -1;
     if (m_stream)
-        m_stream->seen = m_watchers > 0 || m_kind == Kind::Screen;
+        m_stream->seen = isSeen();
 }
 
 void PhoneCast::setMetered(bool on)

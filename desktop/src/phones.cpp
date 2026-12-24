@@ -12,6 +12,7 @@
 #include "phonecamera.h"
 #include "phonecast.h"
 #include "phonefiles.h"
+#include "phonehelper.h"
 #include "phonemedia.h"
 #include "phonenotifications.h"
 #include "seam.h"
@@ -58,6 +59,7 @@ Phone::Phone(const Services &services, const Id &id, QString name, QObject *pare
     m_sync = new FolderSync(this);  // before the photos: it only listens to what is meant for them
     m_photos = new Gallery(this);
     m_copies = new Copies(this);
+    m_helper = new PhoneHelper(this);
 }
 
 Phone::~Phone()
@@ -88,6 +90,7 @@ QObject *Phone::appsObject() const { return m_apps; }
 QObject *Phone::photosObject() const { return m_photos; }
 QObject *Phone::copiesObject() const { return m_copies; }
 QObject *Phone::syncObject() const { return m_sync; }
+QObject *Phone::helperObject() const { return m_helper; }
 
 void Phone::send(const QString &type, QJsonObject body, const QByteArray &blob)
 {

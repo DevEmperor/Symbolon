@@ -1,5 +1,6 @@
 #include "app.h"
 
+#include "appcast.h"
 #include "checkup.h"
 #include "commands.h"
 #include "desktop.h"
@@ -150,6 +151,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         setCurrent(phone);
         showPage(page);
     };
+    m_services.openApp = [this](Phone *phone, const QString &id, const QString &name, const QString &icon) { openApp(phone, id, name, icon); };
     m_services.quiet = [this] { return m_quiet->on() || (m_settings->on("quietLocked") && m_pcStatus && m_pcStatus->locked()); };
     m_services.holdMusic = [this](const QString &phone, bool on) { m_players->hold(phone, on); };
     m_shells = std::make_unique<ShellDesks>();
@@ -313,6 +315,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
 App::~App()
 {
     // from the outside to the inside: what still waits for an answer of a phone has to let go before the connections end
+    m_appWindows.clear();
     m_mirrorWindow.reset();
     m_panel.reset();
     m_window.reset();
@@ -710,6 +713,7 @@ void App::forget(const QString &id)
     }
     m_channel->setDevices(m_store.devices);
     m_engine->removeDevice(gone);
+    closeAppsOf(m_phones->find(gone));
     m_phones->remove(gone);
     if (m_store.devices.empty())
         openPairing();
@@ -828,7 +832,7 @@ void App::updateTray()
         action->setEnabled(m_current && m_current->connected());
 }
 
-std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
+std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name, QObject *cast)
 {
     qmlRegisterType<SyncedList>("Symbolon", 1, 0, "SyncedList");
     qmlRegisterType<QrItem>("Symbolon", 1, 0, "QrCode");
@@ -847,6 +851,8 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
     window->rootContext()->setContextProperty(QStringLiteral("checkup"), m_checkup.get());
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
+    if (cast)
+        window->rootContext()->setContextProperty(QStringLiteral("cast"), cast);
     window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);
     window->load(QUrl(QStringLiteral("qrc:/qml/%1.qml").arg(name)));
     return window;
@@ -888,6 +894,55 @@ void App::closeMirror(bool back)
     } else if (phone) {
         phone->mirror()->stop();
     }
+}
+
+void App::openApp(Phone *phone, const QString &id, const QString &name, const QString &icon)
+{
+    const auto open = std::ranges::find_if(m_appWindows, [&](const AppWindow &window) { return window.phone == phone && window.cast->app() == id; });
+    if (open != m_appWindows.end()) {
+        if (auto *window = qobject_cast<QQuickWindow *>(open->engine->rootObjects().value(0))) {
+            window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
+            window->raise();
+            window->requestActivate();
+        }
+        return;
+    }
+    auto *cast = new AppCast(phone, id, name, icon);
+    QQmlEngine::setObjectOwnership(cast, QQmlEngine::CppOwnership);
+    m_appWindows.push_back({phone, cast, load(QStringLiteral("AppWindow"), cast)});
+    auto *window = qobject_cast<QQuickWindow *>(m_appWindows.back().engine->rootObjects().value(0));
+    // in the bar of the desktop, it is this app
+    QPixmap picture;
+    if (window && picture.loadFromData(QByteArray::fromBase64(icon.section(u',', 1).toLatin1())))
+        window->setIcon(QIcon(picture));
+}
+
+void App::closeApp(QObject *cast)
+{
+    // it is asked for from inside of this window, or while the phone tells everybody that it is gone
+    QTimer::singleShot(0, this, [this, cast] {
+        const auto found = std::ranges::find_if(m_appWindows, [cast](const AppWindow &window) { return window.cast == cast; });
+        if (found == m_appWindows.end())
+            return;
+        const AppWindow window = std::move(*found);
+        m_appWindows.erase(found);
+        window.cast->stop();
+        window.phone->drop(window.cast);
+        window.cast->deleteLater();
+    });
+}
+
+void App::closeAppsOf(const Phone *phone)
+{
+    std::erase_if(m_appWindows, [phone](const AppWindow &window) { return window.phone == phone; });
+}
+
+void App::askForHelper(Phone *phone)
+{
+    if (phone)
+        setCurrent(phone);
+    showWindow();
+    emit helperWanted();
 }
 
 // The bar with the tray is at the bottom in Plasma, and at the top nearly everywhere else.
@@ -937,10 +992,12 @@ QString App::shoot(const QString &page, const QString &file, int width, int heig
         m_panelClosed.invalidate();
         openPanel();
         width = height = 0;
-    } else if (!panel && page != QLatin1String("mirror")) {
+    } else if (!panel && page != QLatin1String("mirror") && page != QLatin1String("app")) {
         showPage(page);
     }
-    const auto &engine = panel ? m_panel : page == QLatin1String("mirror") ? m_mirrorWindow : m_window;
+    if (page == QLatin1String("app") && m_appWindows.empty())
+        return QStringLiteral("no window");
+    const auto &engine = panel ? m_panel : page == QLatin1String("mirror") ? m_mirrorWindow : page == QLatin1String("app") ? m_appWindows.back().engine : m_window;
     auto *window = engine ? qobject_cast<QQuickWindow *>(engine->rootObjects().value(0)) : nullptr;
     if (!window)
         return QStringLiteral("no window");

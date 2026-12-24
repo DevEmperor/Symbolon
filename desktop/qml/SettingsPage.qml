@@ -553,6 +553,22 @@ Item {
             }
             TextButton { text: "Pair a phone"; iconName: "plus"; emphasized: app.phones.length === 0; onClicked: app.openPairing() }
             Note { width: parent.width; text: "Every pair has its own line where the two halves meet. PC and phone draw the same one" }
+            Group {
+                visible: app.phones.length > 0
+                Repeater {
+                    model: app.phones
+                    Line {
+                        id: aide
+                        required property var modelData
+                        readonly property string how: modelData.helper.state
+                        text: app.phones.length > 1 ? "Helper on " + modelData.name : "Helper on the phone"
+                        detail: how === "yes" ? "It is running. Apps open in windows here, and Wi-Fi, Bluetooth and the hotspot can be switched" : how === "gone" ? "It ended when the phone was restarted or USB debugging was switched off" : "Opens apps of the phone in windows on this PC and switches Wi-Fi, Bluetooth and the hotspot. It is started over a cable"
+                        clickable: false
+                        TextButton { visible: aide.how !== "yes"; enabled: aide.modelData.connected; implicitHeight: 34; text: aide.how === "gone" ? "Start again" : "Set up"; onClicked: app.askForHelper(aide.modelData) }
+                    }
+                }
+                Switch { key: "helperByItself"; text: "Start the helper again by itself"; detail: "After a restart of the phone, it is enough to connect the cable" }
+            }
         }
     }
 

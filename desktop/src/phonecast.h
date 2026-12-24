@@ -35,7 +35,7 @@ class PhoneCast : public Feature {
     Q_PROPERTY(bool metered MEMBER m_metered WRITE setMetered NOTIFY meteredChanged)
 
 public:
-    enum class Kind { Screen, Camera, Microphone };
+    enum class Kind { Screen, Camera, Microphone, App };
     PhoneCast(Phone *phone, Kind kind);
     ~PhoneCast() override;
 
@@ -84,6 +84,8 @@ protected:
     // Where the pictures go besides the window. Called in the thread of the connection.
     virtual std::function<void(const AVFrame *)> consumer() { return {}; }
     void listen();
+    // A window that is only there for it always looks at it.
+    bool isSeen() const { return m_watchers > 0 || m_kind == Kind::Screen || m_kind == Kind::App; }
     virtual void ended(const QString &reason);
 
 private:

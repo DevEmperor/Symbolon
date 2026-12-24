@@ -149,11 +149,12 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | Message | Content |
 |---|---|
 | `hello` | name, model, version |
-| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app) |
+| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app). `helper` is `yes`, `gone` (there was one until the phone restarted) or `none`, see below |
+| `helper-secret` | secret: 32 hexadecimal digits, the answer to `helper-wanted` |
 | `sims` | sims: the SIM cards (id, name). sms, call: the ids of the ones the phone usually takes. Empty without the permission for calls. mms: how many bytes a picture message may have, 0 = the phone cannot send any |
 | `phone-screen` | width, height |
 | `phone-shape` | what the phone looks like, for the drawing on the PC, and its wallpaper as a small picture |
-| `controls` | state: torch, ringer, dnd, rotate, brightness, music and so on, only what has changed. can: for each of them `yes`, or which permission is missing |
+| `controls` | state: torch, ringer, dnd, rotate, brightness, music and so on, only what has changed. can: for each of them `yes`, or which permission is missing. wifi, bluetooth and hotspot need the `helper`, and are left out as long as there has never been one |
 | `control-refused` | what, reason |
 | `battery` | level (-1 = not shown on the PC), charging |
 | `signal` | network, bars |
@@ -198,6 +199,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `stream` | ticket: the phone opens a connection with it |
 | `clipboard`, `clipboard-wanted`, `text`, `link`, `ping`, `ring`, `pc-ringing` | as above |
 | `ask-permission` | permission that is missing for something the user wants to do on the PC |
+| `helper-wanted` | the PC is about to start the helper over the cable |
 | `ask-picture` | what: photo or scan. The phone opens its camera. What is taken there comes as `files` with `asked`, and the PC also puts a photo on the clipboard, but only if it has asked within the last half hour |
 | `notification-dismiss`, `notification-action`, `notification-reply` | key, index, text |
 | `pc-notification` | id, app, title, text, and a PNG |
@@ -297,6 +299,14 @@ that can be shown.
 If the camera or the microphone is started on the phone, it says `cast-offer {"kind":"camera"}` or `{"kind":"microphone"}`. The
 PC opens the stream then, and for ten seconds the phone does not ask its user again.
 
+`{"kind":"app"}` is one app of the phone in a window of the PC, with app (its id from `apps`), width, height, density (dots per
+inch, as Android counts them), fps and rate. It needs the helper. Nobody is asked, but the answer can be `helper` (it is not
+running), `notHere` (the app cannot run there) or `locked`. It ends with `closed` when somebody has gone back out of the app. The PC
+changes width, height and density with the size of its window, and sends the mouse and the keyboard as
+`{"input":{"kind"}}` with packet 6: `at` (x, y from 0 to 1), `down`, `up`, `scroll` (dx, dy, 96 for each notch), `zoom` (by), `text`
+(text), `press` (code, meta: the numbers that Android gives its keys), `copy`, `cut`. While the window is minimized, `pause`
+switches the display off.
+
 | Sender → receiver | kind u8, number u32, time u32 in µs, then |
 |---|---|
 | 0 | what follows, as JSON: width, height, sound; for a phone also screenWidth, screenHeight; for a PC monitors (name, width, height), monitor, point (it takes the pointer) |
@@ -316,6 +326,22 @@ PC opens the stream then, and for ten seconds the phone does not ask its user ag
 | 9 | only for the screen of a PC, one or more of: 0 = pointer to x u16, y u16 (0 to 65535), 1 = button u8, down u8, 2 = wheel vertical i16, horizontal i16 in 1/120 notches |
 
 Whoever ends it says so and closes only their own half, so that the other side still gets everything.
+
+### The helper
+
+Android lets only its own shell make displays on which other apps run, and switch Wi-Fi, Bluetooth and the hotspot. A PC on the
+cable that is allowed to debug can start a program as this shell. The helper is such a program. It is a part of the app file, and
+the PC starts it with `adb shell` and `app_process`:
+
+1. The PC says `helper-wanted`, and the phone answers `helper-secret` over the encrypted connection.
+2. The PC starts `net.devemperor.symbolon.helper.HelperMain SECRET` on every phone on the cable. The secret has to look like one, since it
+   ends up in a command line.
+3. The helper offers itself to the app with a broadcast. The app takes it only if the secret is right and the sender has a right
+   that only the shell and the system have. The helper ends if no app takes it within twenty seconds.
+4. From then on it only does what an app with the user id of Symbolon asks for. It has no connection of its own.
+
+It goes on without the cable, until the phone restarts, USB debugging is switched off or somebody stops it in the app. After an
+update of the app, it starts the new version of itself.
 
 ## Sharing with a browser
 

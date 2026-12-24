@@ -39,6 +39,11 @@ Only if the feature is switched on and you have given the permission for it:
 The app also sends the name and model of the phone, its battery level, its mobile signal and the clipboard, if these are
 switched on.
 
+If you start the helper from your PC over a cable, the PC can also show single apps of the phone in windows and use them, and
+switch Wi-Fi, Bluetooth and the hotspot. The helper is a part of the app, runs only on the phone and only obeys Symbolon. If you
+switch it on, it also sends to the PC what you copy in other apps, without what is marked as a password. It ends when the phone
+restarts or when you stop it in the settings of the app.
+
 ## What is stored on the PC
 
 - The paired phones, your settings, your deck and your rules

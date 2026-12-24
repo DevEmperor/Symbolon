@@ -34,7 +34,30 @@ Grid {
             on: control.on ?? false
             missing: (tiles.can[what] ?? "yes") !== "yes" ? tiles.can[what] : ""
             waiting: tiles.controls.waiting.indexOf(what) >= 0
-            onClicked: missing.length > 0 ? tiles.phone.askFor(missing) : tiles.controls.set(what, control.next)
+            onClicked: {
+                if (missing === "helper")
+                    app.askForHelper(tiles.phone)
+                else if (missing.length > 0)
+                    tiles.phone.askFor(missing)
+                else if ((what === "wifi" && !control.next) || (what === "hotspot" && control.next))
+                    ask.begin(what, control.next)
+                else
+                    tiles.controls.set(what, control.next)
+            }
         }
+    }
+    Question {
+        id: ask
+        property string what
+        property bool next
+        function begin(which, value) {
+            what = which
+            next = value
+            open()
+        }
+        title: what === "wifi" ? "Switch off the Wi-Fi of the phone?" : "Switch on the hotspot of the phone?"
+        text: what === "wifi" ? "The connection to this PC ends with it. Only the phone itself can switch it on again" : "Most phones leave their Wi-Fi for it, and the connection to this PC ends then"
+        accept: what === "wifi" ? "Switch off" : "Switch on"
+        onAccepted: tiles.controls.set(what, next)
     }
 }

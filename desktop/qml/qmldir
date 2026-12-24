@@ -12,6 +12,7 @@ Deed 1.0 Deed.qml
 Empty 1.0 Empty.qml
 Face 1.0 Face.qml
 Field 1.0 Field.qml
+FingerArea 1.0 FingerArea.qml
 Heading 1.0 Heading.qml
 Icon 1.0 Icon.qml
 IconButton 1.0 IconButton.qml
@@ -34,6 +35,7 @@ PopupItem 1.0 PopupItem.qml
 PopupMenu 1.0 PopupMenu.qml
 Question 1.0 Question.qml
 QuickAction 1.0 QuickAction.qml
+ResizeEdges 1.0 ResizeEdges.qml
 SelectionBar 1.0 SelectionBar.qml
 SimChoice 1.0 SimChoice.qml
 Slide 1.0 Slide.qml

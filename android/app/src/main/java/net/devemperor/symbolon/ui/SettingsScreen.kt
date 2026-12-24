@@ -251,7 +251,9 @@ fun SharingSettings(model: AppModel, state: UiState) {
     Page(stringResource(R.string.set_sharing), model::back, picture = { Picture(Motif.SHARING, state, it) }) {
         Group {
             Choice(R.string.feature_clipboard_from, null, s.clipboardFromPc, R.drawable.ic_receive) { on -> change { it.copy(clipboardFromPc = on) } }
-            Choice(R.string.feature_clipboard_open, R.string.feature_clipboard_open_more, s.clipboardOnOpen, R.drawable.ic_clipboard) { on -> change { it.copy(clipboardOnOpen = on) } }
+            // the helper sees at once what is copied, and otherwise Android only lets the app read it that is in front
+            val helped = model.hub.helper.running.collectAsStateWithLifecycle().value != null
+            Choice(if (helped) R.string.feature_clipboard_to else R.string.feature_clipboard_open, if (helped) R.string.feature_clipboard_to_more else R.string.feature_clipboard_open_more, s.clipboardOnOpen, R.drawable.ic_clipboard) { on -> change { it.copy(clipboardOnOpen = on) } }
             PermissionChoice(R.string.feature_links, R.string.feature_links_more, s.openLinks, Permission.OVERLAY, icon = R.drawable.ic_link) { on -> change { it.copy(openLinks = on) } }
         }
         Section(R.string.waiting_for)
@@ -279,6 +281,18 @@ fun RightsSettings(model: AppModel, state: UiState) {
             Choice(R.string.feature_switches, R.string.feature_switches_more, s.switches, R.drawable.ic_sliders) { on -> change { it.copy(switches = on) } }
             PermissionChoice(R.string.feature_phone_media, null, s.phoneMedia, Permission.NOTIFICATIONS, icon = R.drawable.ic_music) { on -> change { it.copy(phoneMedia = on) } }
             Choice(R.string.feature_battery, null, s.battery, R.drawable.ic_bolt) { on -> change { it.copy(battery = on) } }
+        }
+        val helper = model.hub.helper
+        val runs = helper.running.collectAsStateWithLifecycle().value != null
+        Section(R.string.helper)
+        Group {
+            Entry(stringResource(if (runs) R.string.helper_runs else R.string.helper_off), stringResource(if (runs) R.string.helper_runs_more else R.string.helper_off_more), R.drawable.ic_wand) {
+                if (runs) QuietButton(stringResource(R.string.helper_stop), onClick = helper::stopHelper)
+            }
+            if (runs || helper.known) {
+                Choice(R.string.feature_windows, R.string.feature_windows_more, s.windows, R.drawable.ic_open) { on -> change { it.copy(windows = on) } }
+                if (s.windows) Choice(R.string.feature_windows_locked, R.string.feature_windows_locked_more, s.windowsLocked, R.drawable.ic_lock) { on -> change { it.copy(windowsLocked = on) } }
+            }
         }
     }
 }

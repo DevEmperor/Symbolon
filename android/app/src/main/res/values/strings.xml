@@ -42,6 +42,7 @@
     <string name="cast_screen_runs">%s shows this screen</string>
     <string name="cast_camera_runs">%s uses the camera</string>
     <string name="cast_microphone_runs">%s uses the microphone</string>
+    <string name="cast_app_runs">%s uses apps of this phone</string>
     <string name="cast_stop">Stop</string>
     <string name="camera_title">Webcam</string>
     <string name="camera_start">Start the camera</string>
@@ -93,6 +94,16 @@
     <string name="feature_casts_more">And for the microphone. You agree each time</string>
     <string name="feature_apps">Open apps of this phone from the PC</string>
     <string name="feature_apps_more">It also shows which ones are installed</string>
+    <string name="helper">Helper</string>
+    <string name="helper_runs">The helper is running</string>
+    <string name="helper_runs_more">A PC has started it over a cable. It ends when the phone restarts</string>
+    <string name="helper_off">The helper is not running</string>
+    <string name="helper_off_more">With it, the PC opens apps in windows and switches Wi-Fi, Bluetooth and the hotspot. The program on the PC explains how to start it</string>
+    <string name="helper_stop">Stop</string>
+    <string name="feature_windows">Open apps in windows on the PC</string>
+    <string name="feature_windows_more">They run without being on this screen</string>
+    <string name="feature_windows_locked">Also while this phone is locked</string>
+    <string name="feature_windows_locked_more">Whoever sits at the PC can then open them without your fingerprint</string>
     <string name="app_from">%1$s wants to open this app</string>
     <string name="number_from">%1$s wants to call this number</string>
     <string name="pair_with">Pair with %s?</string>
@@ -586,6 +597,8 @@
     <string name="feature_clipboard_from">Take over what is copied on the PC</string>
     <string name="feature_clipboard_open">Send the clipboard when Symbolon opens</string>
     <string name="feature_clipboard_open_more">Android does not let any app read the clipboard in the background</string>
+    <string name="feature_clipboard_to">Send what is copied here to the PC</string>
+    <string name="feature_clipboard_to_more">At once while the helper is running, otherwise when Symbolon opens. Passwords are left out</string>
     <string name="feature_links">Open links from the PC at once</string>
     <string name="feature_links_more">Otherwise they arrive as a notification</string>
     <string name="feature_battery">Show the battery level on the PC</string>

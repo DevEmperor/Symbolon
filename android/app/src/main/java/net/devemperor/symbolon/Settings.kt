@@ -76,6 +76,10 @@ data class Settings(
     val casts: Boolean = true,
     /** The PC lists the apps of this phone and opens them. */
     val apps: Boolean = true,
+    /** The PC opens apps of this phone in windows of its own. Only works with the helper. */
+    val windows: Boolean = true,
+    /** Even while this phone is locked. */
+    val windowsLocked: Boolean = false,
     /** On the screen of the PC, a finger moves the pointer instead of being it. */
     val screenPointer: Boolean = false,
     /** The screen of the PC comes with its sound. */
@@ -97,6 +101,8 @@ data class Settings(
         putBoolean("switches", switches)
         putBoolean("casts", casts)
         putBoolean("apps", apps)
+        putBoolean("windows", windows)
+        putBoolean("windowsLocked", windowsLocked)
         putFloat("pointerSpeed", pointerSpeed)
         putBoolean("tapToClick", tapToClick)
         putFloat("scrollSpeed", scrollSpeed)
@@ -142,6 +148,8 @@ data class Settings(
                 switches = store.getBoolean("switches", switches),
                 casts = store.getBoolean("casts", casts),
                 apps = store.getBoolean("apps", apps),
+                windows = store.getBoolean("windows", windows),
+                windowsLocked = store.getBoolean("windowsLocked", windowsLocked),
                 pointerSpeed = store.getFloat("pointerSpeed", pointerSpeed),
                 tapToClick = store.getBoolean("tapToClick", tapToClick),
                 scrollSpeed = store.getFloat("scrollSpeed", scrollSpeed),

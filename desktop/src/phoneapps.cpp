@@ -122,6 +122,16 @@ void PhoneApps::show(const QString &id)
     m_services.showPage(m_phone, QStringLiteral("control"));
 }
 
+bool PhoneApps::windows() const
+{
+    const QVariantMap can = m_phone->can();
+    return can[QStringLiteral("helper")] == QLatin1String("yes") && can[QStringLiteral("windows")] == QLatin1String("yes");
+}
+
+void PhoneApps::window(const QString &id) { m_services.openApp(m_phone, id, nameOf(id), m_icons.value(id).toString()); }
+
+void PhoneApps::open(const QString &id) { windows() ? window(id) : show(id); }
+
 void PhoneApps::act(const QString &id, const QString &what) { send(QStringLiteral("app-page"), {{QStringLiteral("id"), id}, {QStringLiteral("what"), what}}); }
 
 void PhoneApps::install(const QList<QUrl> &files)

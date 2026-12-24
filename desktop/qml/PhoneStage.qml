@@ -81,59 +81,13 @@ Item {
                 border { width: 3; color: body.color }
             }
 
-            MouseArea {
-                id: area
+            FingerArea {
                 anchors.fill: parent
                 enabled: stage.usable
-                hoverEnabled: true
-                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                // the phone hears about the last place at most sixty times a second
-                property bool moved: false
-                function tell() {
-                    stage.phone.input("at", { x: Math.max(0, Math.min(1, mouseX / width)), y: Math.max(0, Math.min(1, mouseY / height)) })
-                    moved = false
-                }
-                onPositionChanged: moved = pressed || !stage.live
-                Timer {
-                    interval: 16
-                    repeat: true
-                    running: area.moved
-                    onTriggered: area.tell()
-                }
-                onPressed: event => {
-                    keys.forceActiveFocus()
-                    if (event.button === Qt.RightButton)
-                        return stage.press("back")
-                    if (event.button === Qt.MiddleButton)
-                        return stage.press("home")
-                    tell()
-                    stage.phone.input("down")
-                }
-                onReleased: event => {
-                    if (event.button !== Qt.LeftButton)
-                        return
-                    tell()
-                    stage.phone.input("up")
-                }
-                onCanceled: stage.phone.input("up")
-                onWheel: event => {
-                    tell()
-                    if (event.modifiers & Qt.ControlModifier)
-                        stage.phone.input("zoom", { by: Math.pow(1.35, event.angleDelta.y / 120) })
-                    else
-                        stage.phone.input("scroll", { dx: event.angleDelta.x * 0.8, dy: event.angleDelta.y * 0.8 })
-                }
-            }
-            Rectangle {
-                // where the finger is
-                visible: area.pressedButtons & Qt.LeftButton
-                x: area.mouseX - width / 2
-                y: area.mouseY - height / 2
-                width: 26
-                height: 26
-                radius: 13
-                color: "#66ffffff"
-                border { width: 1.5; color: "#99000000" }
+                follows: !stage.live
+                onPressedChanged: if (pressed) keys.forceActiveFocus()
+                onInput: (kind, values) => stage.phone.input(kind, values)
+                onKey: name => stage.press(name)
             }
             Item {
                 id: slot

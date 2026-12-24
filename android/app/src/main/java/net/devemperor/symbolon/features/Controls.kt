@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
@@ -13,10 +14,12 @@ import android.hardware.camera2.CameraManager
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.provider.Settings as System
 import android.provider.Settings.System as Android
 import android.view.Display
 import android.view.RoundedCorner
@@ -82,11 +85,16 @@ class Controls(hub: Hub) : Feature(hub) {
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
             addAction(NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED)
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(HOTSPOT)
         }
         ContextCompat.registerReceiver(context, receiver, filter, null, handler, ContextCompat.RECEIVER_NOT_EXPORTED)
         observer = object : ContentObserver(handler) {
             override fun onChange(self: Boolean, uri: Uri?) = soon()
-        }.also { for (name in listOf(Android.SCREEN_BRIGHTNESS, Android.SCREEN_BRIGHTNESS_MODE, Android.ACCELEROMETER_ROTATION)) context.contentResolver.registerContentObserver(Android.getUriFor(name), false, it) }
+        }.also {
+            for (name in listOf(Android.SCREEN_BRIGHTNESS, Android.SCREEN_BRIGHTNESS_MODE, Android.ACCELEROMETER_ROTATION)) context.contentResolver.registerContentObserver(Android.getUriFor(name), false, it)
+            context.contentResolver.registerContentObserver(System.Global.getUriFor(System.Global.BLUETOOTH_ON), false, it)
+        }
         handler.post {
             torch = runCatching {
                 val lit = cameras.cameraIdList.filter { cameras.getCameraCharacteristics(it)[CameraCharacteristics.FLASH_INFO_AVAILABLE] == true }
@@ -140,8 +148,19 @@ class Controls(hub: Hub) : Feature(hub) {
             put("autoBrightness", settings)
             put("awake", "yes")
             if (torch != null) put("torch", "yes")
+            // Android keeps these from apps. Whoever has never had the helper does not see them
+            val helper = if (hub.helper.running.value != null) "yes" else if (hub.helper.known) "helper" else return@buildMap
+            put("wifi", helper)
+            if (bluetooth) put("bluetooth", helper)
+            if (Build.VERSION.SDK_INT >= 30) put("hotspot", helper)
         }
     }
+
+    private val wifi = context.getSystemService(WifiManager::class.java)
+    private val bluetooth = context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
+
+    /** Android tells it to everybody who asks, but has no public name for it. */
+    private fun hotspotOn() = context.registerReceiver(null, IntentFilter(HOTSPOT))?.getIntExtra("wifi_state", 0) in 12..13
 
     private fun state(): Map<String, Any> = if (!hub.settings.value.switches) emptyMap() else buildMap {
         for ((name, stream) in streams) put(name, volume(stream))
@@ -157,6 +176,11 @@ class Controls(hub: Hub) : Feature(hub) {
         put("autoBrightness", Android.getInt(resolver, Android.SCREEN_BRIGHTNESS_MODE, 0) == Android.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
         put("awake", awake.isHeld)
         if (torch != null) put("torch", hub.casts.camera?.state?.value?.torch ?: torchOn)
+        if (hub.helper.known) {
+            put("wifi", wifi.isWifiEnabled)
+            if (bluetooth) put("bluetooth", System.Global.getInt(resolver, System.Global.BLUETOOTH_ON, 0) == 1)
+            if (Build.VERSION.SDK_INT >= 30) put("hotspot", hotspotOn())
+        }
     }
 
     /** Only what has changed since the last time. */
@@ -230,6 +254,11 @@ class Controls(hub: Hub) : Feature(hub) {
                 return Android.putInt(resolver, Android.SCREEN_BRIGHTNESS, Brightness.value(percent))
             }
             "awake" -> keepAwake(pc.takeIf { on })
+            // the hotspot takes a while, and the sliders shall not wait for it
+            "wifi", "bluetooth", "hotspot" -> hub.helper.set(what, on) { worked ->
+                if (!worked) pc.send("control-refused", JSONObject().put("what", what).put("reason", ""))
+                soon()
+            }
             else -> return false
         }
         return true
@@ -271,5 +300,6 @@ class Controls(hub: Hub) : Feature(hub) {
 
     companion object {
         private const val WALLPAPER = 300
+        private const val HOTSPOT = "android.net.wifi.WIFI_AP_STATE_CHANGED"
     }
 }

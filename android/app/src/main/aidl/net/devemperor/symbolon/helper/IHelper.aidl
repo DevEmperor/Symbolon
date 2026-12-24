@@ -1,0 +1,31 @@
+package net.devemperor.symbolon.helper;
+
+import android.view.InputEvent;
+import android.view.Surface;
+import net.devemperor.symbolon.helper.IHelperClient;
+
+/** What the helper does for the app. It answers nobody else. */
+interface IHelper {
+    int version();
+    /** Starts the helper of this app file and ends this one. */
+    void renew(String apk);
+    void stop();
+    void watch(IHelperClient client);
+
+    /** A display that is drawn on this surface. Its number, or -1. */
+    int open(in Surface surface, int width, int height, int density, String name);
+    /** Without a surface, the display is off, and the app rests as behind a dark screen. */
+    void resize(int display, int width, int height, int density, in @nullable Surface surface);
+    /** The app that runs there ends with it. */
+    void close(int display);
+    /** Opens an app on this display, wherever it has been before. */
+    boolean start(int display, String component, int user);
+    /** How many apps are open there, or -1 if Android does not say it. */
+    int count(int display);
+    oneway void input(int display, in InputEvent event);
+
+    /** "wifi", "bluetooth" or "hotspot" */
+    boolean set(String what, boolean on);
+    /** The text on the clipboard. */
+    String clip();
+}

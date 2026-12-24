@@ -37,6 +37,8 @@ abstract class Cast(protected val hub: Hub, val pc: PcLink, private val stream: 
         SCREEN(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION, R.string.cast_screen_asks, R.string.cast_screen_runs),
         CAMERA(if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0, R.string.cast_camera_asks, R.string.cast_camera_runs),
         MICROPHONE(if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0, R.string.cast_microphone_asks, R.string.cast_microphone_runs),
+        /** Nobody asks here: whoever has started the helper wants these windows. Android asks for no service either. */
+        APP(0, 0, R.string.cast_app_runs),
     }
 
     abstract val source: Source
@@ -123,14 +125,18 @@ class Casts(hub: Hub) : Feature(hub) {
             "screen" -> ScreenCast(hub, pc, stream, request.body)
             "camera" -> CameraCast(hub, pc, stream, request.body)
             "microphone" -> MicrophoneCast(hub, pc, stream, request.body)
+            "app" -> AppCast(hub, pc, stream, request.body)
             else -> return false
         }
-        if (!hub.settings.value.casts) {
-            stream.writeMessage(Message(JSONObject().put("ok", false).put("error", "off")))
+        val window = cast is AppCast
+        val problem = if (window) AppCast.problem(hub, request.body) else if (hub.settings.value.casts) null else "off"
+        if (problem != null) {
+            stream.writeMessage(Message(JSONObject().put("ok", false).put("error", problem)))
             return true
         }
         // a new one takes the place of an old one that may not have noticed yet that it is over
-        all.value.filter { it.source == cast.source }.forEach { it.end("replaced") }
+        if (!window) all.value.filter { it.source == cast.source }.forEach { it.end("replaced") }
+        else all.value.filterIsInstance<AppCast>().let { open -> (open.filter { it.app == (cast as AppCast).app } + open.dropLast(AppCast.AT_ONCE - 1)).distinct() }.forEach { it.end("replaced") }
         all.update { it + cast }
         cast.run()
         return true
@@ -158,6 +164,7 @@ class Casts(hub: Hub) : Feature(hub) {
 
     /** Shows the question. Android lets an app come to the front only under certain conditions, otherwise a notification leads to it. */
     fun ask(cast: Cast) {
+        if (cast.source == Cast.Source.APP) return cast.answer(Cast.Consent(true))
         if (cast.source in offered.value && hub.visible) {
             offered.update { it - cast.source }
             return cast.answer(Cast.Consent(true))
@@ -178,6 +185,7 @@ class Casts(hub: Hub) : Feature(hub) {
     fun begins(cast: Cast): Boolean {
         Notes.cancel(context, tag(cast))
         all.update { it.toList() }
+        if (cast.source == Cast.Source.APP) cast.serviceRuns()
         return keepGoing()
     }
 
@@ -189,13 +197,19 @@ class Casts(hub: Hub) : Feature(hub) {
 
     /** What runs goes on while the app is not on the screen, and a notification says so. */
     fun keepGoing(): Boolean {
-        if (all.value.any { it.agreed } || hub.pcScreen.source != null) {
+        val running = all.value.filter { it.agreed }
+        val windows = running.any { it.source == Cast.Source.APP }
+        val others = running.any { it.source != Cast.Source.APP } || hub.pcScreen.source != null
+        if (windows || others) {
             awake.acquire(12 * 60 * 60 * 1000L)
             wifi.acquire()
-            return CastService.start(context)
+        } else {
+            if (awake.isHeld) awake.release()
+            if (wifi.isHeld) wifi.release()
         }
-        if (awake.isHeld) awake.release()
-        if (wifi.isHeld) wifi.release()
+        // the notification of the service says it all, and without the service there is still one for the windows
+        if (windows && !others) Notes.show(context, WINDOWS, notification()) else Notes.cancel(context, WINDOWS)
+        if (others) return CastService.start(context)
         CastService.stop(context)
         return true
     }
@@ -203,9 +217,11 @@ class Casts(hub: Hub) : Feature(hub) {
     // Two functions on purpose: with one that takes null for "all", R8 9.4.24 leaves out the call that passes the null
     fun stop(source: Cast.Source) = all.value.filter { it.source == source }.forEach { it.end("stopped") }
     fun stopAll() = all.value.forEach { it.end("stopped") }
+    /** Those that ask each time. */
+    fun stopAsked() = all.value.filter { it.source != Cast.Source.APP }.forEach { it.end("stopped") }
 
     fun notification(): Notification {
-        val running = all.value.filter { it.agreed }.map { context.getString(it.source.runs, it.pc.pc.name) } + listOfNotNull(hub.pcScreen.source?.let { context.getString(R.string.pc_sound_plays, it.pc.name) })
+        val running = all.value.filter { it.agreed }.map { context.getString(it.source.runs, it.pc.pc.name) }.distinct() + listOfNotNull(hub.pcScreen.source?.let { context.getString(R.string.pc_sound_plays, it.pc.name) })
         val stop = PendingIntent.getBroadcast(context, 0, Intent(context, Stop::class.java), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notes.builder(context, Notes.CASTS).setGroup("casts").setOnlyAlertOnce(true)
@@ -215,6 +231,8 @@ class Casts(hub: Hub) : Feature(hub) {
             .addAction(0, context.getString(R.string.cast_stop), stop)
             .build()
     }
+
+    private companion object { const val WINDOWS = "windows" }
 
     class Stop : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {

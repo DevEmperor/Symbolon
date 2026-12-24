@@ -22,6 +22,7 @@ class QSystemTrayIcon;
 
 namespace symbolon {
 
+class AppCast;
 class Checkup;
 class Commands;
 class Desktop;
@@ -106,6 +107,7 @@ public:
     bool dark() const;
     QColor accent() const;
     Phone *mirrored() const { return m_mirrored; }
+    AppCast *lastApp() const { return m_appWindows.empty() ? nullptr : m_appWindows.back().cast; }  // the window opened last
 
     Services &services() { return m_services; }
     Phones *phoneList() { return m_phones.get(); }
@@ -124,6 +126,11 @@ public:
     // The screen of the current phone in a window of its own, and back into the main window, or away.
     Q_INVOKABLE void openMirror();
     Q_INVOKABLE void closeMirror(bool back);
+    // An app of a phone in a window of its own.
+    void openApp(Phone *phone, const QString &id, const QString &name, const QString &icon);
+    Q_INVOKABLE void closeApp(QObject *cast);
+    // The question that leads to the helper which the phone needs for that.
+    Q_INVOKABLE void askForHelper(symbolon::Phone *phone);
     // The small panel next to the tray.
     Q_INVOKABLE void openPanel();
     Q_INVOKABLE void closePanel();
@@ -151,6 +158,7 @@ signals:
     void pageChanged();
     void paletteChanged();
     void mirrorChanged();
+    void helperWanted();
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -167,7 +175,8 @@ private:
     void createTray();
     void updateTray();
     void updateIcon();
-    std::unique_ptr<QQmlApplicationEngine> load(const QString &name);
+    std::unique_ptr<QQmlApplicationEngine> load(const QString &name, QObject *cast = nullptr);
+    void closeAppsOf(const Phone *phone);
     void saveDevices();
 
     Options m_options;
@@ -201,6 +210,12 @@ private:
     std::atomic<bool> m_allowBrowsing = false;
     std::unique_ptr<QQmlApplicationEngine> m_window;
     std::unique_ptr<QQmlApplicationEngine> m_mirrorWindow;
+    struct AppWindow {
+        Phone *phone;
+        AppCast *cast;
+        std::unique_ptr<QQmlApplicationEngine> engine;
+    };
+    std::vector<AppWindow> m_appWindows;
     std::unique_ptr<QQmlApplicationEngine> m_panel;
     QElapsedTimer m_panelClosed;
     QPointer<Phone> m_mirrored;

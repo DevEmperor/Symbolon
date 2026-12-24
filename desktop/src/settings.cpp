@@ -74,6 +74,9 @@ const QVariantHash kDefaults = {
     {QStringLiteral("cameraOffer"), false},                    // other programs can always choose it, and it starts when they do
     {QStringLiteral("microphoneClear"), true},                 // without echo and noise
     {QStringLiteral("pinnedApps"), QStringList()},             // apps of the phone that come first
+    {QStringLiteral("appWindows"), QVariantMap()},             // by app: width, height and zoom of its window
+    {QStringLiteral("helperByItself"), true},                  // starts the helper again when the phone is on the cable, see phonehelper.h
+    {QStringLiteral("helperHint"), true},                      // says on the page with the apps that there is one
     // its photos
     {QStringLiteral("showNewPhotos"), false},                  // a pop-up for each that is taken
     {QStringLiteral("copyScreenshots"), false},                // to the clipboard of this PC

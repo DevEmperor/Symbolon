@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -53,7 +54,7 @@ abstract class PcWidget(val title: Int, val description: Int) : AppWidgetProvide
         val settings = hub.settings.value
         val (light, dark) = listOf(false, true).map { Theme.find(context, settings.theme).colours(context, it, settings.ownTint).accent.toArgb() }
         if (Build.VERSION.SDK_INT >= 31) setColorInt(view, "setTextColor", light, dark)
-        else setTextColor(view, if (context.resources.configuration.isNightModeActive) dark else light)
+        else setTextColor(view, if (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) dark else light)
     }
 
     /** Opens the app. */

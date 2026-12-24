@@ -20,7 +20,7 @@ AbstractButton {
     Accessible.checked: on
     ToolTip.visible: hovered && missing.length > 0
     ToolTip.delay: 400
-    ToolTip.text: "The phone has to allow it, a click asks there"
+    ToolTip.text: missing === "helper" ? "The helper on the phone is not running, a click leads to it" : "The phone has to allow it, a click asks there"
 
     background: Rectangle {
         radius: 14

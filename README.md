@@ -96,6 +96,13 @@ Each is saved on the PC when you press the button.
 **Controls:** ringer, do not disturb, torch, rotation, brightness, volumes, and the music of the phone. Let it ring, see its
 battery, open its apps and install APK files.
 
+**Apps in windows, Wi-Fi, Bluetooth and hotspot:** Android only allows this to what a PC has started over a cable. The page
+"Apps" explains the few steps: switch on USB debugging once, connect the cable, "Start the helper". Then each app of the phone
+opens in a window of its own on the PC, as large as you pull it, while the screen of the phone stays free. Mouse, keyboard,
+Ctrl+C and Ctrl+V work in it, and Ctrl and + or - change the size of the letters. The sound stays on the phone. What you copy
+on the phone can then also go to the PC by itself. The helper runs without the cable until the phone restarts. The PC needs
+the program `adb` for it (package `android-tools` or `adb`).
+
 ## Shared by both
 
 **Files:** share them from any app to the PC, also whole folders. The PC shows where they arrived, and "Save to…" puts them
@@ -109,7 +116,7 @@ both sides, both are kept. What was deleted lies in the trash.
 
 **Clipboard:** text and pictures, with a history on the PC that can be searched and pinned. From the PC to the phone it happens
 by itself. Android lets an app read the clipboard only while it is on the screen, so the other direction needs a tap on the
-notification or the tile in the quick settings.
+notification or the tile in the quick settings, or the helper for apps in windows.
 
 **Notes:** the same on phone and PC, with colours and things to tick off. **Voice memo** and **Scan a document** on the phone
 put a file on the PC.

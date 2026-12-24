@@ -26,6 +26,7 @@ class PhoneApps;
 class PhoneCamera;
 class PhoneCast;
 class PhoneFiles;
+class PhoneHelper;
 class PhoneMedia;
 class PhoneNotifications;
 class ShellDesks;
@@ -41,6 +42,7 @@ struct Services {
     std::function<void(const QString &)> copy;        // puts a text on the clipboard of this PC
     std::function<void(const QString &, const QByteArray &)> copyFile;  // a file, and what it shows as a PNG
     std::function<void(Phone *, const QString &)> showPage;  // opens the window
+    std::function<void(Phone *, const QString &, const QString &, const QString &)> openApp;  // in a window of its own: id, name and picture
     std::function<bool()> quiet;                             // no pop-ups at the moment
     std::function<void(const QString &, bool)> holdMusic;    // pauses what is playing while this phone is in a call, and goes on with it
     ShellDesks *shells = nullptr;
@@ -109,6 +111,7 @@ class Phone : public QObject {
     Q_PROPERTY(QObject *photos READ photosObject CONSTANT)
     Q_PROPERTY(QObject *copies READ copiesObject CONSTANT)
     Q_PROPERTY(QObject *sync READ syncObject CONSTANT)
+    Q_PROPERTY(QObject *helper READ helperObject CONSTANT)
 
 public:
     Phone(const Services &services, const Id &id, QString name, QObject *parent);
@@ -139,6 +142,9 @@ public:
     QObject *photosObject() const;
     QObject *copiesObject() const;
     QObject *syncObject() const;
+    QObject *helperObject() const;
+    PhoneHelper *helper() const { return m_helper; }
+    PhoneApps *apps() const { return m_apps; }
     FolderSync *sync() const { return m_sync; }
 
     const Id &id() const { return m_id; }
@@ -165,6 +171,8 @@ public:
     void send(const QString &type, QJsonObject body = {}, const QByteArray &blob = {});
     const Services &services() const { return m_services; }
     void add(Feature *feature) { m_features.append(feature); }
+    // One that ends before its phone, such as a window.
+    void drop(Feature *feature) { m_features.removeOne(feature); }
 
     void opened(const QString &address);
     void closed();
@@ -222,6 +230,7 @@ private:
     Gallery *m_photos;
     Copies *m_copies;
     FolderSync *m_sync;
+    PhoneHelper *m_helper;
 };
 
 class Phones : public QObject {

@@ -210,29 +210,14 @@ Window {
             }
         }
 
-        // a window without a frame is resized at its edges
-        Repeater {
-            model: [
-                { edge: Qt.TopEdge | Qt.LeftEdge, shape: Qt.SizeFDiagCursor }, { edge: Qt.TopEdge | Qt.RightEdge, shape: Qt.SizeBDiagCursor },
-                { edge: Qt.BottomEdge | Qt.LeftEdge, shape: Qt.SizeBDiagCursor }, { edge: Qt.BottomEdge | Qt.RightEdge, shape: Qt.SizeFDiagCursor },
-                { edge: Qt.TopEdge, shape: Qt.SizeVerCursor }, { edge: Qt.BottomEdge, shape: Qt.SizeVerCursor },
-                { edge: Qt.LeftEdge, shape: Qt.SizeHorCursor }, { edge: Qt.RightEdge, shape: Qt.SizeHorCursor }
-            ]
-            MouseArea {
-                required property var modelData
-                readonly property bool atLeft: modelData.edge & Qt.LeftEdge
-                readonly property bool atRight: modelData.edge & Qt.RightEdge
-                readonly property bool atTop: modelData.edge & Qt.TopEdge
-                readonly property bool atBottom: modelData.edge & Qt.BottomEdge
-                readonly property bool corner: (atLeft || atRight) && (atTop || atBottom)
-                visible: window.visibility !== Window.Maximized
-                width: corner ? 12 : (atLeft || atRight) ? 5 : frame.width - 24
-                height: corner ? 12 : (atTop || atBottom) ? 5 : frame.height - 24
-                x: atLeft ? 0 : atRight ? frame.width - width : 12
-                y: atTop ? 0 : atBottom ? frame.height - height : 12
-                cursorShape: modelData.shape
-                onPressed: window.startSystemResize(modelData.edge)
-            }
+        ResizeEdges { target: window; visible: window.visibility !== Window.Maximized }
+        // it is only loaded when somebody wants it
+        Loader {
+            id: helper
+            active: false
+            source: "HelperGuide.qml"
+            onLoaded: item.closed.connect(() => helper.active = false)
         }
+        Connections { target: app; function onHelperWanted() { if (!window.pairing) helper.active = true } }
     }
 }
