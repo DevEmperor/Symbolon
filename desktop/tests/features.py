@@ -28,7 +28,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "asked_pictures", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
 IN_VM = ["device_camera", "device_pad"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -47,9 +47,9 @@ from phone import expect
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")
 
 
-def upload(phone, files):
+def upload(phone, files, asked=False):
     stream = Connection(phone.identity)
-    stream.send({"kind": "files", "files": [{"name": n, "size": len(d), "time": 1_700_000_000_000} for n, d in files]})
+    stream.send({"kind": "files", "asked": asked, "files": [{"name": n, "size": len(d), "time": 1_700_000_000_000} for n, d in files]})
     for _, data in files:
         if data:
             stream.write(data)
@@ -924,6 +924,46 @@ def rules(pc, phone, desktop):
     expect(until(lambda: happened("power sleep") == 1), "sleep")
     expect(not any(happened("power " + act) for act in ("unlock", "shutdown", "restart", "format")), "but nothing that could open or end the PC")
     pc.command("test-shot", "commands/rules", pc.folder + "/rules.png", "900", "700")
+
+
+def asked_pictures(pc, phone, desktop):
+    def news():
+        return pc.read("transfers", "news")
+
+    def copied():
+        return sum("copy image/png " in line for line in pc.lines())
+
+    # nobody has asked: a phone cannot put pictures on the clipboard by itself
+    upload(phone, [("Photo_0.png", PNG)], asked=True)
+    until(lambda: desktop.notifications.find("Photo_0.png"))
+    time.sleep(0.5)
+    expect(copied() == 0, "a photo nobody has asked for stays off the clipboard")
+
+    pc.call("transfers", "ask", "photo")
+    expect(phone.wait("ask-picture", what="photo")[0], "the phone is asked for a photo")
+    phone.say("picture-asked", how="open")
+    expect(until(lambda: "camera is open" in news()), "the page says that the camera is open")
+    phone.say("picture-asked", how="waiting")
+    expect(until(lambda: "Tap the notification" in news()), "or that the phone waits for a tap")
+    upload(phone, [("Photo_1.png", PNG)], asked=True)
+    expect(until(lambda: copied() == 1), "the photo goes to the clipboard")
+    expect(os.path.exists(os.path.join(pc.downloads, "Photo_1.png")) and until(lambda: "on the clipboard" in news()), "and lies in the folder for downloads as always")
+    upload(phone, [("Photo_2.png", PNG)], asked=True)
+    until(lambda: desktop.notifications.find("Photo_2.png"))
+    time.sleep(0.5)
+    expect(copied() == 1, "the question was only for one photo")
+
+    pc.call("transfers", "ask", "scan")
+    expect(phone.wait("ask-picture", what="scan")[0], "the phone is asked for a scan")
+    upload(phone, [("something else.png", PNG)])
+    until(lambda: desktop.notifications.find("something else.png"))
+    upload(phone, [("Scan_1.pdf", b"%PDF-1.4")], asked=True)
+    expect(until(lambda: desktop.notifications.find("Scan_1.pdf")), "a document arrives like every file")
+    time.sleep(0.5)
+    expect(copied() == 1, "neither this nor what came in between goes to the clipboard")
+
+    phone.say("picture-asked", how="off")
+    expect(until(lambda: "switched off" in news()), "a phone that does not allow it says so")
 
 
 def photo_backup(pc, phone, desktop):

@@ -316,6 +316,7 @@ void App::servePhoneStream(const Id &id, const Message &request, SecureSocket &s
     if (kind == QLatin1String("files")) {
         const auto job = std::make_shared<TransferJob>();
         job->incoming = true;
+        job->asked = request.body[QStringLiteral("asked")].toBool();
         for (const QJsonValue file : request.body[QStringLiteral("files")].toArray()) {
             job->total += std::max<qint64>(0, file[QStringLiteral("size")].toInteger());
             job->names += file[QStringLiteral("name")].toString();

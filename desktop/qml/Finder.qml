@@ -22,6 +22,8 @@ Item {
         if (there) {
             const name = phone.name
             act("Send files to " + name, "send", "share upload", () => phone.transfers.chooseFiles())
+            act("Take a photo on " + name, "camera", "picture camera", () => { app.page = "photos"; phone.transfers.ask("photo") })
+            act("Scan a document with " + name, "scan", "pdf paper camera", () => { app.page = "photos"; phone.transfers.ask("scan") })
             act("Send the clipboard", "clipboard", "copy paste", () => share.sendClipboard(phone))
             act(phone.ringing ? "Stop ringing" : "Ring " + name, "bell", "find lost where", () => phone.ring(!phone.ringing))
             act(phone.camera.state === "off" ? "Use the phone as camera" : "Stop the camera", "webcam", "webcam video", () => { if (phone.camera.state === "off") { app.page = "camera"; phone.camera.start() } else phone.camera.stop() })

@@ -72,6 +72,18 @@ Item {
         width: parent.width
         title: "Photos"
         IconButton {
+            visible: page.phone?.connected ?? false
+            iconName: "camera"
+            tip: "Take a photo on the phone"
+            onClicked: page.phone.transfers.ask("photo")
+        }
+        IconButton {
+            visible: page.phone?.connected ?? false
+            iconName: "scan"
+            tip: "Scan a document with the phone"
+            onClicked: page.phone.transfers.ask("scan")
+        }
+        IconButton {
             visible: page.ready
             iconName: page.backup.on ? "sync" : "archive"
             tint: page.backup.running ? Theme.accent : "transparent"
@@ -268,6 +280,26 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    Rectangle {
+        visible: page.phone.transfers.news.length > 0
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: bar.visible ? bar.top : parent.bottom; bottomMargin: 14 }
+        width: Math.min(page.width - 40, said.implicitWidth + 36)
+        height: 40
+        radius: 13
+        color: Theme.raised
+        border.color: Theme.border
+        Text {
+            id: said
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 18 }
+            text: page.phone.transfers.news
+            textFormat: Text.PlainText
+            color: Theme.text
+            font.pixelSize: 13
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
         }
     }
 

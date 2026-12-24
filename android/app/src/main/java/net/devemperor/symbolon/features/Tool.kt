@@ -25,6 +25,8 @@ enum class Tool(val group: Group, val title: Int, val label: Int, val icon: Int)
     GAMEPAD(Group.OPEN, R.string.gamepad, R.string.tool_gamepad, R.drawable.ic_game),
     DESK(Group.OPEN, R.string.desk, R.string.desk_short, R.drawable.ic_clock),
     SEND_FILES(Group.SEND, R.string.tool_send_files, R.string.tool_send_files, R.drawable.ic_tool_send_files),
+    PHOTO(Group.SEND, R.string.home_camera, R.string.tool_photo, R.drawable.ic_camera),
+    SCAN(Group.SEND, R.string.scan, R.string.tool_scan, R.drawable.ic_scan),
     SEND_CLIPBOARD(Group.SEND, R.string.send_clipboard, R.string.send_clipboard, R.drawable.ic_tool_clipboard_send),
     GET_CLIPBOARD(Group.SEND, R.string.get_clipboard, R.string.get_clipboard, R.drawable.ic_tool_clipboard_get),
     LOCK(Group.PC, R.string.pc_lock, R.string.tool_lock, R.drawable.ic_tool_lock),
@@ -52,7 +54,7 @@ enum class Tool(val group: Group, val title: Int, val label: Int, val icon: Int)
             REMOTE -> putExtra("tab", "REMOTE")
             TERMINAL -> putExtra("screen", "TERMINAL")
             PC_FILES -> putExtra("tab", "FILES")
-            TABLET, GAMEPAD, DECK, DESK -> putExtra("screen", name)
+            TABLET, GAMEPAD, DECK, DESK, PHOTO, SCAN -> putExtra("screen", name)
             else -> null
         }
     }

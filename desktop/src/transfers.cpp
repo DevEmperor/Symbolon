@@ -2,6 +2,7 @@
 
 #include "notifier.h"
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -255,6 +256,71 @@ Transfers::Transfers(Phone *phone) : Feature(phone)
             emit changed();
         }
     });
+    m_newsTimer.setSingleShot(true);
+    connect(&m_newsTimer, &QTimer::timeout, this, [this] { say({}); });
+}
+
+// --- photos and scans the phone is asked for ------------------------------------------------------------------
+
+void Transfers::ask(const QString &what)
+{
+    if (!m_phone->connected())
+        return;
+    m_wanted.setRemainingTime(std::chrono::minutes(30));
+    send(QStringLiteral("ask-picture"), {{QStringLiteral("what"), what}});
+}
+
+bool Transfers::received(const Message &message)
+{
+    if (message.type() != QLatin1String("picture-asked"))
+        return false;
+    const QString how = message.text("how");
+    if (how == QLatin1String("open"))
+        say(tr("The camera is open on %1").arg(m_phone->name()));
+    else if (how == QLatin1String("waiting"))
+        say(tr("Tap the notification on %1 to open its camera").arg(m_phone->name()));
+    else
+        say(tr("Asking for the camera is switched off on %1").arg(m_phone->name()));
+    return true;
+}
+
+void Transfers::say(const QString &news)
+{
+    if (!news.isEmpty())
+        m_newsTimer.start(news.contains(m_phone->name()) ? 12000 : 8000);
+    if (news == m_news)
+        return;
+    m_news = news;
+    emit newsChanged();
+}
+
+QByteArray asPng(const QString &picture)
+{
+    QImageReader reader(picture);
+    reader.setAutoTransform(true);  // many phones leave the picture lying and only say which side is up
+    QImage image = reader.read();
+    if (std::max(image.width(), image.height()) > 2560)
+        image = image.scaled(2560, 2560, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    QByteArray png;
+    QBuffer buffer(&png);
+    if (!image.isNull())
+        image.save(&buffer, "PNG", 80);
+    return png;
+}
+
+void Transfers::copyPicture(const QString &path)
+{
+    QThreadPool::globalInstance()->start([self = QPointer(this), path] {
+        const QByteArray png = asPng(path);
+        if (png.isEmpty())
+            return;
+        QMetaObject::invokeMethod(qApp, [self, path, png] {
+            if (!self)
+                return;
+            self->m_services.copyFile(path, png);
+            self->say(tr("The photo is on the clipboard"));
+        });
+    });
 }
 
 double Transfers::progress() const
@@ -404,6 +470,12 @@ void Transfers::announce(Transfer *transfer)
     if (!transfer->incoming() || transfer->quiet() || transfer->state() != QLatin1String("done"))
         return;
     show(transfer, false);
+    if (transfer->asked() && !m_wanted.hasExpired()) {
+        m_wanted.setRemainingTime(0);
+        say({});
+        if (transfer->single() && !transfer->paths().first().endsWith(QLatin1String(".pdf")))
+            copyPicture(transfer->paths().first());
+    }
     if (m_services.settings->on("askWhereToSave"))
         saveAs(transfer);
 }

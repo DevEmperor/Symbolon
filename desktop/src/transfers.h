@@ -5,6 +5,7 @@
 #include "phones.h"
 
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QTimer>
 #include <QUrl>
 
@@ -31,6 +32,7 @@ struct TransferJob {
     SecureSocket *socket = nullptr;
     std::function<void()> stop; // instead of the socket, for the storage of the phone
     bool quiet = false;         // set before it starts: nothing pops up when it is over
+    bool asked = false;         // the phone says that somebody here wanted to have it
 
     void cancel();
     void finish(State state, const QString &error = {});
@@ -51,6 +53,7 @@ public:
     QString title() const;
     bool incoming() const { return m_job->incoming; }
     bool quiet() const { return m_job->quiet; }
+    bool asked() const { return m_job->asked; }
     QString state() const;
     double progress() const;
     qint64 done() const { return m_done; }
@@ -90,9 +93,16 @@ class Transfers : public Feature {
     Q_PROPERTY(bool running READ running NOTIFY changed)
     // How much of what is running at the moment has gone over, 0 … 1
     Q_PROPERTY(double progress READ progress NOTIFY progressed)
+    // What the phone has said to the last question for a photo or a scan
+    Q_PROPERTY(QString news READ news NOTIFY newsChanged)
 
 public:
     explicit Transfers(Phone *phone);
+    QString news() const { return m_news; }
+    // Opens the camera of the phone: "photo" or "scan". A photo also goes to the clipboard here.
+    Q_INVOKABLE void ask(const QString &what);
+    bool received(const Message &message) override;
+    void disconnected() override { say({}); }
     double progress() const;
 
     QObjectList list() const { return m_list; }
@@ -112,14 +122,20 @@ public:
 signals:
     void changed();
     void progressed();
+    void newsChanged();
 
 private:
+    void say(const QString &news);
+    void copyPicture(const QString &path);
     void announce(Transfer *transfer);
     void show(Transfer *transfer, bool quiet);
     void remember(const QString &folder);
 
     QObjectList m_list;  // newest first
     QTimer m_timer;
+    QString m_news;
+    QTimer m_newsTimer;
+    QDeadlineTimer m_wanted{0};  // until then, what the phone calls asked for has been
 };
 
 struct LocalFile {
@@ -142,5 +158,7 @@ extern std::function<void(const QString &)> pretendToOpen;
 void showInFileManager(const QStringList &paths);
 void openInFileManager(const QUrl &folder);
 QString sizeText(qint64 bytes);
+// Upright and not too large, for programs that take no JPEG from the clipboard. Takes a while.
+QByteArray asPng(const QString &picture);
 
 }  // namespace symbolon

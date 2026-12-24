@@ -250,12 +250,7 @@ void Gallery::copy(const QString &path)
     m_phone->files()->borrow(path, [this](const QString &copy) {
         m_pool.start([this, copy] {
             // programs that take no JPEG, and those that take the file
-            QImage image(copy);
-            if (std::max(image.width(), image.height()) > 2560)
-                image = image.scaled(2560, 2560, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            QByteArray png;
-            QBuffer buffer(&png);
-            image.save(&buffer, "PNG", 80);
+            const QByteArray png = asPng(copy);
             QMetaObject::invokeMethod(this, [this, copy, png] { m_services.copyFile(copy, png); });
         });
     });

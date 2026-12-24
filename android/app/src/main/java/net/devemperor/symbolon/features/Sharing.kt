@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.DocumentsContract
@@ -41,6 +42,7 @@ import net.devemperor.symbolon.MainActivity
 import net.devemperor.symbolon.Notes
 import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.R
+import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.net.Message
 import net.devemperor.symbolon.net.SecureSocket
 import org.json.JSONArray
@@ -95,6 +97,7 @@ class Sharing(hub: Hub) : Feature(hub) {
     fun forget(id: String) = runCatching { ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(id)) }.let { }
 
     override fun received(pc: PcLink, message: Message): Boolean {
+        if (message.type == "ask-picture") return true.also { ask(pc, message.text("what")) }
         if (message.type != "link") return false
         val uri = Uri.parse(message.text("url"))
         val intent = when (uri.scheme?.lowercase()) {
@@ -165,13 +168,33 @@ class Sharing(hub: Hub) : Feature(hub) {
             // the app does not say how long the file is: copy it first
             val copy = File.createTempFile("share", null, context.cacheDir)
             file.use { from -> from.createInputStream().use { input -> copy.outputStream().use(input::copyTo) } }
-            val opened = android.os.ParcelFileDescriptor.open(copy, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+            val opened = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
             copy.delete()
             Source(name, opened.statSize, time, AssetFileDescriptor(opened, 0, opened.statSize))
         }.getOrNull()
     }
 
-    fun send(pc: PcLink, sources: List<Source>) {
+    /** What this app has made itself: a photo or a scan. Blocks. */
+    fun sendOwn(pc: PcLink, files: List<File>) = send(pc, files.filter { it.length() > 0 }.map {
+        Source(it.name, it.length(), it.lastModified(), AssetFileDescriptor(ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY), 0, it.length()))
+    }, asked = asked.also { asked = null } == pc.id)
+
+    /** The PC that waits for a photo or a scan. */
+    @Volatile private var asked: String? = null
+
+    /** Somebody at the PC wants to have something in front of the camera. */
+    private fun ask(pc: PcLink, what: String) {
+        val screen = if (what == "scan") Screen.SCAN else Screen.PHOTO
+        val how = if (!hub.settings.value.casts) "off" else {
+            asked = pc.id
+            val intent = Intent(context, MainActivity::class.java).putExtra("pc", pc.id).putExtra("screen", screen.name)
+            lightUp(context)
+            if (open(pc, intent, context.getString(if (what == "scan") R.string.scan_asked else R.string.photo_asked, pc.pc.name), context.getString(R.string.asked_more))) "open" else "waiting"
+        }
+        pc.send("picture-asked", JSONObject().put("how", how))
+    }
+
+    fun send(pc: PcLink, sources: List<Source>, asked: Boolean = false) {
         if (sources.isEmpty()) return toast(context.getString(R.string.files_unreadable))
         val title = if (sources.size == 1) sources[0].name else context.resources.getQuantityString(R.plurals.files, sources.size, sources.size)
         val transfer = begin(Transfer(numbers.incrementAndGet(), title, false, sources.sumOf { it.size }), pc.pc.name)
@@ -179,7 +202,7 @@ class Sharing(hub: Hub) : Feature(hub) {
             run(transfer) {
                 val list = JSONArray()
                 for (source in sources) list.put(JSONObject().put("name", source.name).put("size", source.size).put("time", source.time))
-                pc.openStream(JSONObject().put("kind", "files").put("files", list)).use { stream ->
+                pc.openStream(JSONObject().put("kind", "files").put("files", list).put("asked", asked)).use { stream ->
                     hold(transfer.id, stream)
                     val buffer = ByteArray(SecureSocket.PIECE)
                     for (source in sources) source.file.createInputStream().use { input ->

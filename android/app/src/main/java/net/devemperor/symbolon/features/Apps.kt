@@ -1,6 +1,7 @@
 package net.devemperor.symbolon.features
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
@@ -104,7 +105,7 @@ class Apps(hub: Hub) : Feature(hub) {
         val user = id.substringAfter('#', "").toLongOrNull()?.let(users::getUserForSerialNumber) ?: Process.myUserHandle()
         val app = known[id] ?: launcher.getActivityList(component.packageName, user).find { it.componentName == component } ?: return "failed"
         if (mayOpen) {
-            light()
+            lightUp(context)
             return if (runCatching { launcher.startMainActivity(component, user, null, null) }.isSuccess) "open" else "failed"
         }
         // a notification can only open the apps of this profile
@@ -114,17 +115,17 @@ class Apps(hub: Hub) : Feature(hub) {
         return "waiting"
     }
 
-    /** Somebody who opens an app wants to see it. */
-    @Suppress("DEPRECATION")
-    private fun light() {
-        val power = context.getSystemService(PowerManager::class.java)
-        if (!power.isInteractive) power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "symbolon:app").acquire(3000)
-    }
-
     private fun page(pc: PcLink, id: String, what: String) {
         val name = ComponentName.unflattenFromString(id.substringBefore('#'))?.packageName ?: return
         val uri = Uri.fromParts("package", name, null)
         val intent = Intent(if (what == "remove") Intent.ACTION_DELETE else Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         hub.sharing.open(pc, intent, known[id]?.label?.toString() ?: name, context.getString(R.string.app_from, pc.pc.name))
     }
+}
+
+/** Somebody who opens something from the PC wants to see it. */
+@Suppress("DEPRECATION")
+fun lightUp(context: Context) {
+    val power = context.getSystemService(PowerManager::class.java)
+    if (!power.isInteractive) power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "symbolon:app").acquire(3000)
 }

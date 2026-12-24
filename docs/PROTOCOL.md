@@ -168,6 +168,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below |
 | `call-log`, `face`, `dialled`, `calls-changed` | calls (id, number, name, kind in/out/missed/declined/blocked, time, seconds), older, more / number and a picture / how: calling, ready (the number stands in the phone app), failed |
 | `apps`, `app-icon`, `app-started`, `apps-changed` | apps (id, name, own) / id and a PNG / id, how: open, waiting (in the notifications), failed |
+| `picture-asked` | how: open (the camera is), waiting (in the notifications), off (the phone does not allow it) |
 | `phone-media` | what the phone plays, or nothing |
 | `player`, `set-volume`, `set-microphone` | the controls of the PC's players and speakers |
 | `run-command`, `stop-command` | id. Presses a button of the deck. Only what was set up on the PC can be done |
@@ -195,6 +196,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `stream` | ticket: the phone opens a connection with it |
 | `clipboard`, `clipboard-wanted`, `text`, `link`, `ping`, `ring`, `pc-ringing` | as above |
 | `ask-permission` | permission that is missing for something the user wants to do on the PC |
+| `ask-picture` | what: photo or scan. The phone opens its camera. What is taken there comes as `files` with `asked`, and the PC also puts a photo on the clipboard, but only if it has asked within the last half hour |
 | `notification-dismiss`, `notification-action`, `notification-reply` | key, index, text |
 | `pc-notification` | id, app, title, text, and a PNG |
 | `call-action` | accept, decline, silence, decline-with-text |
@@ -211,7 +213,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 
 ### Files
 
-* `{"kind":"files","files":[{"name","size","time"}]}`, then the contents one after the other in pieces of at most
+* `{"kind":"files","files":[{"name","size","time"}],"asked"}`, then the contents one after the other in pieces of at most
   256 KB. The receiver answers `{"ok":true}` or `{"ok":false,"error"}`. Names may contain folders (`a/b.txt`). The
   receiver takes nothing that leads out of the target folder.
 * `{"kind":"browse"}`, then questions and answers in turn. The PC asks the phone: `roots`, `recent`, `list`, `stat`,

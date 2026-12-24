@@ -66,7 +66,8 @@ fun MorePage(model: AppModel, state: UiState) {
                     // an older PC program knows nothing about it
                     Tool(R.drawable.ic_terminal, Hue.ROSE, R.string.terminal, R.string.terminal_more, Screen.TERMINAL).takeIf { state.pc?.id in shells || !connected },
                     Tool(R.drawable.ic_pen, Hue.BLUE, R.string.tablet, R.string.tablet_more, Screen.TABLET),
-                    Tool(R.drawable.ic_game, Hue.VIOLET, R.string.gamepad, R.string.gamepad_more, Screen.GAMEPAD),
+                    Tool(R.drawable.ic_game, Hue.ROSE, R.string.gamepad, R.string.gamepad_more, Screen.GAMEPAD),
+                    Tool(R.drawable.ic_scan, Hue.VIOLET, R.string.scan, R.string.scan_more, Screen.SCAN),
                     Tool(R.drawable.ic_note, Hue.AMBER, R.string.notes, R.string.notes_more, Screen.NOTES, alone = true),
                     Tool(R.drawable.ic_clock, Hue.MOSS, R.string.desk, R.string.desk_more, Screen.DESK, alone = true),
                 ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool, connected || tool.alone, modifier) { model.show(tool.screen) } }

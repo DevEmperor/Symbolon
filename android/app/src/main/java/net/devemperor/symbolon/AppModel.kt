@@ -39,6 +39,10 @@ enum class Screen(val parent: Screen? = null) {
     /** The phone as a clock next to the PC. */
     DESK(MAIN),
     SET_DESK(DESK),
+    /** Opens the camera app, and then this is gone again. */
+    PHOTO(MAIN),
+    /** Paper that becomes a file on the PC. */
+    SCAN(MAIN),
     TERMINAL(MAIN),
     TABLET(MAIN),
     GAMEPAD(MAIN),
