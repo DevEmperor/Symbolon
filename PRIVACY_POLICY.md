@@ -7,13 +7,15 @@ DevEmperor. Questions: contact@devemperor.net
 
 ## In short
 
-- Your data goes from your phone to the PCs you have paired, and back. It goes nowhere else.
+- Your data goes from your phone to the PCs you have paired, and back. The developer never sees any of it.
 - There is no account, no server, no advertising, no analytics and no crash reporting.
 - The connection is encrypted. Only devices you have paired yourself can use it.
 - The exception is the page "Share with any device" of the PC program, which sends what you choose to devices you have not
   paired. It uses Quick Share or LocalSend. Both are encrypted, and you are asked before anything arrives on the PC. Or it
   opens a page for browsers in your network that have the link. This page is not encrypted, and ends after ten minutes or when
   you stop it.
+- Once a day both programs ask GitHub whether there is a new version. This says nothing about you, and you can switch it off.
+  See "What goes to the internet" below.
 
 ## What is sent to your PC
 
@@ -23,7 +25,7 @@ Only if the feature is switched on and you have given the permission for it:
 |---|---|
 | Notifications (access) | Shows the notifications of the phone on the PC and lets you answer them there. The same access is needed to show and control the music that plays on the phone |
 | Phone, call log, answering and making calls | Shows who is calling and your list of calls, and lets you accept, decline and begin calls on the PC. If the phone has two SIM cards, the PC is told their names, so that you can choose one |
-| Installing and deleting apps | Installs an app file that you send from the PC, and opens the question for uninstalling an app. Android asks you each time |
+| Installing and deleting apps | Installs an app file that you send from the PC, and opens the question for uninstalling an app. Android asks you each time. Also installs new versions of Symbolon itself after you have agreed in the app. For these, Android only asks the first time |
 | Contacts | Shows names instead of numbers, and finds the recipient of an SMS |
 | SMS | Shows your messages on the PC and sends the ones you write there |
 | All files | Shows the files of the phone on the PC, and saves received files where you want them |
@@ -99,6 +101,18 @@ While the page is open, the PC asks its network which devices are there. If you 
 over Bluetooth for a few minutes, with a random number and without a name, because phones only show themselves after that.
 The device you send something to gets to know the name of the PC. Symbolon does not use a Google account for Quick Share and
 sends nothing to Google.
+
+## What goes to the internet
+
+- **New versions.** Once a day the app and the PC program load a small file from the releases of Symbolon at GitHub, and the new
+  version itself if you want it. They only say that they are Symbolon, not which phone or PC they run on. Like every website,
+  GitHub sees the address of your internet connection, and handles it as its own
+  [privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) says. You can switch this
+  off in the settings of both, under "This app" and "This program".
+- **Album covers.** Some music programs on the PC only give the internet address of a cover. The PC program then loads the picture
+  from there, encrypted, as the music program does itself.
+
+There is nothing else that either of them loads or sends by itself.
 
 ## Your choices
 

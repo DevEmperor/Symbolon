@@ -1,0 +1,58 @@
+name: Something does not work
+description: Report a bug
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look into [Troubleshooting](https://github.com/DevEmperor/Symbolon/wiki/Troubleshooting) first if phone and PC do not find each other.
+        Leave out names, phone numbers and messages in texts and pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+      placeholder: |
+        1. Open the page …
+        2. Press …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Symbolon
+      description: On the PC under Settings, This program, and on the phone under More, This app
+      placeholder: 0.14.0 on both
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Galaxy A55, Android 16
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: Distribution and desktop
+      placeholder: Fedora 45, GNOME with Wayland
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where is the PC program from?
+      options: [AppImage, Package, Built myself]
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Pictures, or what the program says when you start it in a terminal

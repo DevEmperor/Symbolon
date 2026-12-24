@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and answers
+    url: https://github.com/DevEmperor/Symbolon/discussions
+    about: For everything that is neither a bug nor a wish
+  - name: Troubleshooting
+    url: https://github.com/DevEmperor/Symbolon/wiki/Troubleshooting
+    about: The usual reasons why phone and PC do not find each other, and what helps
+  - name: Something about security
+    url: https://github.com/DevEmperor/Symbolon/security/advisories/new
+    about: Please report it here, so that only the developer can read it

@@ -1,0 +1,45 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pc:
+    name: PC program
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install what it needs
+        run: >
+          pacman -Syu --noconfirm --needed base-devel git qt6-base qt6-declarative qt6-svg qt6-wayland openssl libxkbcommon wayland
+          wayland-protocols pipewire libpulse ffmpeg dbus ttf-dejavu
+      - uses: actions/checkout@v7
+      - name: Build it and test its single parts
+        run: desktop/build.sh test
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+  app:
+    name: App
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build it and run the tests
+        run: ./gradlew assembleDebug testDebugUnitTest
+        working-directory: android

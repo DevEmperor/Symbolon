@@ -381,3 +381,29 @@ each other). `desktop/tests/quickshare.py` is a phone for the tests that shares 
 
 What is missing on purpose: other ways than the network the PC is in (Bluetooth, Wi-Fi Direct, a hotspot of its own), and
 everything that needs a Google account.
+
+## Updates
+
+Phone and PC look for new versions separately, over HTTPS and never through each other. Once a day each reads
+
+    https://github.com/DevEmperor/Symbolon/releases/latest/download/release.json
+
+`tools/release.py` makes this file. It has two entries:
+
+* `signed`: a text that is JSON itself, see below
+* `signature`: base64 of the signature over `Symbolon release`, a line break and that text (RSA, PKCS#1 v1.5, SHA-256)
+
+```json
+{"format": 1, "version": "0.14.0", "date": "2026-12-24", "notes": ["What is new"],
+ "files": {"linux-x86_64": {"name": "Symbolon-0.14.0-x86_64.AppImage", "size": 1, "sha256": "…"},
+           "android": {"name": "Symbolon-0.14.0.apk", "size": 1, "sha256": "…", "code": 1400}}}
+```
+
+* The key is the one the app itself is signed with. The PC program has its public half inside (`desktop/data/release-key.pem`), the
+  app takes it from its own signature.
+* Nothing in the text is looked at before the signature is right. An older or the same version is ignored, so an old file that somebody plays
+  back changes nothing.
+* The file is loaded from `releases/download/v<version>/<name>` after the user has agreed. Size and SHA-256 have to match, otherwise it is
+  deleted.
+* The PC program puts the new AppImage in the place of the old one in a single step, and starts anew when nothing is running that this would
+  interrupt. The app hands the APK to Android, which checks the signature of the app once more.
