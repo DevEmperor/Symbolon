@@ -177,6 +177,12 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `terminals-wanted` | |
 | `terminal-end` | number, 0 for all of them |
 
+### Messages in both directions
+
+| Message | Content |
+|---|---|
+| `notes` | notes (id, text, hue, pinned, made, time; a deleted one only id, time, gone). All of them when the connection begins, after that what has changed. Whoever gets one that is newer than its own takes it, and the PC tells the other phones. A line that begins with `- [ ]` or `- [x]` can be ticked off |
+
 ### Messages PC → phone
 
 | Message | Content |

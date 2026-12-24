@@ -21,7 +21,7 @@ Window {
     Connections { target: app; function onPageChanged() { window.leavePhoto() } }
 
     // the page needs the Escape key itself
-    readonly property bool busy: page.item && page.item.chosen !== undefined && page.item.chosen.length > 0
+    readonly property bool busy: page.item && (page.item.writes === true || (page.item.chosen !== undefined && page.item.chosen.length > 0))
     readonly property bool pairing: app.pairingOpen || app.pairingCode.length > 0 || !app.current
 
     Rectangle {
@@ -73,7 +73,7 @@ Window {
             active: !window.pairing
             readonly property var pages: ({
                 overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", calls: "CallsPage.qml", photos: "PhotosPage.qml", files: "FilesPage.qml",
-                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", apps: "AppsPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
+                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", apps: "AppsPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", notes: "NotesPage.qml", settings: "SettingsPage.qml"
             })
             // "settings/look" is a part of "settings"
             source: window.pairing ? "" : pages[app.page.split("/")[0]] ?? "HomePage.qml"

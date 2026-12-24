@@ -6,6 +6,7 @@
 #include "engine.h"
 #include "laser.h"
 #include "look.h"
+#include "notes.h"
 #include "notifier.h"
 #include "pcfiles.h"
 #include "pcnotifications.h"
@@ -110,6 +111,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_settings = std::make_unique<Settings>(QFileInfo(m_options.storePath).absolutePath() + QStringLiteral("/settings.json"));
     m_look = std::make_unique<Look>(m_settings.get());
     m_quiet = new Quiet(m_settings.get(), this);
+    m_quiet->setObjectName(QStringLiteral("quiet"));
     m_notifier = std::make_unique<Notifier>();
     m_channel = std::make_unique<ChannelServer>();
     m_channel->setDevices(m_store.devices);
@@ -227,6 +229,8 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
             QTimer::singleShot(delay, this, &App::knock);
     });
     m_share = std::make_unique<Share>(m_services, m_phones.get(), m_desktop.get());
+    m_notes = std::make_unique<Notes>(m_settings.get(), m_phones.get(), this);
+    m_notes->setObjectName(QStringLiteral("notes"));
     m_players = std::make_unique<Players>(m_services, m_phones.get());
     m_sound = std::make_unique<Sound>(m_services, m_phones.get());
     m_pcNotifications = std::make_unique<PcNotifications>(m_services, m_phones.get(), m_pcStatus.get());
@@ -704,6 +708,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
     window->rootContext()->setContextProperty(QStringLiteral("commands"), m_commands.get());
     window->rootContext()->setContextProperty(QStringLiteral("look"), m_look.get());
     window->rootContext()->setContextProperty(QStringLiteral("quiet"), m_quiet);
+    window->rootContext()->setContextProperty(QStringLiteral("notes"), m_notes.get());
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
     window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);

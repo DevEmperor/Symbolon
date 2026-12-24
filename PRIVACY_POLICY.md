@@ -41,6 +41,9 @@ open on the PC is kept in a temporary folder until the program starts the next t
 phones, your settings and your commands. If you switch on the copy of all photos, they are saved in a folder of this PC that
 you choose, together with a list of what has been saved. This is off at first, and switching it off leaves the folder alone.
 
+Notes that you write in Symbolon are stored on the phone and on every PC that is paired with it, and go to the other phones
+of this PC as well. A note that you delete is deleted everywhere as soon as the devices are connected again.
+
 If you allow the terminal on the PC, the phone sends what you type there and receives what the PC answers. Symbolon keeps
 this in memory only, while the terminal is open. The shell itself may write a history on the PC, as in any terminal.
 

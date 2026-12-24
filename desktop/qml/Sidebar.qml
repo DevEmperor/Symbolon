@@ -138,6 +138,10 @@ Item {
     }
 
     Flickable {
+        id: middle
+        // in a low window the entries move together a little, so that all of them can be seen
+        readonly property real entry: Math.max(32, Math.min(38, (height - 3 * gap - 15 * 2) / 12))
+        readonly property real gap: height < 520 ? 4 : 10
         anchors { left: parent.left; right: parent.right; top: searchButton.bottom; topMargin: 10; bottom: last.top; bottomMargin: 6 }
         contentHeight: entries.height
         clip: true
@@ -147,20 +151,21 @@ Item {
             x: 10
             width: parent.width - 20
             spacing: 2
-            NavItem { page: "overview"; text: "Home"; iconName: "home"; narrow: sidebar.narrow }
-            NavItem { page: "notifications"; text: "Notifications"; iconName: "bell"; count: sidebar.phone.notifications.list.length; narrow: sidebar.narrow }
-            NavItem { page: "messages"; text: "Messages"; iconName: "message"; narrow: sidebar.narrow }
-            NavItem { page: "calls"; text: "Calls"; iconName: "call"; narrow: sidebar.narrow }
-            Item { width: 1; height: 10 }
-            NavItem { page: "photos"; text: "Photos"; iconName: "photos"; narrow: sidebar.narrow }
-            NavItem { page: "files"; text: "Files"; iconName: "folder"; narrow: sidebar.narrow }
-            NavItem { page: "clipboard"; text: "Clipboard"; iconName: "clipboard"; narrow: sidebar.narrow }
-            Item { width: 1; height: 10 }
-            NavItem { page: "control"; text: "Screen"; iconName: "phone"; narrow: sidebar.narrow }
-            NavItem { page: "apps"; text: "Apps"; iconName: "grid"; narrow: sidebar.narrow }
-            NavItem { page: "camera"; text: "Camera"; iconName: "webcam"; narrow: sidebar.narrow }
-            Item { width: 1; height: 10 }
-            NavItem { page: "commands"; text: "Commands"; iconName: "command"; narrow: sidebar.narrow }
+            NavItem { page: "overview"; text: "Home"; iconName: "home"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "notifications"; text: "Notifications"; iconName: "bell"; count: sidebar.phone.notifications.list.length; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "messages"; text: "Messages"; iconName: "message"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "calls"; text: "Calls"; iconName: "call"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            Item { width: 1; height: middle.gap }
+            NavItem { page: "photos"; text: "Photos"; iconName: "photos"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "files"; text: "Files"; iconName: "folder"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "clipboard"; text: "Clipboard"; iconName: "clipboard"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "notes"; text: "Notes"; iconName: "note"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            Item { width: 1; height: middle.gap }
+            NavItem { page: "control"; text: "Screen"; iconName: "phone"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "apps"; text: "Apps"; iconName: "grid"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            NavItem { page: "camera"; text: "Camera"; iconName: "webcam"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            Item { width: 1; height: middle.gap }
+            NavItem { page: "commands"; text: "Commands"; iconName: "command"; narrow: sidebar.narrow; implicitHeight: middle.entry }
         }
     }
     NavItem {

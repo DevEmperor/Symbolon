@@ -65,7 +65,8 @@ fun MorePage(model: AppModel, state: UiState) {
                     // an older PC program knows nothing about it
                     Tool(R.drawable.ic_terminal, Hue.ROSE, R.string.terminal, R.string.terminal_more, Screen.TERMINAL).takeIf { state.pc?.id in shells || !connected },
                     Tool(R.drawable.ic_pen, Hue.BLUE, R.string.tablet, R.string.tablet_more, Screen.TABLET),
-                ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool, connected, modifier) { model.show(tool.screen) } }
+                    Tool(R.drawable.ic_note, Hue.AMBER, R.string.notes, R.string.notes_more, Screen.NOTES, alone = true),
+                ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool, connected || tool.alone, modifier) { model.show(tool.screen) } }
                 Section(R.string.settings)
                 val s = state.settings
                 val switch = @Composable { on: Boolean -> stringResource(if (on) R.string.set_lock_on else R.string.set_lock_off) }
@@ -96,7 +97,8 @@ fun MorePage(model: AppModel, state: UiState) {
     }
 }
 
-private class Tool(val icon: Int, val hue: Hue, val title: Int, val more: Int, val screen: Screen)
+/** One that works [alone] needs no PC at the moment. */
+private class Tool(val icon: Int, val hue: Hue, val title: Int, val more: Int, val screen: Screen, val alone: Boolean = false)
 private class Card(val motif: Motif, val title: Int, val screen: Screen, val state: @Composable () -> String?)
 
 /** Rows of equally wide cells, each row as high as its highest one. */

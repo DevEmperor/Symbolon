@@ -26,7 +26,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes"]
 IN_VM = ["device_camera"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -752,6 +752,75 @@ def photos(pc, phone, desktop):
     expect(until(lambda: any("copy text/uri-list" in line and "new.png" in line for line in pc.lines())), "or it is on the clipboard at once")
     time.sleep(0.5)
     expect(sum("New screenshot" in n["title"] for n in desktop.notifications.history) == 1, "without a pop-up if nobody wants one")
+
+
+def notes(pc, phone, desktop):
+    now = int(time.time() * 1000)
+
+    def told(to=phone, seconds=2):
+        """What the PC says about its notes, in one go."""
+        body = to.wait("notes", seconds)[0]
+        return {n["id"]: n for n in body["notes"]} if body else {}
+
+    def texts():
+        return [n["text"] for n in pc.read("notes", "list")]
+
+    pc.call("notes", "add", "Bread", "amber")
+    there = told()
+    expect(len(there) == 1 and list(there.values())[0]["text"] == "Bread" and list(there.values())[0]["hue"] == "amber", "a new note reaches the phone")
+    key = next(iter(there))
+    expect(pc.call("notes", "add", "  \n ", "amber") and texts() == ["Bread"], "an empty one is not kept")
+    phone.say("notes", notes=[{"id": "p1", "text": "Trip\n- [ ] Tent\n- [x] Map", "hue": "moss", "pinned": True, "made": now - 5000, "time": now - 4000}, {"id": "p2", "text": "Later", "hue": "blue", "made": now + 200, "time": now + 200}])
+    until(lambda: len(texts()) == 3)
+    list_ = pc.read("notes", "list")
+    expect([n["id"] for n in list_] == ["p1", "p2", key], "the pinned one first, then the latest")
+    expect([(l["text"], l["check"], l["done"]) for l in list_[0]["lines"]] == [("Trip", False, False), ("Tent", True, False), ("Map", True, True)], "lines to tick off")
+    expect(told(seconds=0.3) == {}, "nobody hears what he has said himself")
+    pc.call("notes", "tick", "p1", 1)
+    expect(told().get("p1", {}).get("text") == "Trip\n- [x] Tent\n- [x] Map", "a tick on the PC reaches the phone")
+    pc.call("notes", "tick", "p1", 0)
+    pc.call("notes", "tick", "p1", 9)
+    expect(told(seconds=0.3) == {}, "an ordinary line has no box")
+    phone.say("notes", notes=[{"id": "p1", "text": "Old", "made": now - 5000, "time": now - 1000}])
+    phone.say("notes", notes=[{"id": key, "text": "Bread and butter", "hue": "amber", "made": now, "time": now + 30_000}])
+    expect(until(lambda: "Bread and butter" in texts()) and "Old" not in texts(), "the last change wins")
+    pc.call("notes", "write", key, "Bread and honey")
+    changed = told().get(key)
+    expect(changed and changed["text"] == "Bread and honey" and changed["time"] > now + 30_000, "a change after that wins, even with a clock that is behind")
+
+    # without a connection
+    phone.close()
+    until(lambda: not pc.read("phone", "connected"))
+    pc.call("notes", "remove", "p2")
+    pc.call("notes", "paint", "p1", "rose")
+    expect(len(texts()) == 2, "a deleted one is gone")
+    expect(pc.stop() == 0 and oct(os.stat(pc.folder + "/notes.json").st_mode)[-3:] == "600", "only the user can read them")
+    pc.start()
+    until(lambda: pc.read("notes", "list"), 5)
+    phone = Phone(phone.identity)
+    all_ = told(phone)
+    expect(set(all_) == {"p1", "p2", key} and all_["p2"].get("gone") and "text" not in all_["p2"] and all_["p1"]["hue"] == "rose", "with the connection, the phone hears everything")
+    phone.say("notes", notes=[{"id": "p2", "text": "Later", "hue": "blue", "made": now, "time": now + 100}])
+    expect(not until(lambda: "Later" in texts(), 0.4), "what was deleted stays deleted")
+
+    # two phones
+    pc.call("app", "openPairing")
+    other = Phone(pair())
+    expect(set(told(other)) >= {"p1", key}, "another phone gets all of them")
+    until(lambda: len(pc.read("notes", "list")) == 2)
+    other.say("notes", notes=[{"id": "q", "text": "From the other phone", "hue": "violet", "made": now, "time": now}])
+    expect(told(phone).get("q", {}).get("text") == "From the other phone", "what one phone writes reaches the other one")
+    many = [{"id": f"m{i}", "text": f"Note {i}", "hue": "blue", "made": now - i, "time": now - i} for i in range(1200)]
+    for i in range(0, 1200, 100):
+        other.say("notes", notes=many[i:i + 100])
+    expect(until(lambda: len(texts()) >= 990, 4) and len(texts()) <= 1000, f"at most a thousand: {len(texts())}")
+    other.say("notes", notes=[None, 5, {"id": 7}, {"id": "", "text": "x", "time": 5}, {"id": "z" * 100, "time": 5}, {"id": "bad"}])
+    other.say("notes", notes="none")
+    other.say("notes")
+    pc.call("notes", "remove", "q")
+    pc.call("notes", "restore")
+    expect("From the other phone" in texts(), "Undo brings the last one back")
+    other.close()
 
 
 def photo_backup(pc, phone, desktop):

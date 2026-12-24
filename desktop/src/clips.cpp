@@ -1,5 +1,6 @@
 #include "clips.h"
 
+#include "store.h"
 #include "texts.h"
 
 #include <QBuffer>
@@ -12,7 +13,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QSaveFile>
 
 #include <algorithm>
 
@@ -44,16 +44,6 @@ QString thumbOf(const QByteArray &image)
     buffer.open(QIODevice::WriteOnly);
     picture.scaled(360, 240, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(&buffer, "PNG");
     return dataUrl(small);
-}
-
-bool writePrivate(const QString &path, const QByteArray &data)
-{
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly))
-        return false;
-    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    file.write(data);
-    return file.commit();
 }
 }  // namespace
 

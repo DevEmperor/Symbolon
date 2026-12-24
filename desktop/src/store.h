@@ -31,4 +31,7 @@ struct Store {
     bool save(const QString &path) const;
 };
 
+// A file that only this user can read. It is there as a whole or not at all.
+bool writePrivate(const QString &path, const QByteArray &data);
+
 }  // namespace symbolon

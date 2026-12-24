@@ -76,11 +76,16 @@ bool Store::save(const QString &path) const
         });
     }
     QDir().mkpath(QFileInfo(path).path());
+    return writePrivate(path, QJsonDocument(QJsonObject{{QStringLiteral("pcId"), toHex(pcId)}, {QStringLiteral("devices"), list}, {QStringLiteral("secrets"), secrets}}).toJson());
+}
+
+bool writePrivate(const QString &path, const QByteArray &data)
+{
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return false;
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    file.write(QJsonDocument(QJsonObject{{QStringLiteral("pcId"), toHex(pcId)}, {QStringLiteral("devices"), list}, {QStringLiteral("secrets"), secrets}}).toJson());
+    file.write(data);
     return file.commit();
 }
 

@@ -27,6 +27,7 @@ class Dolphin;
 class Engine;
 class Laser;
 class Look;
+class Notes;
 class Notifier;
 class PcNotifications;
 class PcStatus;
@@ -166,6 +167,7 @@ private:
     std::unique_ptr<Power> m_power;
     std::unique_ptr<PcStatus> m_pcStatus;
     std::unique_ptr<Share> m_share;
+    std::unique_ptr<Notes> m_notes;
     std::unique_ptr<Players> m_players;
     std::unique_ptr<Sound> m_sound;
     std::unique_ptr<PcNotifications> m_pcNotifications;
