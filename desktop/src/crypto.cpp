@@ -7,6 +7,7 @@
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/param_build.h>
+#include <openssl/pem.h>
 #include <openssl/rand.h>
 
 #include <stdexcept>
@@ -104,6 +105,19 @@ bool verify(const PublicKey &key, View text, View signature)
         return false;
     std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> look(EVP_PKEY_CTX_new(signer.get(), nullptr), EVP_PKEY_CTX_free);
     if (EVP_PKEY_public_check(look.get()) != 1)
+        return false;
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    return EVP_DigestVerifyInit(ctx.get(), nullptr, EVP_sha256(), nullptr, signer.get()) == 1
+        && EVP_DigestVerify(ctx.get(), signature.data(), signature.size(), text.data(), text.size()) == 1;
+}
+
+bool verifyRsa(std::string_view pem, View text, View signature)
+{
+    std::unique_ptr<BIO, decltype(&BIO_free_all)> source(BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size())), BIO_free_all);
+    if (!source)
+        return false;
+    const AnyKey signer(PEM_read_bio_PUBKEY(source.get(), nullptr, nullptr, nullptr), EVP_PKEY_free);
+    if (!signer || EVP_PKEY_get_base_id(signer.get()) != EVP_PKEY_RSA || EVP_PKEY_get_bits(signer.get()) < 2048)
         return false;
     std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
     return EVP_DigestVerifyInit(ctx.get(), nullptr, EVP_sha256(), nullptr, signer.get()) == 1

@@ -29,7 +29,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share", "updates"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -3866,6 +3866,124 @@ def device_webcam(pc, phone, desktop):
     jpeg.wait()
 
 
+def updates(pc, phone, desktop):
+    """The program as a single file: into the menus, replaced by a newer one, and away again."""
+    home, image = pc.env["HOME"], pc.image
+    place = home + "/.local/bin/symbolon"
+    data = home + "/.local/share/"
+    releases = releases_of(pc)
+    look = lambda: pc.call("updater", "look") and until(lambda: pc.read("updater", "state") in ("", "failed"))
+    state = lambda *names: tuple(pc.read("updater", name) for name in names)
+    version = pc.read("app", "version")
+
+    # --- into the menus ---
+    expect(pc.read("installation", "portable") and not pc.read("installation", "settled"), "it knows that it is a single file")
+    pc.command("test-call", "app", "setAutostart", "true")
+    os.makedirs(home + "/.local/bin")
+    open(place, "w").write("#!/bin/sh\necho something else\n")
+    expect(pc.call("installation", "settle") and "another program" in pc.read("installation", "problem") and os.path.exists(image) and "something else" in open(place).read(), "another program with this name stays")
+    os.remove(place)
+    pc.call("installation", "settle")
+    if pc.program == image:
+        pc.program = place
+    expect(pc.read("installation", "settled") and pc.read("installation", "problem") == "" and not os.path.exists(image) and os.access(place, os.X_OK), "it moves to its place")
+    entry = open(data + "applications/net.devemperor.Symbolon.desktop").read()
+    expect(f'Exec="{place}"\n' in entry, "the menu names the file, with quotes because of the space")
+    menus = ["applications/net.devemperor.Symbolon.open.desktop", "kio/servicemenus/symbolon.desktop", "Thunar/sendto/symbolon.desktop", "nemo/actions/symbolon.nemo_action", "nautilus-python/extensions/symbolon.py"]
+    expect(all(place in open(data + menu).read() for menu in menus), "and so do the menus of the file managers")
+    checked = subprocess.run(["desktop-file-validate", *(data + menu for menu in ("applications/net.devemperor.Symbolon.desktop", menus[0], menus[2]))], capture_output=True, text=True)
+    expect(checked.returncode == 0, f"they are as they should be {checked.stdout}")
+    compile(open(data + menus[4]).read(), "symbolon.py", "exec")
+    expect(os.access(data + menus[1], os.X_OK), "KDE trusts its one")
+
+    # --- a newer version ---
+    pc.command("test-set", "updates", "false")
+    releases.publish(version, b"the same")
+    look()
+    expect(state("version", "state") == ("", "") and pc.read("updater", "looked") > time.time() - 5, "the same version is nothing new")
+    expect(releases.asked[-1][1]["User-Agent"] == "Symbolon" and "Cookie" not in releases.asked[-1][1], "and nobody is told who asks")
+    releases.publish("0.0.1", b"an old one")
+    look()
+    expect(state("version") == ("",), "an older one neither")
+
+    good = releases.pages["/latest/download/release.json"]
+    news = json.loads(good)
+    for broken, what in ((good[:-20], "half a file"), (json.dumps(news | {"signed": news["signed"].replace("0.0.1", "99.0.0")}).encode(), "a changed one"),
+                         (releases.signed(news["signed"].replace("0.0.1", "99.0.0"), prefix=""), "a signature for something else"),
+                         (releases.signed('{"version": "99.0.0", "files": {"linux-x86_64": {"name": "../x", "size": 1, "sha256": "' + "0" * 64 + '"}}}'), "a file with a path"), (b"x" * 500_000, "far too much")):
+        releases.pages["/latest/download/release.json"] = broken
+        look()
+        expect(state("version", "state") == ("", "failed") and pc.read("updater", "problem"), f"{what} is ignored")
+    del releases.pages["/latest/download/release.json"]
+    look()
+    expect(state("state") == ("failed",) and "could not be reached" in pc.read("updater", "problem"), "it says when there is no answer")
+
+    arguments = pc.folder + "/arguments"
+    newer = f"#!/bin/sh\n[ \"$1\" = --version ] && echo symbolon 99.1.0 && exit\nenv >'{arguments}.env'\nprintf '%s\\n' \"$@\" >'{arguments}.new'\nmv '{arguments}.new' '{arguments}'\n".encode()
+    notes = ["Rooms <b>with</b> a view", "Faster"]
+    releases.publish("99.1.0", newer, notes=notes)
+    asked = len(releases.asked)
+    pc.command("test-set", "updates", "true")
+    time.sleep(0.3)
+    expect(len(releases.asked) == asked, "by itself it asks once a day")
+    pc.command("test-set", "updates", "false")
+    pc.command("test-set", "updatesLooked", str(int(time.time()) - 86_500))
+    pc.command("test-set", "updates", "true")
+    pop = until(lambda: desktop.notifications.find("99.1.0 is available"))
+    expect(pop and pop["body"] == "Rooms &lt;b&gt;with&lt;/b&gt; a view\nFaster" and "update" in pop["actions"], "a pop-up tells about a new one")
+    expect(state("version", "notes", "size") == ("99.1.0", notes, len(newer)), "with what is new in it")
+    before = open(place, "rb").read()
+
+    releases.publish("99.1.0", newer, sha256="0" * 64)
+    look()
+    pc.call("updater", "update")
+    expect(until(lambda: state("state") == ("failed",)) and "signed" in pc.read("updater", "problem"), "another file than the signed one is not used")
+    releases.publish("99.1.0", b"#!/bin/sh\nexit 1\n")
+    pc.call("updater", "look")
+    until(lambda: state("state") == ("",))
+    pc.call("updater", "update")
+    expect(until(lambda: state("state") == ("failed",)) and "does not start" in pc.read("updater", "problem"), "and not one that does not run here")
+    expect(open(place, "rb").read() == before and os.listdir(home + "/.local/bin") == ["symbolon"], "the old one stays as it is")
+
+    releases.publish("99.1.0", newer + b"#" * 2_000_000, notes=notes)
+    look()
+    releases.slow.set()
+    pc.call("updater", "update")
+    expect(until(lambda: pc.read("updater", "progress") > 0.4) and state("state") == ("loading",), "the progress is seen")
+    pc.call("updater", "cancel")
+    releases.slow.clear()
+    expect(state("state", "version") == ("", "99.1.0") and os.listdir(home + "/.local/bin") == ["symbolon"], "and it can be cancelled")
+
+    expect(not desktop.notifications.find("is available"), "whoever has seen the pop-up is not told again")
+    for key, value in (("updates", "false"), ("updateTold", '""'), ("updatesLooked", "0"), ("updates", "true")):
+        pc.command("test-set", key, value)
+    pop = until(lambda: desktop.notifications.find("99.1.0 is available"))
+    desktop.notifications.press(pop, "update")
+    expect(until(lambda: os.path.exists(arguments), 8), "one click in the pop-up updates and starts it again")
+    said = open(arguments).read().split("\n")
+    expect("--after" in said and "--background" in said and str(channel.PORT) in said and pc.process.wait(5) == 0, f"with the same options, after the old one has ended: {said}")
+    given = open(arguments + ".env").read()
+    expect(not re.search(r"^(APPIMAGE|APPDIR|LD_LIBRARY_PATH)=/", given, re.M), "and without what belongs to the old one")
+    expect(open(place, "rb").read().startswith(b"#!/bin/sh") and os.access(place, os.X_OK), "the file is the new one")
+
+    # --- and away ---
+    shutil.copy(pc.original, place)
+    if "APPIMAGE" in pc.env:
+        pc.env["APPIMAGE"] = place
+    pc.start()
+    until(lambda: pc.read("app", "version"))
+    expect(pc.read("installation", "settled"), "after the next start, it is still in its place")
+    pc.call("app", "leave")
+    expect(pc.process.wait(8) == 0 and not os.path.exists(place) and not any(os.path.exists(data + menu) for menu in [*menus, "applications/net.devemperor.Symbolon.desktop"]), "removed, nothing of it is left")
+    expect(os.path.exists(pc.folder + "/devices.json"), "except for the phones")
+    releases.close()
+
+
+def releases_of(pc):
+    import releases
+    return pc.releases if hasattr(pc, "releases") else releases.Releases(pc.folder)
+
+
 def main():
     program, group = os.path.abspath(sys.argv[1]), sys.argv[2]
     desktop = Desktop()
@@ -3891,6 +4009,22 @@ def main():
         with open(pc.folder + "/adb", "w") as file:
             file.write(f"#!/bin/sh\necho \"$*\" >>'{pc.folder}/adb.log'\ncat '{pc.folder}/adb.'$([ \"$1\" = devices ] && echo devices || echo answer)\n")
         os.chmod(pc.folder + "/adb", 0o755)
+        pc.start()
+    if group == "updates":
+        import releases
+        pc.stop()
+        home = os.path.realpath(pc.folder) + "/a home"
+        os.makedirs(home + "/Downloads")
+        pc.releases = releases.Releases(pc.folder)
+        pc.original, pc.image = program, home + "/Downloads/Symbolon-x86_64.AppImage"
+        shutil.copy(program, pc.image)
+        pc.env = {k: v for k, v in pc.env.items() if not k.startswith("XDG_") or k == "XDG_RUNTIME_DIR"}
+        pc.env |= {"HOME": home, "SYMBOLON_TEST_RELEASES": pc.releases.address, "SYMBOLON_TEST_RELEASE_KEY": pc.releases.public}
+        if program.endswith(".AppImage"):
+            pc.program = pc.image
+        else:
+            # what the start of an AppImage would say
+            pc.env |= {"APPIMAGE": pc.image, "APPDIR": os.path.dirname(program)}
         pc.start()
     if group in IN_VM:
         pc.stop()

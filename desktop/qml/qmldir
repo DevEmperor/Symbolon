@@ -46,4 +46,5 @@ ThemeGrid 1.0 ThemeGrid.qml
 TintStrip 1.0 TintStrip.qml
 Toggle 1.0 Toggle.qml
 TransferLine 1.0 TransferLine.qml
+UpdateLine 1.0 UpdateLine.qml
 VisitLine 1.0 VisitLine.qml

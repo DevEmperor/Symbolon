@@ -1,8 +1,8 @@
 #include "loopbackcamera.h"
 
 #include "pipewirecamera.h"
+#include "systemparts.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QProcess>
@@ -22,7 +22,6 @@ namespace symbolon {
 namespace {
 // As in camera/symbolon-camera.c
 const QString kLabel = QStringLiteral("Phone (Symbolon)");
-const QString kHelper = QStringLiteral("/usr/lib/symbolon/symbolon-camera");
 
 // Of v4l2loopback: how many programs are looking. Not in its public header
 constexpr uint32_t kUsage = V4L2_EVENT_PRIVATE_START + 0x08E00000 + 1;
@@ -177,7 +176,7 @@ QString VirtualCamera::everywhere()
 {
     if (!LoopbackCamera::device().isEmpty())
         return QStringLiteral("ready");
-    if (!QFile::exists(kHelper) || QStandardPaths::findExecutable(QStringLiteral("pkexec")).isEmpty())
+    if (!SystemParts::cameraPossible())
         return {};
     if (QFile::exists(QStringLiteral("/sys/module/v4l2loopback")))
         return QStringLiteral("setup");
@@ -192,20 +191,7 @@ QString VirtualCamera::everywhere()
 
 void VirtualCamera::setUp(bool on, const std::function<void(const QString &)> &done)
 {
-    auto *process = new QProcess(qApp);
-    QObject::connect(process, &QProcess::finished, process, [process, done](int code, QProcess::ExitStatus status) {
-        // 126: the window for the password was closed
-        const QString said = QString::fromUtf8(process->readAllStandardError()).trimmed();
-        done(status == QProcess::NormalExit && (code == 0 || code == 126) ? QString() : said.isEmpty() ? QCoreApplication::translate("VirtualCamera", "The system did not allow it") : said.section(u'\n', -1));
-        process->deleteLater();
-    });
-    QObject::connect(process, &QProcess::errorOccurred, process, [process, done](QProcess::ProcessError error) {
-        if (error != QProcess::FailedToStart)
-            return;
-        done(process->errorString());
-        process->deleteLater();
-    });
-    process->start(QStringLiteral("pkexec"), {kHelper, on ? QStringLiteral("on") : QStringLiteral("off")});
+    SystemParts::run(SystemParts::camera(on), [done](bool, const QString &problem) { done(problem); });
 }
 
 }  // namespace symbolon

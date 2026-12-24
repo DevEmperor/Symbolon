@@ -22,9 +22,27 @@
 
 extern char **environ;
 
+// The C library of an older system does not know these two yet. The kernel has the same numbers for them everywhere.
+#ifndef SYS_pidfd_open
+#define SYS_pidfd_open 434
+#endif
+#ifndef SYS_close_range
+#define SYS_close_range 436
+#endif
+
 namespace symbolon {
 
 namespace {
+// Only between fork and exec
+void closeFrom(int first)
+{
+    if (::syscall(SYS_close_range, static_cast<unsigned>(first), ~0U, 0U) == 0)
+        return;
+    const long most = ::sysconf(_SC_OPEN_MAX);
+    for (int fd = first; fd < std::min(most, 65536L); ++fd)
+        ::close(fd);
+}
+
 // What a piece is about, see "Terminal" in docs/PROTOCOL.md
 enum PhonePiece : uint8_t { Typed = 0, Resized = 1, Confirmed = 2, End = 3, Alive = 4 };
 enum PcPiece : uint8_t { Said = 0, Over = 1, Sized = 2 };
@@ -39,15 +57,11 @@ std::string shellPath()
 
 std::vector<std::string> environment()
 {
-    // what an AppImage or a test has set for this program is not meant for others
-    const bool bundled = std::getenv("APPIMAGE") != nullptr;
     std::vector<std::string> all;
     for (char **entry = environ; *entry; ++entry) {
         const std::string_view text(*entry);
         const std::string_view name = text.substr(0, text.find('='));
         if (name == "TERM" || name == "COLORTERM" || name == "COLUMNS" || name == "LINES" || name == "TERM_PROGRAM" || name == "KONSOLE_VERSION")
-            continue;
-        if (bundled && (name == "LD_LIBRARY_PATH" || name == "QT_PLUGIN_PATH" || name == "QML_IMPORT_PATH" || name == "QML2_IMPORT_PATH" || name == "APPDIR" || name == "ARGV0"))
             continue;
         all.emplace_back(text);
     }
@@ -107,7 +121,7 @@ Shell::Shell(int number, int columns, int rows, std::function<void()> over) : nu
         }
         for (const int stream : {0, 1, 2})
             ::dup2(tty, stream);
-        ::close_range(3, ~0U, 0);
+        closeFrom(3);
         for (int signal = 1; signal < NSIG; ++signal)
             ::signal(signal, SIG_DFL);
         sigset_t none;

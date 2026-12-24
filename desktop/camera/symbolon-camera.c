@@ -24,6 +24,7 @@
 #define LABEL "Phone (Symbolon)"
 #define CONTROL "/dev/v4l2loopback"
 #define UNIT "/usr/lib/systemd/system/symbolon-camera.service"
+#define OWN_UNIT "/etc/systemd/system/symbolon-camera.service" /* written by the AppImage */
 
 /* From v4l2loopback.h */
 struct loopback {
@@ -167,7 +168,7 @@ static int off(void)
 /* Whether it happens again with the next start. */
 static void always(int on)
 {
-    if (access(UNIT, F_OK) != 0 || access("/run/systemd/system", F_OK) != 0)
+    if ((access(UNIT, F_OK) != 0 && access(OWN_UNIT, F_OK) != 0) || access("/run/systemd/system", F_OK) != 0)
         return;
     char *const arguments[] = {find("/usr/bin/systemctl", "/bin/systemctl"), "--quiet", on ? "enable" : "disable", "symbolon-camera.service", NULL};
     run(arguments);

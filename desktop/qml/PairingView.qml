@@ -154,7 +154,7 @@ Item {
         // what could keep the phone away is said here, where it is looked for
         Rectangle {
             id: hurdle
-            readonly property var found: view.asking ? undefined : checkup.list.find(entry => entry.state !== "good" && ["network", "port", "firewall", "vpn"].includes(entry.id))
+            readonly property var found: view.asking ? undefined : checkup.list.find(entry => entry.state !== "good" && ["network", "port", "firewall", "vpn", "mouse"].includes(entry.id))
             visible: found !== undefined
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(parent.width, 640)
@@ -169,7 +169,14 @@ Item {
                 Text { width: parent.width; text: hurdle.found?.title ?? ""; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium; wrapMode: Text.WordWrap }
                 Note { width: parent.width; text: hurdle.found?.text ?? ""; textFormat: Text.PlainText; color: Theme.text; opacity: 0.8 }
             }
-            TextButton { id: fix; visible: hurdle.found?.action === "firewall"; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: "Let it through"; onClicked: checkup.openFirewall() }
+            TextButton {
+                id: fix
+                readonly property bool mouse: hurdle.found?.action === "mouse"
+                visible: mouse || hurdle.found?.action === "firewall"
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                text: mouse ? "Allow" : "Let it through"
+                onClicked: mouse ? checkup.allowMouse() : checkup.openFirewall()
+            }
         }
 
         Row {

@@ -219,5 +219,17 @@ Window {
             onLoaded: item.closed.connect(() => helper.active = false)
         }
         Connections { target: app; function onHelperWanted() { if (!window.pairing) helper.active = true } }
+
+        // the program was downloaded as a single file and does not belong to this PC yet
+        Question {
+            id: settle
+            title: "Add Symbolon to this PC?"
+            text: "It appears in the menu and in the file manager. For that, the file moves to " + installation.folder + ". The settings can undo it"
+            accept: "Add it"
+            refuse: "Not now"
+            onAccepted: if (installation.settle()) checkup.look()
+            onClosed: settings.settleAsked = true
+        }
+        Timer { running: installation.portable && !installation.settled && !settings.settleAsked; interval: 600; onTriggered: settle.open() }
     }
 }

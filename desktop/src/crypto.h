@@ -29,6 +29,8 @@ bool equalConstantTime(View a, View b);
 Bytes hkdf(View secret, View salt, std::string_view info, size_t length);
 // Whether the owner of the P-256 key has signed the text (ECDSA with SHA-256, in DER).
 bool verify(const PublicKey &key, View text, View signature);
+// The same with an RSA key of at least 2048 bits, in PEM (PKCS #1 v1.5 with SHA-256).
+bool verifyRsa(std::string_view pem, View text, View signature);
 
 // What Quick Share uses besides: AES-256-CBC with padding, and AES-128-GCM with the nonce before and the tag after the text.
 std::array<uint8_t, 64> sha512(View text);

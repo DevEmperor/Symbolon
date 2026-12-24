@@ -1,6 +1,7 @@
 #include "app.h"
 #include "clipboard.h"
 #include "engine.h"
+#include "installation.h"
 #include "remote.h"
 
 #include <QApplication>
@@ -53,13 +54,15 @@ struct Options {
     QCommandLineOption port{QStringLiteral("port"), QStringLiteral("Port for UDP and TCP (default 47820)"), QStringLiteral("port")};
     QCommandLineOption store{QStringLiteral("store"), QStringLiteral("File with the paired phones"), QStringLiteral("file"), symbolon::Store::defaultPath()};
     QCommandLineOption accept{QStringLiteral("accept-all"), QStringLiteral("For tests, only with --log: confirm pairings without asking")};
+    QCommandLineOption after{QStringLiteral("after"), QString(), QStringLiteral("process")};  // an update: waits for the old version to end
 
     void addTo(QCommandLineParser &parser)
     {
+        after.setFlags(QCommandLineOption::HiddenFromHelp);
         parser.setApplicationDescription(QStringLiteral("Connects this PC with an Android phone.\n\n") + symbolon::Remote::help());
         parser.addHelpOption();
         parser.addVersionOption();
-        parser.addOptions({phone, background, log, port, store, accept});
+        parser.addOptions({phone, background, log, port, store, accept, after});
         parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("One of the commands above"), QStringLiteral("[command]"));
     }
 };
@@ -67,6 +70,7 @@ struct Options {
 
 int main(int argc, char *argv[])
 {
+    symbolon::Installation::begin();
     QCoreApplication::setApplicationName(QStringLiteral("symbolon"));
     QCoreApplication::setApplicationVersion(QStringLiteral(SYMBOLON_VERSION));
     // the program speaks English everywhere, numbers and times stay as the user is used to them
@@ -97,6 +101,8 @@ int main(int argc, char *argv[])
                 notify(answer.trimmed());
             return code < 0 ? 1 : code;
         }
+        if (parser.isSet(options.after))
+            symbolon::Installation::waitFor(parser.value(options.after).toLongLong());
     }
 
     // GNOME hides the clipboard from programs in the background. Its X11 side does not.

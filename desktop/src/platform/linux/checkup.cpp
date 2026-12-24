@@ -1,7 +1,9 @@
 #include "checkup.h"
 
 #include "clipboard.h"
+#include "installation.h"
 #include "speedtest.h"
+#include "systemparts.h"
 
 #include <QCoreApplication>
 #include <QDBusConnection>
@@ -105,13 +107,33 @@ void Checkup::look()
     }
     if (const QString name = vpn(); !name.isEmpty())
         put(3, QStringLiteral("vpn"), State::Warning, tr("A VPN is on"), tr("%1 may lead the connection past the phone. If the two do not find each other, allow local networks in the VPN or switch it off").arg(name));
-    if (::access("/dev/uinput", W_OK) == 0)
-        put(4, QStringLiteral("mouse"), State::Good, tr("Mouse and keyboard"), tr("The phone can move the mouse and type"));
-    else
-        put(4, QStringLiteral("mouse"), State::Bad, tr("Mouse and keyboard do not work"),
-            QFile::exists(QStringLiteral("/dev/uinput")) ? tr("This user may not use /dev/uinput yet. After installing Symbolon, log out and in once")
-                                                         : tr("The kernel module “uinput” is missing. “sudo modprobe uinput” loads it"));
+    lookAtMouse();
     askDesktop();
+}
+
+void Checkup::lookAtMouse(const QString &problem)
+{
+    if (SystemParts::mouseAllowed())
+        return put(4, QStringLiteral("mouse"), State::Good, tr("Mouse and keyboard"), tr("The phone can move the mouse and type"));
+    if (!problem.isEmpty())
+        return put(4, QStringLiteral("mouse"), State::Bad, tr("Mouse and keyboard do not work"), problem, QStringLiteral("mouse"));
+    if (Installation::portable() && SystemParts::canAsk())
+        return put(4, QStringLiteral("mouse"), State::Bad, tr("The phone cannot move the mouse yet"), tr("This PC has to allow it once. It asks for your password"), QStringLiteral("mouse"));
+    put(4, QStringLiteral("mouse"), State::Bad, tr("Mouse and keyboard do not work"),
+        QFile::exists(QStringLiteral("/dev/uinput")) ? tr("This user may not use /dev/uinput yet. After installing Symbolon, log out and in once")
+                                                     : tr("The kernel module “uinput” is missing. “sudo modprobe uinput” loads it"));
+}
+
+void Checkup::allowMouse()
+{
+    if (m_services.dryRun)
+        return m_services.note(QStringLiteral("allow mouse"));
+    if (SystemParts::mouseAllowed())
+        return lookAtMouse();
+    SystemParts::run(SystemParts::allowMouse(), [self = QPointer(this)](bool done, const QString &problem) {
+        if (self)
+            self->lookAtMouse(done && !SystemParts::mouseAllowed() ? tr("It counts after the next start of this PC") : problem);
+    });
 }
 
 void Checkup::foundFirewall(const QString &name)

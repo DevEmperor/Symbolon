@@ -10,7 +10,7 @@ namespace symbolon {
 
 class Checkup : public QObject {
     Q_OBJECT
-    // Maps with id, state (good, warning, bad), title, text, and perhaps action: "firewall" can be put right from here
+    // Maps with id, state (good, warning, bad), title, text, and perhaps action: "firewall" and "mouse" can be put right from here
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     Q_PROPERTY(bool running READ running NOTIFY changed)
     Q_PROPERTY(QString firewall READ firewall NOTIFY changed)  // the name of one that is on, and has not been opened from here
@@ -36,6 +36,8 @@ public:
     Q_INVOKABLE void measure();  // the way to the current phone
     // Asks for the password of an administrator. `sharing` also lets through what devices without Symbolon say to be found
     Q_INVOKABLE void openFirewall(bool sharing = false);
+    // The same, so that the phone may use the mouse and the keyboard. A package has already settled that.
+    Q_INVOKABLE void allowMouse();
 
 signals:
     void changed();
@@ -45,6 +47,7 @@ private:
     enum class State { Good, Warning, Bad };
     void put(int place, const QString &id, State state, const QString &title, const QString &text, const QString &action = {});
     void askDesktop();
+    void lookAtMouse(const QString &problem = {});
     void foundFirewall(const QString &name);
 
     const Services &m_services;

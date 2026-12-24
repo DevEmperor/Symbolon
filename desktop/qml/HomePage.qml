@@ -242,6 +242,16 @@ Item {
                 }
             }
 
+            // --- a newer version ----------------------------------------------------------------------------
+            Rectangle {
+                visible: updater.version.length > 0
+                width: parent.width
+                height: news.height + 24
+                radius: Theme.radiusCard
+                color: Theme.card
+                UpdateLine { id: news; x: 16; y: 12; width: parent.width - 32; height: implicitHeight }
+            }
+
             // --- a call --------------------------------------------------------------------------------------
             CallCard {
                 visible: page.call.state.length > 0

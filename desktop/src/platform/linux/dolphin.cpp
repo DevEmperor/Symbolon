@@ -1,7 +1,8 @@
 #include "dolphin.h"
 
+#include "phonefiles.h"
+
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QFile>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -47,6 +48,8 @@ bool Dolphin::installed()
     return there;
 }
 
+bool Dolphin::possible() { return installed() || qgetenv("XDG_CURRENT_DESKTOP").contains("KDE"); }
+
 QString Dolphin::file() const
 {
     return (m_services.dryRun ? m_services.settings->folder() : QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)) + QStringLiteral("/user-places.xbel");
@@ -54,15 +57,17 @@ QString Dolphin::file() const
 
 void Dolphin::update(bool late)
 {
-    if (!installed())
+    if (!possible() || !QFile::exists(file()))
         return;
     const bool wanted = m_services.settings->on("showInDolphin");
-    for (const Phone *phone : m_phones->all()) {
+    for (Phone *phone : m_phones->all()) {
         const bool open = phone->connected() && phone->can().value(QStringLiteral("files")).toString() == QLatin1String("yes");
         if (!wanted)
             set(host(phone), phone->name(), Gone);
+        else if (open && m_set.value(host(phone), Gone) != Shown)
+            set(host(phone), phone->name(), Shown, installed() ? QUrl() : phone->files()->serve({}));
         else if (open)
-            set(host(phone), phone->name(), Shown);
+            continue;
         else if (late)
             set(host(phone), phone->name(), Hidden);
         else if (m_set.value(host(phone), Gone) == Shown && !m_later.isActive())
@@ -72,11 +77,11 @@ void Dolphin::update(bool late)
 
 void Dolphin::forget(const Phone *phone)
 {
-    if (installed())
+    if (possible())
         set(host(phone), phone->name(), Gone);
 }
 
-void Dolphin::set(const QString &host, const QString &name, Place place)
+void Dolphin::set(const QString &host, const QString &name, Place place, const QUrl &link)
 {
     if (const auto last = m_set.constFind(host); last != m_set.constEnd() && *last == place)
         return;
@@ -88,7 +93,7 @@ void Dolphin::set(const QString &host, const QString &name, Place place)
     m_set[host] = place;
     // One that was there once and is missing now was removed by the user.
     const bool add = place == Shown && !m_services.settings->list("dolphinPlaces").contains(host);
-    const QByteArray after = changed(before, host, name, place, add);
+    const QByteArray after = changed(before, host, name, place, add, link);
     if (place != Hidden)
         m_services.settings->setListed(kKnown, host, place == Shown);
     if (after == before)
@@ -98,10 +103,15 @@ void Dolphin::set(const QString &host, const QString &name, Place place)
         save.commit();
 }
 
-QByteArray Dolphin::changed(QByteArray places, const QString &host, const QString &name, Place place, bool add)
+QByteArray Dolphin::changed(QByteArray places, const QString &host, const QString &name, Place place, bool add, const QUrl &link)
 {
-    const QByteArray address = "href=\"symbolon://" + host.toLatin1() + "/\"";
-    const qsizetype at = places.indexOf(address);
+    const QByteArray own = "href=\"symbolon://" + host.toLatin1() + "/\"";
+    const QByteArray address = link.isEmpty() ? own : "href=\"" + link.toEncoded().replace("&", "&amp;") + "\"";
+    const QByteArray id = host.toLatin1() + "/symbolon</ID>";
+    // the address may be another one each time, so the number of the entry counts as well
+    qsizetype at = places.indexOf(own);
+    if (at < 0)
+        at = places.indexOf(id);
     if (at < 0) {
         const qsizetype end = places.lastIndexOf("</xbel>");
         if (place != Shown || !add || end < 0 || !places.contains("xmlns:bookmark="))
@@ -109,7 +119,7 @@ QByteArray Dolphin::changed(QByteArray places, const QString &host, const QStrin
         const QByteArray entry = " <bookmark " + address + ">\n  <title>" + name.toHtmlEscaped().toUtf8()
             + "</title>\n  <info>\n   <metadata owner=\"http://freedesktop.org\">\n    <bookmark:icon name=\"smartphone\"/>\n   </metadata>\n"
               "   <metadata owner=\"http://www.kde.org\">\n    <ID>"
-            + QByteArray::number(QDateTime::currentSecsSinceEpoch()) + "/symbolon</ID>\n    <IsHidden>false</IsHidden>\n   </metadata>\n  </info>\n </bookmark>\n";
+            + id + "\n    <IsHidden>false</IsHidden>\n   </metadata>\n  </info>\n </bookmark>\n";
         return places.insert(end, entry);
     }
     qsizetype begin = places.lastIndexOf("<bookmark ", at);
@@ -125,6 +135,16 @@ QByteArray Dolphin::changed(QByteArray places, const QString &host, const QStrin
         return places.remove(begin, end - begin);
     }
     QByteArray entry = places.sliced(begin, end - begin);
+    if (place == Shown) {
+        const qsizetype from = entry.indexOf("href=\"");
+        const qsizetype to = entry.indexOf('"', from + 6);
+        if (from > 0 && to > 0)
+            entry.replace(from, to + 1 - from, address);
+        // older versions have given it another number
+        const qsizetype number = entry.indexOf("<ID>") + 4;
+        if (const qsizetype last = entry.indexOf("/symbolon</ID>", number); number > 4 && last > 0)
+            entry.replace(number, last - number, host.toLatin1());
+    }
     const QByteArray hidden = place == Hidden ? "<IsHidden>true</IsHidden>" : "<IsHidden>false</IsHidden>";
     const QByteArray other = place == Hidden ? "<IsHidden>false</IsHidden>" : "<IsHidden>true</IsHidden>";
     const QByteArray owner = "<metadata owner=\"http://www.kde.org\">";

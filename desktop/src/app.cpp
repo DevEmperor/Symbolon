@@ -7,6 +7,7 @@
 #include "dolphin.h"
 #include "engine.h"
 #include "foldersync.h"
+#include "installation.h"
 #include "laser.h"
 #include "localsend.h"
 #include "look.h"
@@ -33,6 +34,7 @@
 #include "syncedlist.h"
 #include "terminals.h"
 #include "transfers.h"
+#include "updater.h"
 #include "videoview.h"
 #include "webshare.h"
 
@@ -74,13 +76,6 @@ namespace {
 QString autostartFile()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/autostart/net.devemperor.Symbolon.desktop");
-}
-
-// In an AppImage, the program itself lies in a folder that only exists while it runs.
-QString ownProgram()
-{
-    const QString image = qEnvironmentVariable("APPIMAGE");
-    return image.isEmpty() ? QCoreApplication::applicationFilePath() : image;
 }
 
 QIcon painted(const QByteArray &svg, std::initializer_list<int> sizes, double opacity = 1)
@@ -299,6 +294,17 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_quickShare = std::make_unique<QuickShare>(m_services, around, port(5353, 3), this);
     m_quickShare->setObjectName(QStringLiteral("quickshare"));
 
+    m_installation = new Installation(m_services, this);
+    m_installation->setObjectName(QStringLiteral("installation"));
+    // the autostart names the file
+    connect(m_installation, &Installation::moved, this, [this] {
+        if (autostart())
+            setAutostart(true);
+    });
+    connect(m_installation, &Installation::changed, this, &App::updateIcon);
+    m_updater = new Updater(m_services, {[this] { return occupied(); }, [this] { restart(); }}, this);
+    m_updater->setObjectName(QStringLiteral("updater"));
+
     m_pairingTimeout.setSingleShot(true);
     m_pairingTimeout.setInterval(10 * 60 * 1000);
     connect(&m_pairingTimeout, &QTimer::timeout, this, &App::closePairing);
@@ -322,6 +328,8 @@ App::~App()
     m_mirrorWindow.reset();
     m_panel.reset();
     m_window.reset();
+    delete m_updater;
+    delete m_installation;
     m_quickShare.reset();
     m_localSend.reset();
     m_dolphin.reset();
@@ -477,8 +485,40 @@ void App::begin()
     for (const int delay : {300, 1500, 5000})
         QTimer::singleShot(delay, this, &App::knock);
     m_knockTimer.start();
+    if (m_installation->settled() && m_settings->value(QStringLiteral("settledAs")).toString() != version()) {
+        m_installation->refresh();
+        m_settings->set(QStringLiteral("settledAs"), version());
+    }
     if (!m_options.background || !m_error.isEmpty())
         showWindow();
+}
+
+// Something is going on that a restart would cut off.
+bool App::occupied() const
+{
+    return m_mirrorWindow || !m_appWindows.empty() || std::ranges::any_of(m_phones->all(), [](const Phone *phone) { return phone->transfers()->running(); });
+}
+
+void App::restart()
+{
+    QStringList arguments = QCoreApplication::arguments().mid(1);
+    if (const qsizetype at = arguments.indexOf(QStringLiteral("--after")); at >= 0)
+        arguments.remove(at, std::min<qsizetype>(2, arguments.size() - at));
+    arguments.removeAll(QStringLiteral("--background"));
+    if (!m_window)
+        arguments += QStringLiteral("--background");
+    if (Installation::startAfterwards(arguments))
+        QApplication::quit();
+}
+
+void App::leave()
+{
+    m_installation->leave([this] {
+        setAutostart(false);
+        if (m_look && !m_services.dryRun)
+            setMenuIcon({}, QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
+        QApplication::quit();
+    });
 }
 
 bool App::eventFilter(QObject *object, QEvent *event)
@@ -645,7 +685,7 @@ void App::setAutostart(bool on)
         if (file.open(QIODevice::WriteOnly)) {
             file.write(QStringLiteral("[Desktop Entry]\nType=Application\nName=Symbolon\nIcon=net.devemperor.Symbolon\nExec=\"%1\" --background\n"
                                       "X-KDE-autostart-after=panel\n")
-                           .arg(ownProgram())
+                           .arg(Installation::program())
                            .toUtf8());
         }
     } else {
@@ -740,7 +780,7 @@ void App::pasteTo(Phone *phone)
 
 QString App::usualFolder() const { return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation); }
 
-bool App::dolphin() const { return Dolphin::installed(); }
+bool App::dolphin() const { return Dolphin::possible(); }
 
 void App::chooseDownloadFolder()
 {
@@ -812,7 +852,8 @@ void App::updateIcon()
     if (m_services.dryRun)
         return;
     const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    if (setMenuIcon(m_look->iconIsUsual() ? QByteArray() : m_look->icon(), data))
+    // without a package, there is no other icon below it
+    if (setMenuIcon(m_look->iconIsUsual() && !m_installation->settled() ? QByteArray() : m_look->icon(), data))
         tellIconsChanged();
 }
 
@@ -854,6 +895,8 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name, QObject *c
     window->rootContext()->setContextProperty(QStringLiteral("localSend"), m_localSend.get());
     window->rootContext()->setContextProperty(QStringLiteral("quickShare"), m_quickShare.get());
     window->rootContext()->setContextProperty(QStringLiteral("checkup"), m_checkup.get());
+    window->rootContext()->setContextProperty(QStringLiteral("updater"), m_updater);
+    window->rootContext()->setContextProperty(QStringLiteral("installation"), m_installation);
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
     if (cast)

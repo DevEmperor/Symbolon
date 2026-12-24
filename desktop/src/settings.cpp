@@ -50,6 +50,13 @@ const QVariantHash kDefaults = {
     {QStringLiteral("deckPages"), QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("main")}, {QStringLiteral("name"), QStringLiteral("Main")}}}},
     {QStringLiteral("deckOn"), QStringList()},                 // its switches that are on
     {QStringLiteral("rules"), QVariantList()},                 // see rules.h
+    // newer versions, see updater.h
+    {QStringLiteral("updates"), true},                         // looks for them once a day
+    {QStringLiteral("updatesLooked"), 0LL},                    // the last time
+    {QStringLiteral("updateTold"), QString()},                 // the version that a pop-up has announced already
+    {QStringLiteral("updatedFrom"), QString()},                // the old version, until the new one has started
+    {QStringLiteral("settledAs"), QString()},                  // the version that has written the entries in the menus, see installation.h
+    {QStringLiteral("settleAsked"), false},                    // whether it should
     // how it looks
     {QStringLiteral("theme"), QStringLiteral("clay")},         // an id from design/themes.json
     {QStringLiteral("ownTint"), QStringLiteral("204")},        // the colour of the theme "own", from the same file

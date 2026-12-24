@@ -668,10 +668,11 @@ Item {
                         }
                         TextButton {
                             id: fix
-                            visible: check.modelData.action === "firewall"
+                            readonly property bool mouse: check.modelData.action === "mouse"
+                            visible: mouse || check.modelData.action === "firewall"
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            text: "Let it through"
-                            onClicked: checkup.openFirewall()
+                            text: mouse ? "Allow" : "Let it through"
+                            onClicked: mouse ? checkup.allowMouse() : checkup.openFirewall()
                         }
                     }
                 }
@@ -700,14 +701,53 @@ Item {
                 }
             }
             Group {
+                id: updates
+                readonly property bool news: updater.version.length > 0 || updater.state === "failed"
+                function looked() {
+                    if (updater.state === "looking") return "Looking at GitHub"
+                    if (updater.looked === 0) return "Not checked yet"
+                    const then = new Date(updater.looked * 1000)
+                    const today = then.toDateString() === new Date().toDateString()
+                    return "This was the newest version " + (today ? "at " + then.toLocaleTimeString(Qt.locale(), Locale.ShortFormat) : "on " + then.toLocaleDateString(Qt.locale("en_GB"), "d MMMM"))
+                }
+                UpdateLine { visible: updates.news; width: parent.width; height: implicitHeight }
+                Line {
+                    visible: !updates.news
+                    text: "Updates"
+                    detail: updates.looked()
+                    clickable: false
+                    TextButton { implicitHeight: 34; enabled: updater.state === ""; text: "Check now"; onClicked: updater.look() }
+                }
+                Switch { key: "updates"; text: "Check once a day"; detail: "Asks GitHub for the newest version. " + (updater.able ? "Nothing is installed before you say so" : "Your package manager or the download page has it") }
+            }
+            Group {
                 Toggle { width: parent.width; text: "Start when I log in"; checked: app.autostart; onClicked: app.autostart = checked }
                 Switch { key: "trayPanel"; text: "Small panel at the tray"; detail: "A click on the symbol opens it instead of the window" }
+                Line {
+                    visible: installation.portable
+                    text: installation.settled ? "In the menu of this PC" : "Not in the menu yet"
+                    detail: installation.problem || (installation.settled ? "The program lies in " + installation.folder : "Adds Symbolon to the menu and the file manager, and moves the file to " + installation.folder)
+                    clickable: false
+                    TextButton {
+                        implicitHeight: 34
+                        text: installation.settled ? "Remove" : "Add it"
+                        onClicked: installation.settled ? leave.open() : installation.settle()
+                    }
+                }
             }
             Group {
                 Line { text: "Font"; detail: "Commissioner by Kostas Bartsokas, SIL Open Font License"; clickable: false }
                 Line { text: "Licence"; detail: "Symbolon is free software under the GNU General Public License 3 or later"; clickable: false }
             }
         }
+    }
+
+    Question {
+        id: leave
+        title: "Remove Symbolon from this PC?"
+        text: "The program and its entries in the menus are deleted, and it ends. Paired phones and settings stay for the next time"
+        accept: "Remove"
+        onAccepted: app.leave()
     }
 
     Question {

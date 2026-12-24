@@ -28,6 +28,7 @@ class Commands;
 class Desktop;
 class Dolphin;
 class Engine;
+class Installation;
 class Laser;
 class Look;
 class Notes;
@@ -41,6 +42,7 @@ class Rules;
 class Share;
 class ShellDesks;
 class Sound;
+class Updater;
 class WebShare;
 class LocalSend;
 class QuickShare;
@@ -97,7 +99,7 @@ public:
     QString address() const;
     QStringList addresses() const;
     QString usualFolder() const;
-    bool dolphin() const;  // whether the plugins for it are installed
+    bool dolphin() const;  // whether it can show the phone
     QString error() const { return m_error; }
     bool paused() const { return m_paused; }
     void setPaused(bool paused);
@@ -143,6 +145,8 @@ public:
     // Types what is on the clipboard of this PC on the phone.
     Q_INVOKABLE void pasteTo(symbolon::Phone *phone);
     Q_INVOKABLE void chooseDownloadFolder();
+    // Takes the program out of the menus and away from this PC, and ends it. See installation.h
+    Q_INVOKABLE void leave();
     // "Last connected on 3 December 2026"
     Q_INVOKABLE QString lastSeen(const QString &id) const;
     // Tests only: a picture of the window.
@@ -180,6 +184,8 @@ private:
     std::unique_ptr<QQmlApplicationEngine> load(const QString &name, QObject *cast = nullptr);
     void closeAppsOf(const Phone *phone);
     void saveDevices();
+    bool occupied() const;
+    void restart();
 
     Options m_options;
     Store m_store;
@@ -208,6 +214,8 @@ private:
     std::unique_ptr<QuickShare> m_quickShare;
     std::unique_ptr<Laser> m_laser;
     std::unique_ptr<Dolphin> m_dolphin;
+    Installation *m_installation = nullptr;
+    Updater *m_updater = nullptr;
     std::mutex m_folderMutex;
     QString m_downloadFolder;  // for the threads that receive files
     std::atomic<bool> m_allowBrowsing = false;

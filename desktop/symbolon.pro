@@ -34,7 +34,10 @@ window.files = $$files($$PWD/qml/*) $$files($$PWD/icons/*.svg) $$PWD/data/net.de
 design.prefix = /
 design.base = $$PWD/..
 design.files = $$PWD/../design/themes.json $$files($$PWD/../design/fonts/commissioner-*.ttf)
-RESOURCES += window design
+release.prefix = /
+release.base = $$PWD
+release.files = $$PWD/data/release-key.pem
+RESOURCES += window design release
 
 linux {
     QT += dbus
@@ -42,6 +45,12 @@ linux {
     INCLUDEPATH += src/platform/linux
     HEADERS += $$files(src/platform/linux/*.h)
     SOURCES += $$files(src/platform/linux/*.cpp)
+
+    # what the AppImage writes by itself, because no package does it
+    entries.prefix = /
+    entries.base = $$PWD
+    entries.files = $$files($$PWD/data/*.desktop) $$files($$PWD/data/filemanagers/*) $$PWD/data/60-symbolon.rules $$PWD/camera/symbolon-camera.service
+    RESOURCES += entries
 
     # Wayland: the clipboard in the background, and the light spot above all windows
     PROTOCOLS = $$files(protocols/*.xml)

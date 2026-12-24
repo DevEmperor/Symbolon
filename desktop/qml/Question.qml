@@ -7,6 +7,7 @@ Popup {
     property string title
     property string text
     property string accept
+    property string refuse: "Cancel"
     property bool possible: true
     default property alias content: extra.data
     signal accepted
@@ -48,7 +49,7 @@ Popup {
             topPadding: 6
             spacing: 8
             TextButton {
-                text: "Cancel"
+                text: dialog.refuse
                 onClicked: dialog.close()
             }
             TextButton {
