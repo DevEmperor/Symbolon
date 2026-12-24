@@ -50,6 +50,12 @@ class LocalNetwork(context: Context) {
 
     val available get() = wifiNetwork() != null
 
+    /** The address in the Wi-Fi, for people who look for a mistake. */
+    val address get() = ownAddress()?.address?.hostAddress
+
+    @Suppress("DEPRECATION")
+    val vpn get() = connectivity.allNetworks.any { connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+
     private fun ownAddress(): LinkAddress? = wifiNetwork()?.let(connectivity::getLinkProperties)?.linkAddresses
         ?.firstOrNull { it.address is Inet4Address && !it.address.isLoopbackAddress }
 

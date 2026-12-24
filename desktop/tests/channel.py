@@ -141,7 +141,8 @@ class Pc:
         self.downloads = os.path.join(self.folder, "Downloads")
         with open(os.path.join(self.folder, "settings.json"), "w") as file:
             json.dump({"downloadFolder": self.downloads, **(settings or {})}, file)
-        self.env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", **(extra or {})}
+        # without a terminal, Qt would tell the journal of the system what is wrong, and not stop() below
+        self.env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_FORCE_STDERR_LOGGING": "1", **(extra or {})}
         self.start()
 
     def start(self):

@@ -32,7 +32,7 @@ class PhoneCast : public Feature {
     Q_PROPERTY(QVariantMap setting READ setting NOTIFY settingChanged)  // of a camera or a microphone, as the phone says it
     Q_PROPERTY(int fps READ fps NOTIFY ticked)
     Q_PROPERTY(qreal level READ level NOTIFY heard)            // how loud it is, 0 … 1, while somebody looks
-    Q_PROPERTY(bool metered MEMBER m_metered WRITE setMetered NOTIFY changed)
+    Q_PROPERTY(bool metered MEMBER m_metered WRITE setMetered NOTIFY meteredChanged)
 
 public:
     enum class Kind { Screen, Camera, Microphone };
@@ -75,6 +75,7 @@ signals:
     void settingChanged();
     void ticked();
     void heard();
+    void meteredChanged();
     void fresh();
     void captured(const QString &path);
 

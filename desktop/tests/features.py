@@ -27,7 +27,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules", "terminal_commands"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules", "terminal_commands", "connection_check"]
 IN_VM = ["device_camera"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -248,7 +248,8 @@ def pages(pc, phone, desktop):
     phone.say("battery", level=80, charging=False)
     main = open(os.path.join(os.path.dirname(KDE), "../qml/Main.qml")).read()
     names = re.findall(r"(\w+):", re.search(r"pages: \(\{(.*?)\}\)", main, re.S)[1])
-    names += ["settings/" + name for name in ("look", "sharing", "notices", "rights", "phones", "program")]
+    names += ["settings/" + name for name in ("look", "sharing", "notices", "rights", "phones", "connection", "program")]
+    names += ["commands/rules", "notifications/earlier", "photos/copy"]
     expect(len(names) > 14, f"{len(names)} pages")
     picture = os.path.join(pc.folder, "page.png")
     for look, width, height in (("light", 1080, 720), ("dark", 600, 640)):
@@ -1382,6 +1383,73 @@ def terminal_commands(pc, phone, desktop):
     expect(pc.command("notify", "x")[1] == "Test phone is not connected.\n" and pc.command("note", "also alone")[0] == 0, "without a phone")
     code, text = pc.command("run", "true")
     expect(code == 0 and "The phone was not told" in text, "the command runs all the same")
+
+
+def connection_check(pc, phone, desktop):
+    """What keeps the two apart, and how fast the way between them is."""
+    pc.call("checkup", "look")
+    checks = {entry["id"]: entry for entry in pc.read("checkup", "list")}
+    expect(checks["network"]["state"] in ("good", "bad") and checks["port"]["state"] == "good", f"network and port: {checks['port']['text']}")
+    expect(checks["firewall"]["action"] == "firewall" and "mouse" in checks, "a firewall can be opened")
+    pc.call("checkup", "openFirewall")
+    line = until(lambda: next((line for line in pc.lines() if "firewall " in line), "")) or ""
+    expect("ufw allow from 192.168.0.0/16" in line and "0.0.0.0/0" not in line, "only for devices in private networks")
+    places = [entry["place"] for entry in pc.read("checkup", "list")]
+    expect(places == sorted(places), "in a fixed order")
+
+    # the PC measures
+    def answer(stream):
+        request = stream.receive()[0]
+        assert request["kind"] == "speed"
+        stream.socket.settimeout(5)
+        while True:
+            try:
+                question, data = stream.receive()
+            except (ConnectionError, OSError, EOFError):
+                return
+            if question["what"] == "ping":
+                time.sleep(0.004)
+                stream.send({"what": "ping"})
+            elif question["what"] == "take":
+                size = len(data)
+                while (piece := stream.receive())[0]["what"] == "take":
+                    size += len(piece[1])
+                stream.send({"what": "took", "bytes": size})
+            elif question["what"] == "give":
+                for _ in range(20):
+                    stream.send({"what": "take"}, b"x" * 100_000)
+                stream.send({"what": "over"})
+
+    phone.streams.append(answer)
+    pc.call("checkup", "measure")
+    expect(pc.read("checkup", "speed")["state"] == "measuring", "it is measured")
+    speed = until(lambda: (s := pc.read("checkup", "speed"))["state"] != "measuring" and s, 12)
+    expect(speed and speed["state"] == "done" and 4 <= speed["delay"] < 60 and speed["out"] > 10 and speed["in"] > 10, f"to a result: {speed}")
+    # a phone that goes away meanwhile
+    phone.streams.append(lambda stream: stream.receive())
+    pc.call("checkup", "measure")
+    expect(until(lambda: pc.read("checkup", "speed")["state"] == "failed", 12), "an interrupted one says so")
+
+    # the phone measures
+    stream = Connection(phone.identity)
+    stream.send({"kind": "speed"})
+    stream.send({"what": "ping"})
+    expect(stream.receive()[0]["what"] == "ping", "the PC answers")
+    for _ in range(5):
+        stream.send({"what": "take"}, b"x" * 200_000)
+    stream.send({"what": "over"})
+    expect(stream.receive()[0] == {"what": "took", "bytes": 1_000_000}, "counts what it gets")
+    began = time.monotonic()
+    stream.send({"what": "give", "ms": 300})
+    size = 0
+    while (piece := stream.receive())[0]["what"] == "take":
+        size += len(piece[1])
+    expect(size > 1_000_000 and 0.25 < time.monotonic() - began < 2, "and gives as long as it is asked to")
+    stream.send({"what": "give", "ms": 10_000_000})
+    began = time.monotonic()
+    while stream.receive()[0]["what"] == "take":
+        pass
+    expect(time.monotonic() - began < 5, "but not for ever")
 
 
 def switches(pc, phone, desktop):

@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.devemperor.symbolon.Appearance
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.Permission
@@ -41,11 +42,14 @@ import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.Settings
 import net.devemperor.symbolon.StartWith
 import net.devemperor.symbolon.UiState
+import net.devemperor.symbolon.core.Seam
+import net.devemperor.symbolon.features.SpeedTest
 import net.devemperor.symbolon.features.ToolsWidget
 import net.devemperor.symbolon.features.WidgetActivity
 import net.devemperor.symbolon.features.Widgets
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Pc
+import net.devemperor.symbolon.net.fromHex
 
 // --- look ---------------------------------------------------------------------------------------------------
 
@@ -241,8 +245,10 @@ fun RightsSettings(model: AppModel, state: UiState) {
 }
 
 @Composable
-fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.string.set_connection), model::back, picture = { Picture(Motif.CONNECTION, state, it) }) {
+fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.string.set_connection), model::back) {
     val battery = rememberPermissions(Permission.BATTERY)
+    Way(model, state)
+    Section(R.string.set_background_section)
     Group {
         Choice(R.string.set_background, R.string.set_background_more, state.settings.background) { on -> model.change { it.copy(background = on) } }
         if (state.settings.background && !battery.granted) Entry(stringResource(R.string.set_battery), stringResource(R.string.set_battery_more)) { QuietButton(stringResource(R.string.allow), onClick = battery.ask) }
@@ -252,6 +258,66 @@ fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.
         for (pc in state.pcs) PcEntry(model, pc, pc.id == state.pc?.id)
         Entry(stringResource(R.string.set_pc_add), icon = R.drawable.ic_plus, onClick = { model.show(Screen.CONNECT) })
     }
+}
+
+/** How fast the way to the PC is, and what could be in it. */
+@Composable
+private fun Way(model: AppModel, state: UiState) {
+    val pc = state.pc ?: return
+    val there = state.link == LinkState.CONNECTED
+    val links by model.hub.links.collectAsStateWithLifecycle()
+    val result = model.hub.speed.result.collectAsStateWithLifecycle().value?.takeIf { it.pc == pc.id }
+    val measuring = result?.state == SpeedTest.State.MEASURING
+    val measured = result?.state == SpeedTest.State.DONE
+    // looked up again when the connection comes or goes
+    val address = remember(state.link) { model.hub.network.address }
+    val vpn = remember(state.link) { model.hub.network.vpn }
+    Group {
+        Column(Modifier.row().padding(10.dp)) {
+            val rate = @Composable { title: Int, value: Double? ->
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Fitting(stringResource(title), 13, lines = 1)
+                    Text(value?.let { if (it >= 100) "%.0f".format(it) else "%.1f".format(it) } ?: "–", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Hint(stringResource(R.string.way_unit))
+                }
+            }
+            Joint(
+                remember(pc.key) { Seam.of(pc.key.fromHex()) }, there, Modifier.fillMaxWidth(), upright = true, searching = measuring, corner = 16.dp, swing = 6.dp, gap = 8.dp,
+                first = { rate(R.string.way_from, result?.receiving?.takeIf { measured }) }, second = { rate(R.string.way_to, result?.sending?.takeIf { measured }) },
+            )
+            Hint(
+                when {
+                    !there -> stringResource(R.string.way_apart, pc.name)
+                    measuring -> stringResource(R.string.way_measuring)
+                    measured -> stringResource(verdict(result!!), result.delay)
+                    result != null -> stringResource(R.string.way_failed)
+                    else -> stringResource(R.string.way_more)
+                },
+                Modifier.padding(start = 8.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
+            )
+            MainButton(stringResource(if (measured) R.string.way_again else R.string.way_measure), Modifier.fillMaxWidth(), R.drawable.ic_wifi, there && !measuring) {
+                links.find { it.id == pc.id }?.let(model.hub.speed::measure)
+            }
+        }
+        Finding(address != null, stringResource(if (address != null) R.string.way_wifi else R.string.way_no_wifi), address?.let { stringResource(R.string.way_address, it) } ?: stringResource(R.string.way_no_wifi_more))
+        if (vpn) Finding(there, stringResource(R.string.way_vpn), stringResource(if (there) R.string.way_vpn_fine else R.string.way_vpn_more))
+        if (!there && address != null) Finding(false, stringResource(R.string.way_silent, pc.name), stringResource(R.string.way_silent_more))
+    }
+}
+
+private fun verdict(result: SpeedTest.Result): Int {
+    val slow = minOf(result.sending, result.receiving)
+    return when {
+        slow < 15 -> R.string.way_poor
+        result.delay > 40 -> R.string.way_sluggish
+        slow < 60 -> R.string.way_good
+        else -> R.string.way_very_good
+    }
+}
+
+@Composable
+private fun Finding(fine: Boolean, title: String, text: String) = Entry(title, text) {
+    Ic(if (fine) R.drawable.ic_check else R.drawable.ic_warning, tint = if (fine) colours.good else colours.warn)
 }
 
 @Composable

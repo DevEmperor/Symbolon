@@ -137,8 +137,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 * The first message decides what the connection is for:
   * `{"type":"control"}`: the lasting connection with the messages below. One per phone, a new one replaces the old one.
   * ticket ≠ 0: a stream the PC has asked for with `stream{ticket}`.
-  * `{"kind":"files"}`, `{"kind":"browse"}`, `{"kind":"terminal"}`, `{"kind":"pc-screen"}` or `{"kind":"pc-sound"}` with
-    ticket 0: a stream that the phone wants.
+  * `{"kind":"files"}`, `{"kind":"browse"}`, `{"kind":"terminal"}`, `{"kind":"speed"}`, `{"kind":"pc-screen"}` or
+    `{"kind":"pc-sound"}` with ticket 0: a stream that the phone wants.
 * Both sides expect a sign of life within 75 s. The PC sends `alive` every 30 s and the phone answers it.
 * Unknown messages and unknown fields are ignored, so that phone and PC may have different versions.
 
@@ -221,6 +221,11 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 * "Open in the file manager" starts a small WebDAV server on the PC. It listens on localhost only, and its address
   contains a secret that changes with every start. For KDE programs, the plugin in `desktop/kde/worker` shows the same folders as
   `symbolon://phone-ID/`. It asks the running program for the address over D-Bus.
+
+### Speed
+
+`{"kind":"speed"}`, and whoever has asked for the stream measures. `ping` is answered with `ping`. Any number of `take` with
+bytes and then `over` is answered with `took{bytes}`. `give{ms}` is answered with `take` for so long, at most 3 s, and `over`.
 
 ### Terminal
 

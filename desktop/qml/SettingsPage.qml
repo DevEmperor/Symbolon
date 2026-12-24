@@ -10,6 +10,7 @@ Item {
         { id: "notices", title: "Notifications and calls", icon: "bell", hue: "amber", part: noticesPart },
         { id: "rights", title: "What the phone may do", icon: "unlock", hue: "rose", part: rightsPart },
         { id: "phones", title: "Paired phones", icon: "phone", hue: "moss", part: phonesPart },
+        { id: "connection", title: "Connection", icon: "wifi", hue: "petrol", part: connectionPart },
         { id: "program", title: "This program", icon: "info", hue: "blue", part: programPart }
     ]
     // "settings" or "settings/look"
@@ -498,6 +499,114 @@ Item {
             }
             TextButton { text: "Pair a phone"; iconName: "plus"; emphasized: app.phones.length === 0; onClicked: app.openPairing() }
             Note { width: parent.width; text: "Every pair has its own line where the two halves meet. PC and phone draw the same one" }
+        }
+    }
+
+    // --- the connection ------------------------------------------------------------------------------------
+    Component {
+        id: connectionPart
+        Column {
+            id: connection
+            spacing: 14
+            readonly property var speed: checkup.speed
+            readonly property bool there: app.current?.connected ?? false
+            readonly property bool measuring: speed.state === "measuring"
+            readonly property bool measured: speed.state === "done"
+            function rate(megabits) { return megabits >= 100 ? Math.round(megabits) : megabits.toFixed(1) }
+            // what the numbers are good for
+            function verdict() {
+                if (!app.current) return "Pair a phone first"
+                if (!there) return app.current.name + " is not connected"
+                if (measuring) return "Measuring, this takes a few seconds"
+                if (speed.state === "failed") return "The measurement was interrupted"
+                if (!measured) return "Find out how fast the way to the phone is"
+                const slow = Math.min(speed.in, speed.out)
+                if (slow < 15) return "Enough for the mouse and texts. The screen of the phone will not run smoothly"
+                if (speed.delay > 40) return "Fast enough, but slow to answer. The mouse may feel sluggish"
+                return slow < 60 ? "Good for everything, large files take a moment" : "Very good for everything, also for videos and large files"
+            }
+            Component.onCompleted: checkup.look()
+
+            Joint {
+                width: parent.width
+                height: 172
+                points: app.current ? app.current.seam : undefined
+                split: 0.5
+                closed: connection.there
+                searching: connection.measuring
+                component Rate: Column {
+                    property string title
+                    property real value
+                    property color mark
+                    anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
+                    spacing: 2
+                    Text { text: parent.title; color: Theme.textDim; font.pixelSize: 13 }
+                    Text {
+                        text: connection.measured ? connection.rate(parent.value) : "–"
+                        color: Theme.text
+                        font { pixelSize: 38; weight: Font.DemiBold; features: { "tnum": 1 } }
+                    }
+                    Text { text: "Mbit per second"; color: Theme.textDim; font.pixelSize: 12 }
+                }
+                Rate { title: "To the phone"; value: connection.speed.out ?? 0 }
+                rightContent: Rate { title: "To this PC"; value: connection.speed.in ?? 0 }
+            }
+            Item {
+                width: parent.width
+                height: Math.max(40, words.height)
+                Column {
+                    id: words
+                    anchors { left: parent.left; leftMargin: 4; right: measure.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    spacing: 3
+                    Text { visible: connection.measured; text: "Answers after " + (connection.speed.delay ?? 0).toFixed(connection.speed.delay < 10 ? 1 : 0) + " ms"; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium }
+                    Note { width: parent.width; text: connection.verdict() }
+                }
+                TextButton {
+                    id: measure
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    emphasized: true
+                    iconName: "wifi"
+                    enabled: connection.there && !connection.measuring
+                    text: connection.measured ? "Measure again" : "Measure"
+                    onClicked: checkup.measure()
+                }
+            }
+            Group {
+                Repeater {
+                    model: checkup.list
+                    Item {
+                        id: check
+                        required property var modelData
+                        width: parent.width
+                        height: Math.max(58, texts.height + 22)
+                        readonly property color tone: modelData.state === "good" ? Theme.good : modelData.state === "warning" ? Theme.warning : Theme.accent
+                        Rectangle {
+                            id: sign
+                            y: 13
+                            width: 32
+                            height: 32
+                            radius: 11
+                            color: Qt.alpha(check.tone, 0.16)
+                            Icon { anchors.centerIn: parent; iconName: check.modelData.state === "good" ? "check" : check.modelData.state === "warning" ? "warning" : "close"; size: 18; color: check.tone }
+                        }
+                        Column {
+                            id: texts
+                            anchors { left: sign.right; leftMargin: 14; right: fix.visible ? fix.left : parent.right; rightMargin: fix.visible ? 12 : 0; verticalCenter: parent.verticalCenter }
+                            spacing: 2
+                            Text { width: parent.width; text: check.modelData.title; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium; wrapMode: Text.WordWrap }
+                            Note { width: parent.width; text: check.modelData.text; textFormat: Text.PlainText }
+                        }
+                        TextButton {
+                            id: fix
+                            visible: check.modelData.action === "firewall"
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            text: "Let it through"
+                            onClicked: checkup.openFirewall()
+                        }
+                    }
+                }
+            }
+            TextButton { text: "Check again"; iconName: "refresh"; flat: true; onClicked: checkup.look() }
         }
     }
 

@@ -1,5 +1,6 @@
 #include "app.h"
 
+#include "checkup.h"
 #include "commands.h"
 #include "desktop.h"
 #include "dolphin.h"
@@ -22,6 +23,7 @@
 #include "screenshow.h"
 #include "share.h"
 #include "sound.h"
+#include "speedtest.h"
 #include "syncedlist.h"
 #include "terminals.h"
 #include "transfers.h"
@@ -249,6 +251,8 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_rules->setObjectName(QStringLiteral("rules"));
     connect(m_power.get(), &Power::changed, m_rules.get(), [this] { m_rules->setPossible(m_power->can(QStringLiteral("screen-off")), m_power->can(QStringLiteral("sleep"))); });
     connect(m_pcStatus.get(), &PcStatus::lockedChanged, m_rules.get(), &Rules::pcLocked);
+    m_checkup = std::make_unique<Checkup>(m_services, m_phones.get(), Checkup::Around{[this] { return m_error; }, [this] { return addresses(); }, m_options.port ? m_options.port : kPort, [this] { return current(); }}, this);
+    m_checkup->setObjectName(QStringLiteral("checkup"));
     m_laser = std::make_unique<Laser>(m_services, m_phones.get(), [this](double dx, double dy) { m_engine->nudge(dx, dy); },
                                       [this](bool next) { m_engine->pressKeys({uint16_t(next ? KEY_PAGEDOWN : KEY_PAGEUP)}); });
     m_dolphin = std::make_unique<Dolphin>(m_services, m_phones.get());
@@ -283,6 +287,7 @@ App::~App()
     m_window.reset();
     m_dolphin.reset();
     m_laser.reset();
+    m_checkup.reset();
     m_rules.reset();
     m_commands.reset();
     m_pcNotifications.reset();
@@ -325,6 +330,8 @@ void App::servePhoneStream(const Id &id, const Message &request, SecureSocket &s
     } else if (kind == QLatin1String("terminal")) {
         if (const auto desk = m_shells->find(id))
             desk->serve(m_store.pcId, id, request, socket);
+    } else if (kind == QLatin1String("speed")) {
+        answerSpeed(socket);
     } else if (kind == QLatin1String("pc-screen") || kind == QLatin1String("pc-sound")) {
         const auto show = std::make_shared<ScreenShow>(request.body);
         QMetaObject::invokeMethod(this, [this, id, show] {
@@ -725,6 +732,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
     window->rootContext()->setContextProperty(QStringLiteral("quiet"), m_quiet);
     window->rootContext()->setContextProperty(QStringLiteral("notes"), m_notes.get());
     window->rootContext()->setContextProperty(QStringLiteral("rules"), m_rules.get());
+    window->rootContext()->setContextProperty(QStringLiteral("checkup"), m_checkup.get());
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
     window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);

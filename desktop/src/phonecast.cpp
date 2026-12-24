@@ -208,7 +208,7 @@ void PhoneCast::setMetered(bool on)
         return;
     m_metered = on;
     on ? m_meter.start() : m_meter.stop();
-    emit changed();
+    emit meteredChanged();
 }
 
 void PhoneCast::setPaused(bool paused)

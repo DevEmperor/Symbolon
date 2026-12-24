@@ -15,6 +15,7 @@ Item {
             wait.restart()
     }
     Timer { id: wait; interval: 1000; onTriggered: view.looked = true }
+    Component.onCompleted: checkup.look()
 
     Column {
         anchors.centerIn: parent
@@ -148,6 +149,27 @@ Item {
                     font.features: { "tnum": 1 }
                 }
             }
+        }
+
+        // what could keep the phone away is said here, where it is looked for
+        Rectangle {
+            id: hurdle
+            readonly property var found: view.asking ? undefined : checkup.list.find(entry => entry.state !== "good" && ["network", "port", "firewall", "vpn"].includes(entry.id))
+            visible: found !== undefined
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width, 640)
+            height: Math.max(56, said.height + 24)
+            radius: 18
+            color: Theme.plate("amber")
+            Icon { id: sign; anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter } iconName: "warning"; size: 20; color: Theme.hue("amber") }
+            Column {
+                id: said
+                anchors { left: sign.right; leftMargin: 14; right: fix.visible ? fix.left : parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                spacing: 2
+                Text { width: parent.width; text: hurdle.found?.title ?? ""; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium; wrapMode: Text.WordWrap }
+                Note { width: parent.width; text: hurdle.found?.text ?? ""; textFormat: Text.PlainText; color: Theme.text; opacity: 0.8 }
+            }
+            TextButton { id: fix; visible: hurdle.found?.action === "firewall"; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: "Let it through"; onClicked: checkup.openFirewall() }
         }
 
         Row {

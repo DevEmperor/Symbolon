@@ -21,6 +21,7 @@ class QSystemTrayIcon;
 
 namespace symbolon {
 
+class Checkup;
 class Commands;
 class Desktop;
 class Dolphin;
@@ -175,6 +176,7 @@ private:
     std::unique_ptr<PcNotifications> m_pcNotifications;
     std::unique_ptr<Commands> m_commands;
     std::unique_ptr<Rules> m_rules;
+    std::unique_ptr<Checkup> m_checkup;
     std::unique_ptr<Laser> m_laser;
     std::unique_ptr<Dolphin> m_dolphin;
     std::mutex m_folderMutex;
