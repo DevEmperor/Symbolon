@@ -53,6 +53,7 @@ QString Remote::help()
         "  run COMMAND...     Runs a command here and tells the phone when it has ended\n"
         "  note TEXT          Writes a note that is on this PC and on the phones\n"
         "  screen             Shows the screen of the phone in a window\n"
+        "  panel              Opens the small panel of the tray, or closes it. Useful for a shortcut\n"
         "  share [FILE...]    Shares files with any device, by a QR code\n");
 }
 
@@ -229,6 +230,11 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
     if (name == QLatin1String("note") && !rest.isEmpty()) {
         // also without a phone
         m_app->notes()->add(rest.join(u' '), QStringLiteral("amber"));
+        return 0;
+    }
+
+    if (name == QLatin1String("panel")) {
+        m_app->openPanel();
         return 0;
     }
 

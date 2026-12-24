@@ -35,6 +35,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QCursor>
 #include <QDateTime>
 #include <QDir>
 #include <QEvent>
@@ -51,6 +52,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QSvgRenderer>
 #include <QSysInfo>
@@ -762,7 +764,9 @@ void App::createTray()
     m_tray = new QSystemTrayIcon(this);
     m_tray->setContextMenu(m_menu.get());
     connect(m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
-        if (reason == QSystemTrayIcon::Trigger)
+        if (reason == QSystemTrayIcon::Trigger && m_settings->on("trayPanel") && m_current)
+            openPanel();
+        else if (reason == QSystemTrayIcon::Trigger)
             showWindow();
         else if (reason == QSystemTrayIcon::MiddleClick)
             setPaused(!m_paused);
@@ -853,11 +857,57 @@ void App::closeMirror(bool back)
     }
 }
 
+// The bar with the tray is at the bottom in Plasma, and at the top nearly everywhere else.
+bool App::trayAtTop() const { return !qgetenv("XDG_CURRENT_DESKTOP").contains("KDE"); }
+
+void App::openPanel()
+{
+    // the click on the tray has already taken the focus away from it, and with that closed it
+    if (m_panel || (m_panelClosed.isValid() && m_panelClosed.elapsed() < 300))
+        return closePanel();
+    const bool wayland = QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+    if (wayland && !qgetenv("XDG_CURRENT_DESKTOP").contains("GNOME")) {
+        const QStringList paths = QQmlEngine().importPathList();
+        if (std::ranges::any_of(paths, [](const QString &path) { return QFile::exists(path + QStringLiteral("/org/kde/layershell/qmldir")); }))
+            m_panel = load(QStringLiteral("PanelLayer"));
+    }
+    if (!m_panel || m_panel->rootObjects().isEmpty())
+        m_panel = load(QStringLiteral("PanelWindow"));
+    auto *window = m_panel->rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow *>(m_panel->rootObjects().constFirst());
+    if (!window)
+        return m_panel.reset();
+    if (!wayland) {
+        // next to the symbol that was clicked, as far as the screen allows
+        const QPoint mouse = QCursor::pos();
+        const QScreen *screen = QGuiApplication::screenAt(mouse);
+        const QRect area = (screen ? screen : QGuiApplication::primaryScreen())->availableGeometry().adjusted(10, 10, -10, -10);
+        window->setPosition(std::clamp(mouse.x() - window->width() / 2, area.left(), std::max(area.left(), area.right() - window->width())),
+                            std::clamp(mouse.y() - window->height() / 2, area.top(), std::max(area.top(), area.bottom() - window->height())));
+    }
+    window->show();
+    window->requestActivate();
+}
+
+void App::closePanel()
+{
+    if (!m_panel)
+        return;
+    m_panelClosed.start();
+    // it is asked for from inside of this window
+    m_panel.release()->deleteLater();
+}
+
 QString App::shoot(const QString &page, const QString &file, int width, int height)
 {
-    if (page != QLatin1String("mirror"))
+    const bool panel = page == QLatin1String("panel");
+    if (panel && !m_panel) {
+        m_panelClosed.invalidate();
+        openPanel();
+        width = height = 0;
+    } else if (!panel && page != QLatin1String("mirror")) {
         showPage(page);
-    const auto &engine = page == QLatin1String("mirror") ? m_mirrorWindow : m_window;
+    }
+    const auto &engine = panel ? m_panel : page == QLatin1String("mirror") ? m_mirrorWindow : m_window;
     auto *window = engine ? qobject_cast<QQuickWindow *>(engine->rootObjects().value(0)) : nullptr;
     if (!window)
         return QStringLiteral("no window");

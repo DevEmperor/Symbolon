@@ -50,6 +50,7 @@ const QVariantHash kDefaults = {
     // how it looks
     {QStringLiteral("theme"), QStringLiteral("clay")},         // an id from design/themes.json
     {QStringLiteral("appearance"), QStringLiteral("system")},  // or "light", "dark"
+    {QStringLiteral("trayPanel"), true},                       // a click on the symbol in the tray opens the small panel, not the window
     {QStringLiteral("lessMotion"), false},
     {QStringLiteral("systemFont"), false},
     {QStringLiteral("homeOrder"), QStringList()},              // cards of the first page, as far as the user has moved them

@@ -250,7 +250,9 @@ def pages(pc, phone, desktop):
     main = open(os.path.join(os.path.dirname(KDE), "../qml/Main.qml")).read()
     names = re.findall(r"(\w+):", re.search(r"pages: \(\{(.*?)\}\)", main, re.S)[1])
     names += ["settings/" + name for name in ("look", "sharing", "notices", "rights", "phones", "connection", "program")]
-    names += ["commands/rules", "notifications/earlier", "photos/copy"]
+    names += ["commands/rules", "notifications/earlier", "photos/copy", "files/sync"]
+    phone.say("phone-media", PNG, app="Podcasts", title="Episode 4", artist="Somebody", album="Show", length=600_000, position=60_000, playing=True, next=True, previous=False, seek=True, volume=40)
+    phone.say("controls", state={"ringer": "normal", "dnd": False, "torch": False, "music": 40}, can={"ringer": "yes", "dnd": "policy", "torch": "yes", "music": "yes"})
     expect(len(names) > 14, f"{len(names)} pages")
     picture = os.path.join(pc.folder, "page.png")
     for look, width, height in (("light", 1080, 720), ("dark", 600, 640)):
@@ -259,6 +261,14 @@ def pages(pc, phone, desktop):
             code, text = pc.command("test-shot", name, picture, str(width), str(height))
             expect(code == 0 and os.path.getsize(picture) > 5000, f"{name} {text}".strip())
             os.remove(picture)
+    # the small panel of the tray, with a phone and without one
+    for there in (True, False):
+        code, text = pc.command("test-shot", "panel", picture, "0", "0")
+        expect(code == 0 and os.path.getsize(picture) > 5000, f"panel {text}".strip())
+        expect(pc.command("panel")[0] == 0 and pc.command("test-shot", "panel", picture, "0", "0")[0] == 0 and pc.command("panel")[0] == 0, "it opens and closes")
+        if there:
+            phone.close()
+            until(lambda: not pc.read("phone", "connected"))
 
 
 def history(pc, phone, desktop):

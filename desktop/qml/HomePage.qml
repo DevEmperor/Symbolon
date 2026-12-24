@@ -470,45 +470,7 @@ Item {
             tools: TextButton { implicitHeight: 32; flat: true; text: card.list.length > 4 ? "All " + card.list.length : "Open"; onClicked: app.page = "notifications" }
             Repeater {
                 model: card.list.slice(0, 4)
-                AbstractButton {
-                    id: note
-                    required property var modelData
-                    width: card.width - 32
-                    implicitHeight: Math.max(44, words.height + 8)
-                    hoverEnabled: true
-                    Accessible.name: modelData.title + " " + modelData.text
-                    onClicked: app.page = "notifications"
-                    background: Rectangle { x: -8; width: parent.width + 16; radius: 12; color: note.hovered || note.visualFocus ? Theme.surface : "transparent" }
-                    contentItem: Item {
-                        Image {
-                            id: face
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 34
-                            height: 34
-                            sourceSize: Qt.size(68, 68)
-                            source: note.modelData.icon
-                        }
-                        Column {
-                            id: words
-                            anchors { left: face.right; leftMargin: 12; right: parent.right; rightMargin: note.hovered && note.modelData.clearable ? 34 : 0; verticalCenter: parent.verticalCenter }
-                            spacing: 1
-                            Item {
-                                width: parent.width
-                                height: who.height
-                                Text { id: who; width: parent.width - when.width - 8; text: note.modelData.title.length ? note.modelData.title : note.modelData.app; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                                Text { id: when; anchors.right: parent.right; text: note.modelData.time; color: Theme.textFaint; font.pixelSize: 12 }
-                            }
-                            Text { width: parent.width; text: note.modelData.text.replace(/\s+/g, " "); textFormat: Text.PlainText; color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight; maximumLineCount: 1 }
-                        }
-                        IconButton {
-                            visible: note.hovered && note.modelData.clearable
-                            anchors { right: parent.right; rightMargin: -4; verticalCenter: parent.verticalCenter }
-                            iconName: "close"
-                            tip: "Dismiss"
-                            onClicked: page.phone.notifications.dismiss(note.modelData.key)
-                        }
-                    }
-                }
+                NoticeLine { required property var modelData; width: card.width - 32; phone: page.phone; note: modelData; onClicked: app.page = "notifications" }
             }
         }
     }
@@ -521,40 +483,10 @@ Item {
             readonly property var state: controls.state
             readonly property var can: controls.can
             readonly property bool worth: page.there && can.music !== undefined
-            readonly property var all: [
-                { what: "ringer", text: state.ringer === "silent" ? "Silent" : state.ringer === "vibrate" ? "Vibrate" : "Sound on", icon: state.ringer === "silent" ? "bell-off" : state.ringer === "vibrate" ? "vibrate" : "bell",
-                  on: state.ringer !== undefined && state.ringer !== "normal", next: state.ringer === "normal" ? "vibrate" : state.ringer === "vibrate" ? "silent" : "normal" },
-                { what: "dnd", text: "Quiet", icon: "moon", on: state.dnd === true, next: !state.dnd },
-                { what: "torch", text: "Torch", icon: "torch", on: state.torch === true, next: !state.torch },
-                { what: "rotate", text: "Rotate", icon: "rotate", on: state.rotate === true, next: !state.rotate },
-                { what: "wifi", text: "Wi-Fi", icon: "wifi", on: state.wifi === true, next: !state.wifi },
-                { what: "bluetooth", text: "Bluetooth", icon: "bluetooth", on: state.bluetooth === true, next: !state.bluetooth },
-                { what: "hotspot", text: "Hotspot", icon: "hotspot", on: state.hotspot === true, next: !state.hotspot },
-                { what: "awake", text: "Stay awake", icon: "sun", on: state.awake === true, next: !state.awake }
-            ].filter(c => can[c.what] !== undefined)
             title: "Phone controls"
             iconName: "sliders"
             hue: "rose"
-            Grid {
-                id: tiles
-                columns: Math.min(4, Math.max(1, card.all.length))
-                spacing: 6
-                Repeater {
-                    model: card.all.length
-                    ControlTile {
-                        required property int index
-                        readonly property var control: card.all[index] ?? ({})
-                        width: (card.width - 32 - 6 * (tiles.columns - 1)) / tiles.columns
-                        what: control.what ?? ""
-                        text: control.text ?? ""
-                        iconName: control.icon ?? ""
-                        on: control.on ?? false
-                        missing: (card.can[what] ?? "yes") !== "yes" ? card.can[what] : ""
-                        waiting: card.controls.waiting.indexOf(what) >= 0
-                        onClicked: missing.length > 0 ? page.phone.askFor(missing) : card.controls.set(what, control.next)
-                    }
-                }
-            }
+            SwitchGrid { width: card.width - 32; phone: page.phone }
             Slide {
                 width: parent.width
                 iconName: card.state.music > 0 ? "volume" : "muted"

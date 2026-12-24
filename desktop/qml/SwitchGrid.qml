@@ -1,0 +1,40 @@
+import QtQuick
+
+// The switches of the phone, four in a row
+Grid {
+    id: tiles
+    property var phone
+    property int most: 8
+    readonly property var controls: phone.controls
+    readonly property var state: controls.state
+    readonly property var can: controls.can
+    readonly property var all: [
+        { what: "ringer", text: state.ringer === "silent" ? "Silent" : state.ringer === "vibrate" ? "Vibrate" : "Sound on", icon: state.ringer === "silent" ? "bell-off" : state.ringer === "vibrate" ? "vibrate" : "bell",
+          on: state.ringer !== undefined && state.ringer !== "normal", next: state.ringer === "normal" ? "vibrate" : state.ringer === "vibrate" ? "silent" : "normal" },
+        { what: "dnd", text: "Quiet", icon: "moon", on: state.dnd === true, next: !state.dnd },
+        { what: "torch", text: "Torch", icon: "torch", on: state.torch === true, next: !state.torch },
+        { what: "rotate", text: "Rotate", icon: "rotate", on: state.rotate === true, next: !state.rotate },
+        { what: "wifi", text: "Wi-Fi", icon: "wifi", on: state.wifi === true, next: !state.wifi },
+        { what: "bluetooth", text: "Bluetooth", icon: "bluetooth", on: state.bluetooth === true, next: !state.bluetooth },
+        { what: "hotspot", text: "Hotspot", icon: "hotspot", on: state.hotspot === true, next: !state.hotspot },
+        { what: "awake", text: "Stay awake", icon: "sun", on: state.awake === true, next: !state.awake }
+    ].filter(c => can[c.what] !== undefined).slice(0, most)
+
+    columns: Math.min(4, Math.max(1, all.length))
+    spacing: 6
+    Repeater {
+        model: tiles.all.length
+        ControlTile {
+            required property int index
+            readonly property var control: tiles.all[index] ?? ({})
+            width: (tiles.width - 6 * (tiles.columns - 1)) / tiles.columns
+            what: control.what ?? ""
+            text: control.text ?? ""
+            iconName: control.icon ?? ""
+            on: control.on ?? false
+            missing: (tiles.can[what] ?? "yes") !== "yes" ? tiles.can[what] : ""
+            waiting: tiles.controls.waiting.indexOf(what) >= 0
+            onClicked: missing.length > 0 ? tiles.phone.askFor(missing) : tiles.controls.set(what, control.next)
+        }
+    }
+}

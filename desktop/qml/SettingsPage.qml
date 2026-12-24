@@ -642,6 +642,7 @@ Item {
             }
             Group {
                 Toggle { width: parent.width; text: "Start when I log in"; checked: app.autostart; onClicked: app.autostart = checked }
+                Switch { key: "trayPanel"; text: "Small panel at the tray"; detail: "A click on the symbol opens it instead of the window" }
             }
             Group {
                 Line { text: "Font"; detail: "Commissioner by Kostas Bartsokas, SIL Open Font License"; clickable: false }

@@ -6,6 +6,7 @@
 #include "store.h"
 
 #include <QColor>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -62,6 +63,7 @@ class App : public QObject {
     Q_PROPERTY(QString pcName READ pcName CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString address READ address NOTIFY changed)
+    Q_PROPERTY(bool trayAtTop READ trayAtTop CONSTANT)
     Q_PROPERTY(QString usualFolder READ usualFolder CONSTANT)
     Q_PROPERTY(bool dolphin READ dolphin CONSTANT)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -120,6 +122,10 @@ public:
     // The screen of the current phone in a window of its own, and back into the main window, or away.
     Q_INVOKABLE void openMirror();
     Q_INVOKABLE void closeMirror(bool back);
+    // The small panel next to the tray.
+    Q_INVOKABLE void openPanel();
+    Q_INVOKABLE void closePanel();
+    bool trayAtTop() const;
     Q_INVOKABLE void copyText(const QString &text);
     // The programs of this PC: maps with id and name.
     Q_INVOKABLE QVariantList programs() const;
@@ -191,6 +197,8 @@ private:
     std::atomic<bool> m_allowBrowsing = false;
     std::unique_ptr<QQmlApplicationEngine> m_window;
     std::unique_ptr<QQmlApplicationEngine> m_mirrorWindow;
+    std::unique_ptr<QQmlApplicationEngine> m_panel;
+    QElapsedTimer m_panelClosed;
     QPointer<Phone> m_mirrored;
     std::unique_ptr<QMenu> m_menu;
     QSystemTrayIcon *m_tray = nullptr;

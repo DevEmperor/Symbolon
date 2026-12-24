@@ -11,6 +11,7 @@ makedepends=('kio')
 optdepends=('kio: the phone in Dolphin, and "Send to" in its menu'
             'nautilus-python: "Send to phone" in GNOME Files'
             'v4l2loopback-dkms: the phone as a camera in programs that do not know PipeWire'
+            'layer-shell-qt: the small panel next to the tray in Wayland'
             'polkit: asks for the password when this camera is set up'
             'xdg-desktop-portal: the screen of the PC on the phone')
 options=('!debug')
