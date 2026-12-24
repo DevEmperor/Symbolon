@@ -308,7 +308,7 @@ void Players::sendCover(const QString &art, Phone *phone)
             send(file.read(20'000'000));
     } else if (url.scheme() == QLatin1String("data")) {
         send(QByteArray::fromBase64(art.section(u',', 1).toLatin1()));
-    } else if (url.scheme().startsWith(QLatin1String("http"))) {
+    } else if (url.scheme() == QLatin1String("https")) {  // nothing leaves this PC in the open
         if (!m_network)
             m_network = new QNetworkAccessManager(this);
         QNetworkRequest request(url);
