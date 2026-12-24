@@ -111,14 +111,47 @@ def adapt(path):
             file.write(changed)
 
 
-files = []  # (path in the AppImage, how deep below usr/lib its libraries are)
+files = []     # in the AppImage
+sources = set()  # where they come from
 waiting = []
 
 
 def add(source, target):
     put(source, target)
     files.append(target)
+    sources.add(os.path.realpath(source))
     waiting.append(target)
+
+
+def write_licences():
+    """The licence texts of everything that is in the AppImage, and a list of it."""
+    folder = os.path.join(appdir, "usr/share/licenses")
+    packages = []
+    meta = os.path.join(toolchain, "conda-meta")
+    for name in sorted(os.listdir(meta)):
+        if name.endswith(".json"):
+            with open(os.path.join(meta, name)) as file:
+                package = json.load(file)
+            if sources & {os.path.join(toolchain, path) for path in package["files"]}:
+                packages.append((package["name"], package["version"], package["license"], os.path.join(package["extracted_package_dir"], "info/licenses")))
+    for name in sorted(os.listdir(os.path.join(build, "src"))):
+        path = os.path.join(build, "src", name)
+        if name.startswith(("ffmpeg-", "layer-shell-qt-")) and os.path.isdir(path):
+            title, _, version = name.rpartition("-")
+            packages.append((title, version, "GPL-3.0-or-later, with x264" if title == "ffmpeg" else "LGPL-3.0-or-later", path))
+    for name, _, _, place in packages:
+        texts = [os.path.join(at, text) for at, _, texts in os.walk(place) for text in texts] if place.endswith("info/licenses") else \
+            [os.path.join(place, text) for text in ("COPYING.GPLv3", "LICENSE.md", "LICENSES/LGPL-3.0-or-later.txt") if os.path.exists(os.path.join(place, text))]
+        # the libraries of the compiler come without the text, which is the one of Symbolon
+        if not texts and name not in ("libgcc", "libstdcxx"):
+            sys.exit(f"{name} has no licence")
+        for text in texts:
+            os.makedirs(os.path.join(folder, name), exist_ok=True)
+            shutil.copyfile(text, os.path.join(folder, name, os.path.basename(text)))
+    with open(os.path.join(folder, "COMPONENTS.txt"), "w") as file:
+        file.write("What this AppImage contains besides Symbolon. The folders next to this file have the licences.\n\n")
+        file.writelines(f"{name} {version.removeprefix('1!')}: {licence}\n" for name, version, licence, _ in packages)
+    print(f"{len(packages)} components")
 
 
 shutil.rmtree(appdir, ignore_errors=True)
@@ -186,4 +219,5 @@ with open(os.path.join(appdir, "usr/bin/qt.conf"), "w") as file:
 left = [path for path in files if build.encode() in open(path, "rb").read()]
 if left:
     sys.exit(f"paths of the toolchain are left in {left}")
+write_licences()
 print(f"{len(files)} files, {sum(os.path.getsize(path) for path in files) / 1e6:.0f} MB")
