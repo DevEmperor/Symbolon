@@ -462,6 +462,23 @@ def messages(pc, phone, desktop):
     pc.call("messages", "open", 7)
     expect(pc.read("messages", "draft") == "typed while sending", "and the first one keeps it")
 
+    # --- two SIM cards
+    expect(sent["sim"] == -1, "without a choice, the phone takes the usual SIM card")
+    phone.say("sims", sims=[{"id": 1, "name": "Work"}, {"id": 4, "name": "Home"}], sms=1, call=4)
+    expect(until(lambda: pc.read("messages", "sim") == 1), "the usual one is chosen")
+    phone.say("sms-messages", thread=7, older=False, more=False, messages=[message(3, now - 2000, sim=1), message(4, now - 1000, sim=4), message(5, now, sim=9)])
+    expect(until(lambda: pc.read("messages", "sim") == 4), "or the one that was used last in this conversation, if it is still there")
+    pc.call("messages", "sendText", "From home")
+    expect(phone.wait("sms-send", text="From home")[0]["sim"] == 4, "it writes")
+    phone.say("sms-sent", ok=True, error="")
+    until(lambda: not pc.read("messages", "sending"))
+    pc.call("messages", "setSim", 1)
+    pc.call("messages", "open", 8)
+    pc.call("messages", "open", 7)
+    expect(pc.read("messages", "sim") == 1, "another one can be chosen, and stays chosen here")
+    pc.call("calls", "dial", "0171", "", 1)
+    expect(phone.wait("dial")[0]["sim"] == 1, "the same for a call")
+
     pc.call("messages", "searchContacts", "da")
     expect(phone.wait("contacts", query="da")[0], "looking for somebody")
     phone.say("contacts", query="da", contacts=[{"name": "Dana", "number": "+49 171 5551234", "kind": "Mobile"}])

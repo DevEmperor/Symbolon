@@ -6,6 +6,8 @@
 #include <QJsonArray>
 #include <QLocale>
 
+#include <algorithm>
+
 namespace symbolon {
 
 namespace {
@@ -30,7 +32,12 @@ bool sameNumber(const QString &a, const QString &b)
 }
 }  // namespace
 
-Messages::Messages(Phone *phone) : Feature(phone) {}
+Messages::Messages(Phone *phone) : Feature(phone)
+{
+    connect(this, &Messages::threadChanged, this, &Messages::simChanged);
+    connect(this, &Messages::messagesChanged, this, &Messages::simChanged);
+    connect(phone, &Phone::changed, this, &Messages::simChanged);
+}
 
 void Messages::watch(bool on)
 {
@@ -141,7 +148,7 @@ void Messages::sendText(const QString &text)
     emit sendingChanged();
     if (!m_sending)
         return;
-    send(QStringLiteral("sms-send"), {{QStringLiteral("to"), QJsonArray::fromStringList(m_to)}, {QStringLiteral("text"), text}});
+    send(QStringLiteral("sms-send"), {{QStringLiteral("to"), QJsonArray::fromStringList(m_to)}, {QStringLiteral("text"), text}, {QStringLiteral("sim"), sim()}});
     m_sentTo = m_to.join(u';');
     m_sentText = text;
     setDraft({});
@@ -156,6 +163,28 @@ void Messages::setDraft(const QString &text)
     else
         m_drafts[m_to.join(u';')] = text;
     emit draftChanged();
+}
+
+int Messages::sim() const
+{
+    const QVariantMap all = m_phone->sims();
+    const QVariantList cards = all[QStringLiteral("sims")].toList();
+    const auto there = [&cards](int sim) { return std::ranges::any_of(cards, [sim](const QVariant &card) { return card.toMap()[QStringLiteral("id")].toInt() == sim; }); };
+    if (const int chosen = m_sims.value(m_to.join(u';'), -1); there(chosen))
+        return chosen;
+    for (const QVariant &message : m_messages) {
+        if (const int sim = message.toMap().value(QStringLiteral("sim"), -1).toInt(); there(sim))
+            return sim;
+    }
+    return all.value(QStringLiteral("sms"), -1).toInt();
+}
+
+void Messages::setSim(int sim)
+{
+    if (m_to.isEmpty())
+        return;
+    m_sims[m_to.join(u';')] = sim;
+    emit simChanged();
 }
 
 void Messages::giveBack()

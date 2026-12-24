@@ -150,6 +150,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 |---|---|
 | `hello` | name, model, version |
 | `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app) |
+| `sims` | sims: the SIM cards (id, name). sms, call: the ids of the ones the phone usually takes. Empty without the permission for calls |
 | `phone-screen` | width, height |
 | `phone-shape` | what the phone looks like, for the drawing on the PC, and its wallpaper as a small picture |
 | `controls` | state: torch, ringer, dnd, rotate, brightness, music and so on, only what has changed. can: for each of them `yes`, or which permission is missing |
@@ -201,8 +202,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `notification-dismiss`, `notification-action`, `notification-reply` | key, index, text |
 | `pc-notification` | id, app, title, text, and a PNG |
 | `call-action` | accept, decline, silence, decline-with-text |
-| `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, query |
-| `call-log`, `face`, `dial` | before / number / number. Codes with `*` and `#` are only put into the phone app |
+| `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, sim, query. An unknown sim, such as -1, means the usual one |
+| `call-log`, `face`, `dial` | before / number / number, sim. Codes with `*` and `#` are only put into the phone app |
 | `apps`, `app-icons`, `app-start`, `app-page` | nothing / ids / id / id, what: info, remove |
 | `make-copy` | what: contacts, messages or calls. The phone writes them into a file, sends it as `files`, and answers `copy-made` with what and error (empty, or `empty`, `off`, `permission`, `failed`) |
 | `players`, `cover`, `volume` | what the PC plays, its speakers, and in `programs` the volume of each program (`set-volume` with `program` changes it) |

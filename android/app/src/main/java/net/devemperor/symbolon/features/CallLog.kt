@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.CallLog.Calls
@@ -61,7 +62,7 @@ class CallLog(hub: Hub) : Feature(hub) {
                 pc.send("call-log", JSONObject().put("calls", list).put("older", body.has("before")).put("more", list.length() >= PAGE))
             })
             "face" -> ({ pc.send("face", JSONObject().put("number", body.getString("number")), face(body.getString("number"))) })
-            "dial" -> ({ pc.send("dialled", JSONObject().put("how", dial(pc, body.getString("number")))) })
+            "dial" -> ({ pc.send("dialled", JSONObject().put("how", dial(pc, body.getString("number"), body.optInt("sim", -1)))) })
             else -> return false
         }
         // without the permission, the number can still be put into the phone app
@@ -108,13 +109,14 @@ class CallLog(hub: Hub) : Feature(hub) {
 
     /** "calling", or "ready" if the number only stands in the phone app, or "failed". */
     @SuppressLint("MissingPermission")
-    private fun dial(pc: PcLink, number: String): String {
+    private fun dial(pc: PcLink, number: String, sim: Int): String {
         val uri = Uri.fromParts("tel", number, null)
         // codes such as *#06# or *21*…# change something at the phone or at the network: only a person at the phone sends them off
         val plain = number.none { it == '*' || it == '#' }
         if (plain && context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
             val telecom = context.getSystemService(TelecomManager::class.java)
-            if (runCatching { telecom.placeCall(uri, null) }.onFailure { Log.w("Symbolon", "The call did not begin", it) }.isSuccess) return "calling"
+            val more = Bundle().apply { hub.sims.caller(sim)?.let { putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) } }
+            if (runCatching { telecom.placeCall(uri, more) }.onFailure { Log.w("Symbolon", "The call did not begin", it) }.isSuccess) return "calling"
         }
         hub.sharing.open(pc, Intent(Intent.ACTION_DIAL, uri), context.getString(R.string.number_from, pc.pc.name), number)
         return "ready"

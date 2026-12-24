@@ -6,6 +6,7 @@ Row {
     id: choice
     property var options: []   // id, text and perhaps icon
     property var chosen
+    property real cell: 0      // the width of each, for names that may be long
     signal picked(var id)
 
     spacing: 2
@@ -19,7 +20,7 @@ Row {
             readonly property bool first: index === 0
             readonly property bool last: index === choice.options.length - 1
             implicitHeight: 36
-            implicitWidth: inside.implicitWidth + 26
+            implicitWidth: choice.cell > 0 ? choice.cell : inside.implicitWidth + 26
             hoverEnabled: true
             padding: 0
             Accessible.role: Accessible.RadioButton
@@ -41,7 +42,7 @@ Row {
                     anchors.centerIn: parent
                     spacing: 7
                     Icon { visible: (option.modelData.icon ?? "").length > 0; anchors.verticalCenter: parent.verticalCenter; iconName: option.modelData.icon ?? ""; size: 16; color: option.on ? Theme.accent : Theme.textDim }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: option.modelData.text; color: option.on ? Theme.accent : Theme.textDim; font.pixelSize: 13; font.weight: Font.Medium }
+                    Text { anchors.verticalCenter: parent.verticalCenter; width: choice.cell > 0 ? Math.min(implicitWidth, choice.cell - 20) : implicitWidth; elide: Text.ElideRight; textFormat: Text.PlainText; text: option.modelData.text; color: option.on ? Theme.accent : Theme.textDim; font.pixelSize: 13; font.weight: Font.Medium }
                 }
             }
         }

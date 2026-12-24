@@ -208,6 +208,11 @@ Item {
             topMargin: 10
             bottomMargin: 6
             ScrollBar.vertical: Bar {}
+            // whoever reads the newest one still sees it when the field below grows
+            property bool atNewest: true
+            onMovementEnded: atNewest = atYEnd
+            onHeightChanged: if (atNewest) positionViewAtBeginning()
+            onContentHeightChanged: if (atNewest && !moving) positionViewAtBeginning()
             onContentYChanged: if (page.messages.more && contentY - originY < 300) page.messages.loadOlder()
             delegate: Column {
                 id: message
@@ -302,6 +307,7 @@ Item {
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
+            SimChoice { phone: app.current; chosen: page.messages.sim; onPicked: id => page.messages.sim = id }
             Row {
                 width: parent.width
                 spacing: 6

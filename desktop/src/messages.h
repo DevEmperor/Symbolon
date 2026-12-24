@@ -24,6 +24,8 @@ class Messages : public Feature {
     Q_PROPERTY(QString error READ error NOTIFY sendingChanged)
     // What has been typed for the open conversation. Each keeps its own until it is sent
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
+    // The SIM card that writes in the open conversation: the one that has done so before, unless somebody has chosen another
+    Q_PROPERTY(int sim READ sim WRITE setSim NOTIFY simChanged)
 
 public:
     explicit Messages(Phone *phone);
@@ -40,6 +42,8 @@ public:
     QString error() const { return m_error; }
     QString draft() const { return m_drafts.value(m_to.join(u';')); }
     Q_INVOKABLE void setDraft(const QString &text);
+    int sim() const;
+    Q_INVOKABLE void setSim(int sim);
 
     // The page is there: loads the conversations and keeps them fresh until watch(false).
     Q_INVOKABLE void watch(bool on);
@@ -64,6 +68,7 @@ signals:
     void contactsChanged();
     void sendingChanged();
     void draftChanged();
+    void simChanged();
 
 private:
     void show(qint64 thread, const QString &name, const QStringList &to);
@@ -88,6 +93,7 @@ private:
     QString m_sentTo;             // as in m_drafts
     QString m_sentText;
     QHash<QString, QString> m_drafts;  // by the numbers
+    QHash<QString, int> m_sims;        // the same, as far as somebody has chosen
     QString m_error;
 };
 

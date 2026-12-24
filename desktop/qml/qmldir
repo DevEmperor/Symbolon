@@ -35,6 +35,7 @@ PopupMenu 1.0 PopupMenu.qml
 Question 1.0 Question.qml
 QuickAction 1.0 QuickAction.qml
 SelectionBar 1.0 SelectionBar.qml
+SimChoice 1.0 SimChoice.qml
 Slide 1.0 Slide.qml
 StageCover 1.0 StageCover.qml
 TextButton 1.0 TextButton.qml

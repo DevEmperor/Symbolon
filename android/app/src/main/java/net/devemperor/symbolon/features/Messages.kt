@@ -9,12 +9,10 @@ import android.database.ContentObserver
 import android.database.Cursor
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.Telephony
-import android.telephony.SmsManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
@@ -85,7 +83,7 @@ class Messages(hub: Hub) : Feature(hub) {
             "sms-picture" -> ({ picture(body.getLong("part"))?.let { pc.send("sms-picture", JSONObject().put("part", body.getLong("part")), it) } })
             "sms-send" -> ({
                 val to = body.getJSONArray("to").let { list -> (0 until list.length()).map(list::getString) }
-                sendText(to, body.getString("text")) { error -> pc.send("sms-sent", JSONObject().put("ok", error == null).put("error", error ?: "")) }
+                sendText(to, body.getString("text"), body.optInt("sim", -1)) { error -> pc.send("sms-sent", JSONObject().put("ok", error == null).put("error", error ?: "")) }
             })
             "contacts" -> ({ pc.send("contacts", JSONObject().put("query", body.optString("query")).put("contacts", contacts(body.optString("query")))) })
             else -> return false
@@ -121,11 +119,11 @@ class Messages(hub: Hub) : Feature(hub) {
 
     private fun messages(thread: Long, before: Long, count: Int): JSONArray {
         val sms = resolver.query(
-            Telephony.Sms.CONTENT_URI, arrayOf("_id", "address", "body", "date", "type"), "thread_id = ? AND date < ?",
+            Telephony.Sms.CONTENT_URI, arrayOf("_id", "address", "body", "date", "type", "sub_id"), "thread_id = ? AND date < ?",
             arrayOf(thread.toString(), before.toString()), "date DESC LIMIT $count",
         ).rows { row ->
             val type = row.getInt(4)
-            Entry(row.getLong(3), JSONObject().put("id", "s${row.getLong(0)}").put("text", row.getString(2).orEmpty())
+            Entry(row.getLong(3), JSONObject().put("id", "s${row.getLong(0)}").put("sim", if (row.isNull(5)) -1 else row.getInt(5)).put("text", row.getString(2).orEmpty())
                 .put("mine", type != Telephony.Sms.MESSAGE_TYPE_INBOX).put("failed", type == Telephony.Sms.MESSAGE_TYPE_FAILED)
                 .put("from", if (type == Telephony.Sms.MESSAGE_TYPE_INBOX) nameOf(row.getString(1).orEmpty()) else ""))
         }
@@ -192,13 +190,11 @@ class Messages(hub: Hub) : Feature(hub) {
 
     // --- sending --------------------------------------------------------------------------------------------
 
-    /** [done] gets the reason if it did not work. */
-    fun sendText(to: List<String>, text: String, done: (String?) -> Unit = {}) {
+    /** [sim] as in [Sims], -1 for the usual one. [done] gets the reason if it did not work. */
+    fun sendText(to: List<String>, text: String, sim: Int = -1, done: (String?) -> Unit = {}) {
         if (to.isEmpty() || text.isBlank()) return
         if (!Permission.SMS.granted(context)) return done("Symbolon may not send messages on the phone")
-        @Suppress("DEPRECATION")
-        val manager = (if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault())
-            ?: return done("This phone cannot send messages")
+        val manager = hub.sims.writer(sim) ?: return done("This phone cannot send messages")
         val action = "${context.packageName}.SENT.${System.nanoTime()}"
         val parts = manager.divideMessage(text)
         var open = parts.size * to.size

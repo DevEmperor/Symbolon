@@ -84,6 +84,8 @@ class Phone : public QObject {
     Q_PROPERTY(int signalBars READ signalBars NOTIFY changed)
     Q_PROPERTY(bool ringing READ ringing NOTIFY changed)
     Q_PROPERTY(QVariantMap can READ can NOTIFY changed)
+    // The SIM cards: sims is a list of maps with id and name; sms and call are the ones it usually takes
+    Q_PROPERTY(QVariantMap sims READ sims NOTIFY changed)
     Q_PROPERTY(QSize screen READ screen NOTIFY changed)
     // What it looks like: width, height, corner (part of the width), and a small picture of its background
     Q_PROPERTY(QVariantMap shape READ shape NOTIFY shapeChanged)
@@ -152,6 +154,7 @@ public:
     bool ringing() const { return m_ringing; }
     // What the phone allows at the moment: "sms", "calls", "notifications", "files" …
     QVariantMap can() const { return m_can; }
+    QVariantMap sims() const { return m_sims; }
     // How the screen is held at the moment; known after input("begin")
     QSize screen() const { return m_screen; }
     QVariantMap shape() const { return m_shape; }
@@ -197,6 +200,7 @@ private:
     int m_signalBars = -1;
     bool m_ringing = false;
     QVariantMap m_can;
+    QVariantMap m_sims;
     QSize m_screen;
     QVariantMap m_shape;
     QString m_wallpaper;

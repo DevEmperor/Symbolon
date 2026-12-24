@@ -43,7 +43,8 @@ public:
     Q_INVOKABLE void watch(bool on);
     Q_INVOKABLE void loadOlder();
     Q_INVOKABLE void wantFace(const QString &number);
-    Q_INVOKABLE void dial(const QString &number, const QString &name = {});
+    // Without a SIM card, the phone takes the usual one.
+    Q_INVOKABLE void dial(const QString &number, const QString &name = {}, int sim = -1);
 
     void connected() override;
     void disconnected() override;

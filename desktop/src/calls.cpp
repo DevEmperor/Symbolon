@@ -107,12 +107,12 @@ void Calls::wantFace(const QString &number)
 
 // --- a new call -------------------------------------------------------------------------------------------
 
-void Calls::dial(const QString &number, const QString &name)
+void Calls::dial(const QString &number, const QString &name, int sim)
 {
     if (number.trimmed().isEmpty() || !m_phone->connected())
         return;
     m_dialled = name.isEmpty() ? number : name;
-    send(QStringLiteral("dial"), {{QStringLiteral("number"), number.trimmed()}});
+    send(QStringLiteral("dial"), {{QStringLiteral("number"), number.trimmed()}, {QStringLiteral("sim"), sim}});
 }
 
 void Calls::say(const QString &news)

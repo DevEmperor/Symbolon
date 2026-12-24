@@ -11,6 +11,8 @@ Item {
     property bool keys: false       // in a narrow window, the keys only come when they are wanted
     property string only: ""
     property string person: ""      // whose number has been picked
+    property int picked: -1         // the SIM card somebody has chosen
+    readonly property int sim: (phone.sims.sims ?? []).some(card => card.id === picked) ? picked : phone.sims.call ?? -1
     readonly property string wanted: number.text.trim()
     readonly property bool searching: wanted.length > 0 && person.length === 0
     readonly property bool dialable: /^[+\d*#][\d\s\/()*#.-]*$/.test(wanted)
@@ -182,7 +184,7 @@ Item {
                             visible: row.hovered && entry.call.number.length > 0
                             anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                             IconButton { visible: page.phone.can.sms === "yes"; iconName: "message"; tip: "Write a message"; onClicked: page.write(entry.call) }
-                            IconButton { iconName: "call"; tint: Theme.good; tip: "Call " + entry.call.name; onClicked: page.calls.dial(entry.call.number, entry.call.name) }
+                            IconButton { iconName: "call"; tint: Theme.good; tip: "Call " + entry.call.name; onClicked: page.calls.dial(entry.call.number, entry.call.name, page.sim) }
                         }
                     }
                 }
@@ -230,7 +232,7 @@ Item {
                 background: null
                 onTextEdited: page.person = ""
                 onTextChanged: contactTimer.restart()
-                onAccepted: if (page.dialable) page.calls.dial(text, page.person); else if (page.found.length > 0) page.pick(page.found[0])
+                onAccepted: if (page.dialable) page.calls.dial(text, page.person, page.sim); else if (page.found.length > 0) page.pick(page.found[0])
                 // Escape empties the line first, before it closes the window
                 Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && text.length > 0
                 Keys.onEscapePressed: { clear(); page.person = "" }
@@ -250,6 +252,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
             }
+            SimChoice { anchors.horizontalCenter: parent.horizontalCenter; phone: page.phone; chosen: page.sim; onPicked: id => page.picked = id }
             Grid {
                 columns: 3
                 spacing: 6
@@ -307,7 +310,7 @@ Item {
                     opacity: enabled ? 1 : 0.4
                     hoverEnabled: true
                     Accessible.name: "Call"
-                    onClicked: page.calls.dial(page.wanted, page.person)
+                    onClicked: page.calls.dial(page.wanted, page.person, page.sim)
                     background: Rectangle { radius: 16; color: go.hovered ? "#19673e" : "#1f7a4a"; border { width: go.visualFocus ? 2 : 0; color: Theme.text } }
                     contentItem: Item { Icon { anchors.centerIn: parent; iconName: "call"; size: 21; color: "#ffffff" } }
                 }

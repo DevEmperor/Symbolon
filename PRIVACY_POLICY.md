@@ -20,7 +20,7 @@ Only if the feature is switched on and you have given the permission for it:
 | Permission | What it is used for |
 |---|---|
 | Notifications (access) | Shows the notifications of the phone on the PC and lets you answer them there. The same access is needed to show and control the music that plays on the phone |
-| Phone, call log, answering and making calls | Shows who is calling and your list of calls, and lets you accept, decline and begin calls on the PC |
+| Phone, call log, answering and making calls | Shows who is calling and your list of calls, and lets you accept, decline and begin calls on the PC. If the phone has two SIM cards, the PC is told their names, so that you can choose one |
 | Installing and deleting apps | Installs an app file that you send from the PC, and opens the question for uninstalling an app. Android asks you each time |
 | Contacts | Shows names instead of numbers, and finds the recipient of an SMS |
 | SMS | Shows your messages on the PC and sends the ones you write there |
@@ -50,7 +50,10 @@ switched on.
   off at first, and switching it off leaves the folder alone
 
 Notifications, messages, calls and contacts are not stored. The program shows them while it runs and forgets them when it
-ends. A file of the phone that you only open on the PC is kept in a temporary folder until the program starts the next time.
+ends. The only exception are the copies that you make yourself: a button in the settings saves the contacts, the messages or
+the list of calls as a file in your download folder, once each time you press it. These files are not encrypted.
+
+A file of the phone that you only open on the PC is kept in a temporary folder until the program starts the next time.
 Pictures and recordings of the screen are only saved when you press the button for it.
 
 Notes that you write in Symbolon are stored on the phone and on every PC that is paired with it, and go to the other phones
