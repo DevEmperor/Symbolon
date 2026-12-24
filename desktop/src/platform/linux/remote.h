@@ -19,6 +19,8 @@ public:
     // Asks the running program. Returns the exit code, or -1 if none is running.
     static int ask(const QStringList &arguments, const QString &phone, QString &answer);
     static QString help();
+    // Runs a command in this terminal and tells the phone how it has ended. Returns its exit code.
+    static int run(const QStringList &command);
 
     static const QString kService;
 

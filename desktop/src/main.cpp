@@ -77,6 +77,13 @@ int main(int argc, char *argv[])
     {
         // Commands for the running program need no window system and answer at once.
         QCoreApplication small(argc, argv);
+        // everything after "run" belongs to the other command, also what looks like an option
+        if (QStringList rest = QCoreApplication::arguments().mid(1); rest.value(0) == QLatin1String("run")) {
+            rest.removeFirst();
+            if (rest.value(0) == QLatin1String("--"))
+                rest.removeFirst();
+            return symbolon::Remote::run(rest);
+        }
         parser.process(small);
         if (!parser.positionalArguments().isEmpty()) {
             QString answer;

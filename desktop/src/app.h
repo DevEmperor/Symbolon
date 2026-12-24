@@ -107,6 +107,7 @@ public:
     Settings *settings() { return m_settings.get(); }
     Share *share() { return m_share.get(); }
     Commands *commands() { return m_commands.get(); }
+    Notes *notes() { return m_notes.get(); }
 
     Q_INVOKABLE void openPairing();
     Q_INVOKABLE void closePairing();

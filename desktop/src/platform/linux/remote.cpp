@@ -3,20 +3,30 @@
 #include "app.h"
 #include "commands.h"
 #include "dolphin.h"
+#include "notes.h"
 #include "phonefiles.h"
-#include "quiet.h"
 #include "share.h"
 #include "transfers.h"
 
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMetaMethod>
 #include <QUrl>
+
+#include <cerrno>
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace symbolon {
 
@@ -36,7 +46,54 @@ QString Remote::help()
         "  text TEXT          Puts a text on the clipboard of the phone\n"
         "  clipboard          Sends the clipboard of this PC\n"
         "  ring [stop]        Lets the phone ring\n"
-        "  ping [TEXT]        Shows a message on the phone\n");
+        "  ping [TEXT]        Shows a message on the phone\n"
+        "  notify TITLE [TEXT]\n"
+        "                     Shows a notification on the phone that stays there\n"
+        "  run COMMAND...     Runs a command here and tells the phone when it has ended\n"
+        "  note TEXT          Writes a note that is on this PC and on the phones\n"
+        "  screen             Shows the screen of the phone in a window\n");
+}
+
+int Remote::run(const QStringList &command)
+{
+    if (command.isEmpty()) {
+        std::fputs("Which command? For example: symbolon run make\n", stderr);
+        return 2;
+    }
+    QElapsedTimer time;
+    time.start();
+    std::vector<QByteArray> words;
+    for (const QString &word : command)
+        words.push_back(word.toLocal8Bit());
+    std::vector<char *> arguments;
+    for (QByteArray &word : words)
+        arguments.push_back(word.data());
+    arguments.push_back(nullptr);
+    const pid_t child = ::fork();
+    if (child < 0)
+        return 1;
+    if (child == 0) {
+        ::execvp(arguments[0], arguments.data());
+        std::fprintf(stderr, "%s: %s\n", arguments[0], std::strerror(errno));
+        ::_exit(127);
+    }
+    // Ctrl+C is for the command. Whoever stops it wants to hear nothing on the phone.
+    std::signal(SIGINT, SIG_IGN);
+    std::signal(SIGQUIT, SIG_IGN);
+    int state = 0;
+    while (::waitpid(child, &state, 0) < 0 && errno == EINTR) {}
+    const int code = WIFEXITED(state) ? WEXITSTATUS(state) : 128 + WTERMSIG(state);
+    if (code == 128 + SIGINT || code == 127)
+        return code;
+    const qint64 seconds = time.elapsed() / 1000;
+    const QString length = seconds < 60 ? QStringLiteral("%1 s").arg(seconds) : seconds < 3600 ? QStringLiteral("%1 min %2 s").arg(seconds / 60).arg(seconds % 60)
+                                                                                              : QStringLiteral("%1 h %2 min").arg(seconds / 3600).arg(seconds / 60 % 60);
+    QString answer;
+    const QString what = command.join(u' ').left(200);
+    if (ask({QStringLiteral("notify"), code == 0 ? QStringLiteral("Finished: ") + what : QStringLiteral("Failed: ") + what,
+             code == 0 ? QStringLiteral("After %1").arg(length) : QStringLiteral("After %1, with code %2").arg(length).arg(code)}, {}, answer) != 0)
+        std::fprintf(stderr, "symbolon: The phone was not told. %s", answer.isEmpty() ? "Symbolon is not running.\n" : qPrintable(answer));
+    return code;
 }
 
 int Remote::ask(const QStringList &arguments, const QString &phone, QString &answer)
@@ -155,6 +212,12 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         return 0;
     }
 
+    if (name == QLatin1String("note") && !rest.isEmpty()) {
+        // also without a phone
+        m_app->notes()->add(rest.join(u' '), QStringLiteral("amber"));
+        return 0;
+    }
+
     if (m_app->services().dryRun && name == QLatin1String("test-shot") && rest.size() == 4) {
         answer = m_app->shoot(rest[0], rest[1], rest[2].toInt(), rest[3].toInt());
         return answer.isEmpty() ? 0 : 1;
@@ -211,6 +274,12 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         phone->ring(rest.value(0) != QLatin1String("stop"));
     } else if (name == QLatin1String("ping")) {
         phone->ping(rest.join(u' '));
+    } else if (name == QLatin1String("screen")) {
+        m_app->openMirror();
+    } else if (name == QLatin1String("notify") && !rest.isEmpty()) {
+        // each one is a new one and makes a sound
+        phone->send(QStringLiteral("pc-notification"), {{QStringLiteral("id"), QStringLiteral("own-%1").arg(QDateTime::currentMSecsSinceEpoch() % 100'000)},
+                                                        {QStringLiteral("title"), rest.first().left(200)}, {QStringLiteral("text"), rest.mid(1).join(u' ').left(2000)}});
     } else {
         answer = help();
         return 2;

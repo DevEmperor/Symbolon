@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -26,7 +27,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules", "terminal_commands"]
 IN_VM = ["device_camera"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -1352,6 +1353,35 @@ def volume(pc, phone, desktop):
     expect([o["default"] for o in phone.wait("volume")[0]["outputs"]] == [False, True], "the other output")
     phone.say("set-microphone", muted=True)
     expect(phone.wait("volume")[0]["microphoneMuted"], "the microphone")
+
+
+def terminal_commands(pc, phone, desktop):
+    """What can be typed into a terminal of the PC."""
+    expect(pc.command("status") == (0, "Test phone: connected\n"), "status")
+    expect(pc.command("notify", "Backup", "All", "done")[0] == 0, "notify")
+    first = phone.wait("pc-notification")[0]
+    expect(first["title"] == "Backup" and first["text"] == "All done", "a notification for the phone")
+    code, text = pc.command("run", "sh", "-c", "echo out; echo err >&2; exit 3")
+    told = phone.wait("pc-notification")[0]
+    expect(code == 3 and text == "out\nerr\n", "a command keeps what it says and how it ends")
+    expect(told["title"] == "Failed: sh -c echo out; echo err >&2; exit 3" and told["text"] == "After 0 s, with code 3" and told["id"] != first["id"], "and the phone hears that it failed")
+    code, text = pc.command("run", "--", "test", "-d", "--help")
+    expect(code == 1 and phone.wait("pc-notification")[0]["title"] == "Failed: test -d --help", "options belong to the command")
+    expect(pc.command("run", "true")[0] == 0 and phone.wait("pc-notification")[0]["title"] == "Finished: true", "or that it is finished")
+    code, text = pc.command("run", "no-such-program")
+    expect(code == 127 and "No such file" in text and not phone.wait("pc-notification", 0.3)[0], "nothing about a typing mistake")
+    expect(pc.command("run")[0] == 2 and "Which command" in pc.command("run")[1], "run alone explains itself")
+    process = subprocess.Popen([pc.program, "run", "sleep", "20"], env=pc.env, start_new_session=True)
+    time.sleep(0.5)
+    os.killpg(process.pid, signal.SIGINT)
+    expect(process.wait(3) == 130 and not phone.wait("pc-notification", 0.3)[0], "Ctrl+C ends it quietly")
+    expect(pc.command("note", "Buy", "milk")[0] == 0 and pc.read("notes", "list")[0]["text"] == "Buy milk", "a note")
+    expect(pc.command("nonsense")[0] == 2 and "Commands for the running program" in pc.command("nonsense")[1], "anything else is explained")
+    phone.close()
+    until(lambda: not pc.read("phone", "connected"))
+    expect(pc.command("notify", "x")[1] == "Test phone is not connected.\n" and pc.command("note", "also alone")[0] == 0, "without a phone")
+    code, text = pc.command("run", "true")
+    expect(code == 0 and "The phone was not told" in text, "the command runs all the same")
 
 
 def switches(pc, phone, desktop):
