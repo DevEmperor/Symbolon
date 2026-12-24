@@ -174,8 +174,10 @@ strip = os.path.join(toolchain, "bin/x86_64-conda-linux-gnu-strip")
 for path in files:
     adapt(path)
     subprocess.run([strip, "--strip-unneeded", path], check=True)
+    if "ayer" in os.path.basename(path):  # LayerShellQt asks for these and uses nothing of them, and not every system has the first
+        subprocess.run([os.path.join(toolchain, "bin/patchelf"), "--remove-needed", "libOpenGL.so.0", "--remove-needed", "libGLX.so.0", path], check=True)
     here = os.path.dirname(path)
-    way = "$ORIGIN" + ("" if here == LIB else "/" + os.path.relpath(LIB, here))
+    way ="$ORIGIN" + ("" if here == LIB else "/" + os.path.relpath(LIB, here))
     subprocess.run([os.path.join(toolchain, "bin/patchelf"), "--set-rpath", way if "/spare/" not in path else "$ORIGIN:" + way, path], check=True)
 
 with open(os.path.join(appdir, "usr/bin/qt.conf"), "w") as file:

@@ -71,8 +71,8 @@ if [ ! -d own/lib/qt6/qml/org/kde/layershell ]; then
     (cmake -G Ninja -S "src/extra-cmake-modules-$ECM" -B ecm -DCMAKE_INSTALL_PREFIX="$cache/own" -DBUILD_TESTING=OFF -DBUILD_HTML_DOCS=OFF \
         -DBUILD_MAN_DOCS=OFF && cmake --install ecm
         cmake -G Ninja -S "src/layer-shell-qt-$LAYERSHELL" -B layershell -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_PREFIX_PATH="$cache/own;$env" \
-        -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,$env/lib" -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-rpath-link,$env/lib" \
-        -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-rpath-link,$env/lib" -DCMAKE_INSTALL_PREFIX="$cache/own" -DKDE_INSTALL_LIBDIR=lib \
+        -DCMAKE_EXE_LINKER_FLAGS="-Wl,--as-needed,-rpath-link,$env/lib" -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--as-needed,-rpath-link,$env/lib" \
+        -DCMAKE_MODULE_LINKER_FLAGS="-Wl,--as-needed,-rpath-link,$env/lib" -DCMAKE_INSTALL_PREFIX="$cache/own" -DKDE_INSTALL_LIBDIR=lib \
         -DKDE_INSTALL_QMLDIR=lib/qt6/qml -DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins
         cmake --build layershell && cmake --install layershell) >layershell.log 2>&1 || { tail -n 30 layershell.log; exit 1; }
 fi
@@ -87,6 +87,12 @@ python3 "$here/collect.py" "$env" "$cache" "$app"
 "$CC" -O2 -Wall -Wextra -s -o "$app/AppRun" "$here/launcher.c" -ldl
 mkdir -p "$app/usr/lib/symbolon" "$app/usr/share/licenses"
 "$CC" -O2 -Wall -s -o "$app/usr/lib/symbolon/symbolon-camera" "$desktop/camera/symbolon-camera.c"
+# the compiler writes its own folder into everything
+for file in "$app/AppRun" "$app/usr/lib/symbolon/symbolon-camera"; do
+    "$env/bin/patchelf" --set-rpath / "$file"
+    "$env/bin/patchelf" --remove-rpath "$file"
+    ! grep -q "$cache" "$file"
+done
 cp "$desktop/data/net.devemperor.Symbolon.svg" "$app/net.devemperor.Symbolon.svg"
 ln -s net.devemperor.Symbolon.svg "$app/.DirIcon"
 # menus see this one only when another program puts the AppImage into them. Symbolon itself does it better
