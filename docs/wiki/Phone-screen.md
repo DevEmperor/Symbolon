@@ -1,0 +1,49 @@
+# Screen of the phone
+
+The page *Screen* on the PC shows the phone, live and with its sound, and lets you use it.
+
+<img src="pictures/pc-phone-live.webp" width="720" alt="The screen of the phone in the window of the PC">
+
+## Start it
+
+Press **Ask on the phone**. The phone asks whether it should show its screen, and Android asks once more. This is how Android wants
+it, and it does so each time. If Android offers a choice, take the whole screen, not a single app.
+
+To use the phone from the PC, Symbolon needs the permission that Android calls *Accessibility*. Without it you can only look.
+
+## Use it
+
+| On the PC | On the phone |
+|---|---|
+| Click | Tap |
+| Hold the button | Long press |
+| Hold and move | Swipe |
+| Wheel | Scroll |
+| Ctrl and wheel | Zoom |
+| Right button | Back |
+| Middle button | Home screen |
+| Keyboard | Types into the text field you have tapped |
+| Ctrl+C and Ctrl+V | Copy and paste between phone and PC |
+
+The bar next to the picture has back, home, the recent apps, the notifications and the quick settings. It also takes a **picture**, records a
+**video**, switches the **sound**, and moves the phone **into a window of its own**, which F11 makes as large as the screen.
+
+<img src="pictures/pc-mirror.webp" width="330" alt="The phone in a window of its own">
+
+To keep that window in front of the others, use the menu of your desktop. In KDE Plasma it is Alt+F3, *More Actions*, *Keep Above Others*.
+
+## Picture
+
+Before you start, choose what matters more:
+
+- **Sharp:** every small letter is clear. Needs a fast Wi-Fi
+- **Balanced:** smooth and clear in most networks
+- **Light:** for a weak Wi-Fi
+
+**With sound** plays the sound of the phone on the PC, and the phone itself is silent meanwhile. Some apps do not let others hear them, for
+example during calls.
+
+## What stays black
+
+Banking apps, password managers and films with copy protection forbid other apps to see them. Android then shows black there, and
+Symbolon cannot change that.
