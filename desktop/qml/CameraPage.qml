@@ -304,7 +304,7 @@ Item {
                 Card {
                     width: pair.part
                     title: "In other programs"
-                    iconName: "apps"
+                    iconName: "grid"
                     hue: "moss"
                     Note {
                         width: parent.width

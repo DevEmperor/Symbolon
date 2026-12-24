@@ -92,6 +92,7 @@ Item {
             chosen: page.only
             onPicked: id => page.only = id
         }
+        BusyDots { visible: !page.calls.loaded && !page.searching; anchors.centerIn: parent }
         ListView {
             id: list
             anchors { left: parent.left; right: parent.right; top: filter.visible ? filter.bottom : now.visible ? now.bottom : parent.top; bottom: parent.bottom; leftMargin: 18; rightMargin: 8; topMargin: 6 }

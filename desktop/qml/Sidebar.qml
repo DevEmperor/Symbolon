@@ -140,7 +140,7 @@ Item {
     Flickable {
         id: middle
         // in a low window the entries move together a little, so that all of them can be seen
-        readonly property real entry: Math.max(32, Math.min(38, (height - 3 * gap - 16 * 2) / 13))
+        readonly property real entry: Math.max(28, Math.min(38, (height - 3 * gap - 16 * 2) / 13))
         readonly property real gap: height < 520 ? 4 : 10
         anchors { left: parent.left; right: parent.right; top: searchButton.bottom; topMargin: 10; bottom: last.top; bottomMargin: 6 }
         contentHeight: entries.height

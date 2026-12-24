@@ -81,7 +81,8 @@ fun LookSettings(model: AppModel, state: UiState) {
 @Composable
 fun ThemeChoice(chosen: String, onChoose: (String) -> Unit) = BoxWithConstraints(Modifier.selectableGroup()) {
     val context = LocalContext.current
-    val columns = (maxWidth / 112.dp).toInt().coerceIn(2, 6)
+    // six themes, so that no line stays half empty
+    val columns = if (maxWidth < 336.dp) 2 else if (maxWidth < 560.dp) 3 else 6
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (line in Theme.all(context).chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (theme in line) ThemeCard(theme, theme.id == chosen, Modifier.weight(1f)) { onChoose(theme.id) }
