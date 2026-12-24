@@ -10,6 +10,7 @@ Needs desktop/build/symbolon. Nothing appears on the screen, and the program run
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -87,9 +88,18 @@ class Filled(Pc):
         for name in ("Documents", "Music", "Pictures"):
             os.makedirs(f"{home}/{name}", exist_ok=True)
         self.env["HOME"] = home
-        usual, self.program = self.program, os.environ.get("PROGRAM", self.program)
+        usual = self.program
+        if "PROGRAM" in os.environ:
+            # where somebody would have downloaded it
+            os.makedirs(home + "/Downloads", exist_ok=True)
+            self.program = shutil.copy(os.environ["PROGRAM"], home + "/Downloads/")
         super().start()
         self.program = usual
+
+    def stop(self):
+        super().stop()
+        # an AppImage that has unpacked itself leaves the program running
+        subprocess.run(["pkill", "-f", self.folder + "/log"])
 
 
 def yes(*names):

@@ -103,6 +103,9 @@ int main(int argc, char *argv[])
         }
         if (parser.isSet(options.after))
             symbolon::Installation::waitFor(parser.value(options.after).toLongLong());
+        // a test is about the file that was started, except for the one about this
+        if (!parser.isSet(options.log) || qEnvironmentVariableIsSet("SYMBOLON_TEST_RELEASES"))
+            symbolon::Installation::handOver(QCoreApplication::arguments().mid(1));
     }
 
     // GNOME hides the clipboard from programs in the background. Its X11 side does not.

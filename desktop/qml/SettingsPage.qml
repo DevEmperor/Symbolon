@@ -725,13 +725,13 @@ Item {
                 Switch { key: "trayPanel"; text: "Small panel at the tray"; detail: "A click on the symbol opens it instead of the window" }
                 Line {
                     visible: installation.portable
-                    text: installation.settled ? "In the menu of this PC" : "Not in the menu yet"
-                    detail: installation.problem || (installation.settled ? "The program lies in " + installation.folder : "Adds Symbolon to the menu and the file manager, and moves the file to " + installation.folder)
+                    text: installation.settled ? "Installed on this PC" : installation.outdated ? "Another version is installed" : "Not installed yet"
+                    detail: installation.problem || (installation.settled ? "The program lies in " + installation.folder : "It runs from " + installation.file)
                     clickable: false
                     TextButton {
                         implicitHeight: 34
-                        text: installation.settled ? "Remove" : "Add it"
-                        onClicked: installation.settled ? leave.open() : installation.settle()
+                        text: installation.settled ? "Remove" : installation.outdated ? "Replace" : "Install"
+                        onClicked: installation.settled ? leave.open() : installation.wanted()
                     }
                 }
             }

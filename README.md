@@ -78,8 +78,8 @@ terminal it is:
 chmod +x ~/Downloads/Symbolon-*.AppImage
 ```
 
-It runs on nearly every distribution since 2019 (glibc 2.28 or newer), under Wayland and X11. At the first start it offers to add itself to
-the menu. If something is still missing, such as the right to move the mouse, the program says so and has a button for it.
+It runs on nearly every distribution since 2019 (glibc 2.28 or newer), under Wayland and X11. At the first start it offers to install itself
+into your home folder and the menu, without a password. If something is still missing, such as the right to move the mouse, the program says so and has a button for it.
 
 **Phone:** open `Symbolon-….apk` on the phone. Android asks once whether your browser may install apps. Android 10 or newer is needed.
 

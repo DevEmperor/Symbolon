@@ -6,7 +6,9 @@
 """
 
 import base64
+import contextlib
 import datetime
+import filecmp
 import functools
 import fcntl
 import glob
@@ -3901,15 +3903,21 @@ def updates(pc, phone, desktop):
 
     # --- into the menus ---
     expect(pc.read("installation", "portable") and not pc.read("installation", "settled"), "it knows that it is a single file")
-    pc.command("test-call", "app", "setAutostart", "true")
+    login = home + "/.config/autostart/net.devemperor.Symbolon.desktop"
+    os.makedirs(os.path.dirname(login))
+    open(login, "w").write("the downloaded file")
     os.makedirs(home + "/.local/bin")
     open(place, "w").write("#!/bin/sh\necho something else\n")
-    expect(pc.call("installation", "settle") and "another program" in pc.read("installation", "problem") and os.path.exists(image) and "something else" in open(place).read(), "another program with this name stays")
+    expect(pc.read("installation", "file") == "~/Downloads/Symbolon-x86_64.AppImage" and not pc.read("installation", "outdated"), "and which one")
+    expect(pc.call("installation", "settle", False) and "another program" in pc.read("installation", "problem") and os.path.exists(image) and "something else" in open(place).read(), "another program with this name stays")
     os.remove(place)
-    pc.call("installation", "settle")
-    if pc.program == image:
+    pc.call("installation", "settle", True)
+    alone = pc.program == image  # an AppImage, not the program that was just built
+    if alone:
         pc.program = place
-    expect(pc.read("installation", "settled") and pc.read("installation", "problem") == "" and not os.path.exists(image) and os.access(place, os.X_OK), "it moves to its place")
+    expect(pc.read("installation", "settled") and pc.read("installation", "problem") == "" and os.access(place, os.X_OK), "it is copied to its place")
+    expect(filecmp.cmp(image, place, shallow=False) and os.listdir(home + "/.local/bin") == ["symbolon"], "and the downloaded file stays")
+    expect(f'Exec="{place}" --background' in open(login).read(), "the next login starts the installed one")
     entry = open(data + "applications/net.devemperor.Symbolon.desktop").read()
     expect(f'Exec="{place}"\n' in entry, "the menu names the file, with quotes because of the space")
     menus = ["applications/net.devemperor.Symbolon.open.desktop", "kio/servicemenus/symbolon.desktop", "Thunar/sendto/symbolon.desktop", "nemo/actions/symbolon.nemo_action", "nautilus-python/extensions/symbolon.py"]
@@ -3989,19 +3997,66 @@ def updates(pc, phone, desktop):
     expect(not re.search(r"^(APPIMAGE|APPDIR|LD_LIBRARY_PATH)=/", given, re.M), "and without what belongs to the old one")
     expect(open(place, "rb").read().startswith(b"#!/bin/sh") and os.access(place, os.X_OK), "the file is the new one")
 
+    # --- the downloaded file is opened again ---
+    def open_file(path):
+        if alone:
+            pc.program = path
+        else:
+            pc.env["APPIMAGE"] = path
+        pc.start()
+        until(lambda: pc.read("app", "version"))
+
+    def put(content):
+        content[8:11] = b"AI\2"  # what tells an AppImage from another program
+        with open(place, "wb") as file:
+            file.write(content)
+        os.chmod(place, 0o755)
+
+    def left_of(path):
+        found = []
+        for exe in glob.glob("/proc/[0-9]*/exe"):
+            with contextlib.suppress(OSError):
+                found += [exe] * (os.readlink(exe) == path)
+        return found
+
+    with open(pc.original, "rb") as file:
+        put(bytearray(file.read()))
+    open_file(image)
+    with open(f"/proc/{pc.process.pid}/cmdline") as file:
+        words = file.read().split("\0")
+    expect(words[0] == place and "--background" in words and str(channel.PORT) in words, "the same version hands over to the installed one, with all options")
+    expect(until(lambda: not left_of(image)), "and nothing holds the file any more")
+    pc.stop()
+    old = pc.folder + "/old"
+    subprocess.run(["cc", "-x", "c", "-", "-o", old], input='#include <stdio.h>\nint main(void) { puts("symbolon 0.0.1"); }', text=True, check=True)
+    with open(old, "rb") as file:
+        put(bytearray(file.read()))
+    open_file(image)
+    about = lambda: [pc.read("installation", name) for name in ("outdated", "installed", "settled")]
+    expect(about() == [True, "0.0.1", False], f"an older one does not get in the way {about()}")
+    pc.stop()
+    put(bytearray(b"no program at all"))
+    open_file(image)
+    expect(about() == [True, "", False], f"nor a broken one {about()}")
+    pc.call("installation", "settle", True)
+    expect(about() == [False, "", True] and filecmp.cmp(image, place, shallow=False), "both are replaced on request")
+    pc.stop()
+
     # --- and away ---
-    shutil.copy(pc.original, place)
-    if "APPIMAGE" in pc.env:
-        pc.env["APPIMAGE"] = place
-    pc.start()
-    until(lambda: pc.read("app", "version"))
+    open_file(place)
     expect(pc.read("installation", "settled"), "after the next start, it is still in its place")
     pc.command("test-set", "updates", "false")
     pc.command("test-set", "updates", "true")
     expect(until(lambda: state("version") == ("99.1.0",)) and not desktop.notifications.find("is available"), "and the new version is not forgotten")
     pc.call("app", "leave")
-    expect(pc.process.wait(8) == 0 and not os.path.exists(place) and not any(os.path.exists(data + menu) for menu in [*menus, "applications/net.devemperor.Symbolon.desktop"]), "removed, nothing of it is left")
+    expect(pc.process.wait(8) == 0 and not os.path.exists(place) and not os.path.exists(login) and not any(os.path.exists(data + menu) for menu in [*menus, "applications/net.devemperor.Symbolon.desktop"]), "removed, nothing of it is left")
     expect(os.path.exists(pc.folder + "/devices.json"), "except for the phones")
+    expect(os.path.exists(image), "and the downloaded file")
+    open_file(image)
+    pc.call("installation", "settle", False)
+    if alone:
+        pc.program = place
+    expect(pc.read("installation", "settled") and pc.read("installation", "problem") == "" and os.path.exists(place) and not os.path.exists(image), "whoever does not want to keep that, does not have to")
     releases.close()
 
 

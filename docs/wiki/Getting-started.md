@@ -13,10 +13,13 @@ the router.
    ```
 3. Open it.
 
-The program asks whether it should add itself to this PC. With **Add it**, the file moves to `~/.local/bin`, and Symbolon appears in the menu
-and in the file manager. The settings can undo that. With **Not now**, it runs from where it is.
+The program asks whether to install itself. With **Install**, it is copied to `~/.local/bin`, and Symbolon appears in the menu and in the file
+manager. The settings can undo that. **Keep the downloaded file** is on, so the file you have opened stays where it is. Switch it off, and the
+file is deleted once the copy is there.
 
 <img src="pictures/pc-settle.webp" width="720" alt="The question at the first start">
+
+With **Not now**, Symbolon runs from where it is. *Settings*, *This program*, **Install** brings the question back.
 
 If the PC says that the file cannot be started because of FUSE, see [Troubleshooting](Troubleshooting#the-appimage-does-not-start).
 

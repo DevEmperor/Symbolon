@@ -223,13 +223,16 @@ Window {
         // the program was downloaded as a single file and does not belong to this PC yet
         Question {
             id: settle
-            title: "Add Symbolon to this PC?"
-            text: "It appears in the menu and in the file manager. For that, the file moves to " + installation.folder + ". The settings can undo it"
-            accept: "Add it"
+            title: installation.outdated ? "Replace the installed Symbolon?" : "Install Symbolon on this PC?"
+            text: !installation.outdated ? "The program is copied to " + installation.folder + " and appears in the menu and in the file manager. The settings can undo it"
+                : (installation.installed ? "Version " + installation.installed + " is installed" : "The installed one does not start") + ", this file is version " + app.version + ". Paired phones and settings stay"
+            accept: installation.outdated ? "Replace" : "Install"
             refuse: "Not now"
-            onAccepted: if (installation.settle()) checkup.look()
+            onAccepted: if (installation.settle(keep.checked)) checkup.look()
             onClosed: settings.settleAsked = true
+            Toggle { id: keep; width: parent.width; text: "Keep the downloaded file"; detail: installation.file; checked: true }
         }
-        Timer { running: installation.portable && !installation.settled && !settings.settleAsked; interval: 600; onTriggered: settle.open() }
+        Timer { running: installation.portable && !installation.settled && (installation.outdated || !settings.settleAsked); interval: 600; onTriggered: settle.open() }
+        Connections { target: installation; function onWanted() { settle.open() } }
     }
 }

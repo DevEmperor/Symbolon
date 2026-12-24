@@ -16,11 +16,16 @@ class Installation : public QObject {
     Q_PROPERTY(bool portable READ portable CONSTANT)          // it runs from a single file
     Q_PROPERTY(bool settled READ settled NOTIFY changed)      // which is in its place, and in the menus
     Q_PROPERTY(QString folder READ folder CONSTANT)           // the place, as people write it
+    Q_PROPERTY(QString file READ file NOTIFY changed)         // the one that runs, as people write it
+    Q_PROPERTY(bool outdated READ outdated NOTIFY changed)    // an older version is installed, this one runs from somewhere else
+    Q_PROPERTY(QString installed READ installed NOTIFY changed)  // that version, or nothing if it does not start
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
 public:
     // The first thing in main(): finds out which file this is. Programs that are started from here do not get to know it.
     static void begin();
+    // Whoever opens the downloaded file again gets the installed program instead, unless that is older. Then this does not return.
+    static void handOver(const QStringList &arguments);
     // What has to be started to get this program again, and whether that is a single file.
     static QString program();
     static bool portable();
@@ -31,10 +36,14 @@ public:
 
     bool settled() const;
     QString folder() const;
+    QString file() const;
+    bool outdated() const;
+    QString installed() const;
     QString problem() const { return m_problem; }
 
-    // Moves the file to its place and puts the program into the menus. The autostart has to be written again afterwards.
-    Q_INVOKABLE bool settle();
+    // Copies the file to its place and puts the program into the menus. The file it was started from stays if it should be kept. The
+    // autostart has to be written again afterwards.
+    Q_INVOKABLE bool settle(bool keep);
     // Takes both away again, with everything that needed an administrator. What the user has set stays.
     void leave(const std::function<void()> &done);
     // After an update: what is in the menus may have changed as well.
@@ -49,10 +58,10 @@ public:
 
 signals:
     void changed();
-    void moved();  // the file lies somewhere else now
+    void moved();   // the program lies somewhere else now
+    void wanted();  // somebody wants to install it and has to be asked how
 
 private:
-    QString place() const;
     bool write(QString *problem) const;
     const Services &m_services;
     QString m_problem;

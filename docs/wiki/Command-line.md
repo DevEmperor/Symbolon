@@ -1,6 +1,6 @@
 # Command line
 
-`symbolon` talks to the program that is already running. After [adding it to the PC](Getting-started#1-the-pc-program), the command is
+`symbolon` talks to the program that is already running. Once it is [installed](Getting-started#1-the-pc-program), the command is
 available in every terminal whose `PATH` has `~/.local/bin`. Otherwise use the AppImage itself: `./Symbolon-….AppImage status`.
 
 | Command | What it does |

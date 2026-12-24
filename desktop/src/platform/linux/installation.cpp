@@ -12,16 +12,29 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QThread>
+#include <QVersionNumber>
 
 #include <csignal>
 #include <cstdio>
+#include <fcntl.h>
 #include <unistd.h>
+#include <vector>
 
 namespace symbolon {
 
 namespace {
 QString image;   // the file, if it is one
 QString inside;  // what is in it
+std::optional<QString> older;  // the version that is installed, if this one is newer. Empty if it does not start
+
+QString place() { return QDir::homePath() + QStringLiteral("/.local/bin/symbolon"); }
+
+// The home folder may be a link, and the start of an AppImage follows it.
+bool inPlace()
+{
+    const QString there = QFileInfo(place()).canonicalFilePath();
+    return !image.isEmpty() && (image == place() || (!there.isEmpty() && QFileInfo(image).canonicalFilePath() == there));
+}
 
 QString data() { return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation); }
 
@@ -58,7 +71,7 @@ QString quoted(const QString &path)
 bool isImage(const QString &path)
 {
     QFile file(path);
-    return file.open(QIODevice::ReadOnly) && file.read(11).sliced(8) == "AI\x02";
+    return file.open(QIODevice::ReadOnly) && file.read(11).mid(8) == "AI\x02";
 }
 
 QString failure(const QFileDevice &file) { return QCoreApplication::translate("Installation", "%1 cannot be written: %2").arg(QDir::toNativeSeparators(file.fileName()), file.errorString()); }
@@ -80,7 +93,32 @@ void Installation::begin()
         else
             qunsetenv("LD_LIBRARY_PATH");
         qunsetenv("SYMBOLON_LIBRARY_PATH");
+        // One of the open files tells the AppImage that it is still needed. Whatever is started from here would keep it open as well
+        for (const QString &number : QDir(QStringLiteral("/proc/self/fd")).entryList(QDir::Files | QDir::System))
+            if (const int fd = number.toInt(); fd > STDERR_FILENO)
+                ::fcntl(fd, F_SETFD, FD_CLOEXEC);
     }
+}
+
+void Installation::handOver(const QStringList &arguments)
+{
+    if (!portable() || inPlace() || !isImage(place()) || !QFile::exists(entries().constFirst().target))
+        return;
+    QProcess other;
+    other.start(place(), {QStringLiteral("--version")});
+    const bool runs = other.waitForFinished(15'000) && other.exitStatus() == QProcess::NormalExit && other.exitCode() == 0;
+    const QString version = runs ? QString::fromUtf8(other.readAllStandardOutput()).trimmed().section(u' ', -1) : QString();
+    if (QVersionNumber::fromString(version) >= QVersionNumber::fromString(QCoreApplication::applicationVersion())) {
+        std::vector<QByteArray> words{QFile::encodeName(place())};
+        for (const QString &argument : arguments)
+            words.push_back(argument.toLocal8Bit());
+        std::vector<char *> list;
+        for (QByteArray &word : words)
+            list.push_back(word.data());
+        list.push_back(nullptr);
+        ::execv(list.front(), list.data());
+    }
+    older = version;
 }
 
 QString Installation::program() { return image.isEmpty() ? QCoreApplication::applicationFilePath() : image; }
@@ -94,10 +132,12 @@ QString Installation::part(const QString &path)
 
 Installation::Installation(const Services &services, QObject *parent) : QObject(parent), m_services(services) {}
 
-QString Installation::place() const { return QDir::homePath() + QStringLiteral("/.local/bin/symbolon"); }
 QString Installation::folder() const { return QStringLiteral("~/.local/bin"); }
+QString Installation::file() const { return image.startsWith(QDir::homePath() + u'/') ? u'~' + image.sliced(QDir::homePath().size()) : image; }
 
-bool Installation::settled() const { return portable() && image == place() && QFile::exists(entries().constFirst().target); }
+bool Installation::settled() const { return inPlace() && QFile::exists(entries().constFirst().target); }
+bool Installation::outdated() const { return older.has_value(); }
+QString Installation::installed() const { return older.value_or(QString()); }
 
 bool Installation::write(QString *problem) const
 {
@@ -125,32 +165,36 @@ bool Installation::write(QString *problem) const
     return true;
 }
 
-bool Installation::settle()
+bool Installation::settle(bool keep)
 {
     m_problem.clear();
     if (!portable())
         return false;
-    const QString target = place();
-    if (image != target) {
+    if (!inPlace()) {
+        const QString target = place(), fresh = target + QStringLiteral(".new");
         // an older Symbolon may go, but nothing else that has this name
         if (QFileInfo::exists(target) && !isImage(target)) {
             m_problem = tr("There is another program at %1").arg(folder() + QStringLiteral("/symbolon"));
-        } else if (QDir().mkpath(QFileInfo(target).path()); ::rename(QFile::encodeName(image).constData(), QFile::encodeName(target).constData()) != 0) {
-            // it lies on another disk
-            QFile::remove(target + QStringLiteral(".new"));
-            QFile copy(image);
-            if (!copy.copy(target + QStringLiteral(".new")) || ::rename(QFile::encodeName(target + QStringLiteral(".new")).constData(), QFile::encodeName(target).constData()) != 0)
-                m_problem = tr("%1 cannot be written: %2").arg(target, copy.errorString());
-            else
-                QFile::remove(image);
+        } else {
+            QDir().mkpath(QFileInfo(target).path());
+            QFile::remove(fresh);
+            QFile source(image);
+            if (!source.copy(fresh))
+                m_problem = tr("%1 cannot be written: %2").arg(target, source.errorString());
+            else if (QFile::setPermissions(fresh, QFile::permissions(fresh) | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+                     ::rename(QFile::encodeName(fresh).constData(), QFile::encodeName(target).constData()) != 0)
+                m_problem = tr("%1 cannot be written: %2").arg(target, qt_error_string(errno));
         }
         if (!m_problem.isEmpty()) {
+            QFile::remove(fresh);
             emit changed();
             return false;
         }
-        QFile::setPermissions(target, QFile::permissions(target) | QFileDevice::ExeUser);
-        image = target;
+        const QString before = std::exchange(image, target);
+        older.reset();
         emit moved();
+        if (!keep && !QFile::remove(before))
+            m_problem = tr("%1 could not be deleted").arg(before);
     }
     const bool good = write(&m_problem);
     emit changed();
@@ -168,8 +212,8 @@ void Installation::leave(const std::function<void()> &done)
     const auto rest = [this, done] {
         for (const Entry &entry : entries())
             QFile::remove(entry.target);
-        if (portable() && image == place())
-            QFile::remove(image);
+        if (inPlace())
+            QFile::remove(place());
         emit changed();
         done();
     };

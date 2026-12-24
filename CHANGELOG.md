@@ -2,6 +2,11 @@
 
 What changes for the people who use Symbolon. The first list of each version is also what both programs show before they update.
 
+## 0.14.1 (24 December 2026)
+
+- Installing the PC program copies it, and you choose whether the downloaded file stays
+- A downloaded file opens the installed program, or offers to replace it if that is older
+
 ## 0.14.0 (24 December 2026)
 
 The first public version.

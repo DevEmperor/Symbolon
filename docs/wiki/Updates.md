@@ -33,7 +33,12 @@ does not match. Somebody who changes the files on the way, or even at GitHub, ca
 ## Without the internet
 
 **Check once a day** can be switched off on both sides. You can always load the files from the
-[releases](https://github.com/DevEmperor/Symbolon/releases) yourself: replace the AppImage, and open the APK on the phone.
+[releases](https://github.com/DevEmperor/Symbolon/releases) yourself:
+
+- On the PC, end Symbolon with **Quit** in the menu of the tray, open the new AppImage and press **Replace**.
+- On the phone, open the new APK.
+
+An AppImage that is not newer than the installed program does nothing special. It simply opens the installed one.
 
 ## Remove Symbolon
 
