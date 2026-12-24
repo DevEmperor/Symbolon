@@ -500,7 +500,7 @@ fun rememberPermissions(vararg permissions: Permission): PermissionState {
     }
     return PermissionState(granted) {
         val missing = permissions.filterNot { it.granted(context) }
-        val questions = missing.flatMap { it.runtime }.distinct()
+        val questions = missing.flatMap { it.asks }.distinct()
         if (questions.isNotEmpty()) question(questions)
         else missing.firstNotNullOfOrNull { it.page(context) }?.let { page -> runCatching { context.startActivity(page) } }
     }

@@ -102,20 +102,27 @@ class Sharing(hub: Hub) : Feature(hub) {
             "tel" -> Intent(Intent.ACTION_DIAL, uri)
             "sms", "mailto" -> Intent(Intent.ACTION_SENDTO, uri)
             else -> return true
-        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        open(pc, intent, context.getString(R.string.link_from, pc.pc.name), uri.schemeSpecificPart.removePrefix("//"))
+        return true
+    }
+
+    /** Opens something the PC wants to have opened, or puts it into a notification if Android does not allow more. */
+    fun open(pc: PcLink, intent: Intent, title: String, text: String): Boolean {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // in the background, Android only lets apps open something that may draw over others
         if (hub.settings.value.openLinks && (hub.visible || android.provider.Settings.canDrawOverlays(context))) {
             if (runCatching { context.startActivity(intent) }.isSuccess) return true
         }
         val open = PendingIntent.getActivity(context, numbers.incrementAndGet(), intent, PendingIntent.FLAG_IMMUTABLE)
         Notes.show(context, "link", Notes.builder(context, Notes.RECEIVED)
-            .setContentTitle(context.getString(R.string.link_from, pc.pc.name))
-            .setContentText(uri.schemeSpecificPart.removePrefix("//"))
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)
             .addAction(0, context.getString(R.string.open), open)
             .build())
-        return true
+        return false
     }
 
     /** A link opens on the PC, any other text goes to its clipboard. */
@@ -361,9 +368,18 @@ class Sharing(hub: Hub) : Feature(hub) {
             moved.remove(transfer.id)
             wakeLock.release()
             synchronized(streams) { streams.remove(transfer.id) }
-            transfers.value.find { it.id == transfer.id }?.let(::notify)
+            transfers.value.find { it.id == transfer.id }?.let {
+                notify(it)
+                install(it)
+            }
             shown.remove(transfer.id)
         }
+    }
+
+    /** An app that came from the PC: Android asks whether it may be installed. If it may not be asked now, the notification does. */
+    private fun install(transfer: Transfer) {
+        if (!transfer.incoming || transfer.state != Transfer.State.DONE || transfer.mime != "application/vnd.android.package-archive" || transfer.uri == null) return
+        if (hub.settings.value.apps && (hub.visible || android.provider.Settings.canDrawOverlays(context))) runCatching { context.startActivity(openIntent(transfer)) }
     }
 
     /** Our own sentences are kept, everything else becomes one that says what it means for the user. */

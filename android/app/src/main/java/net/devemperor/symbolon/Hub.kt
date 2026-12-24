@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import net.devemperor.symbolon.features.Apps
+import net.devemperor.symbolon.features.CallLog
 import net.devemperor.symbolon.features.Calls
 import net.devemperor.symbolon.features.Clipboards
 import net.devemperor.symbolon.features.Controls
@@ -94,7 +96,8 @@ class Hub(val app: Application) {
     val casts = Casts(this)
     val pcScreen = PcScreen(this)
     private val features = listOf(
-        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
+        status, pcStatus, clipboards, sharing, ringer, notifications, calls, CallLog(this), messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
+        Apps(this),
     )
 
     val lock = AppLock(this)
@@ -277,7 +280,7 @@ class Hub(val app: Application) {
         )
         val can = Permission.entries.associate { it.key to if (off[it] == true) "off" else if (it.granted(app)) "yes" else "permission" } +
             // for these, somebody agrees each time
-            ("casts" to if (s.casts) "yes" else "off")
+            ("casts" to if (s.casts) "yes" else "off") + ("apps" to if (s.apps) "yes" else "off")
         if (link == null && can == told) return
         told = can
         for (to in link?.let(::listOf) ?: links.value) to.send("can", JSONObject(can))

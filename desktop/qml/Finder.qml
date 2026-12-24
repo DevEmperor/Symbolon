@@ -13,6 +13,7 @@ Item {
         const go = (page, text, icon, words) => ({ text: text, kind: "Page", icon: icon, words: words ?? "", run: () => app.page = page })
         const list = [
             go("overview", "Home", "home", "overview start"), go("notifications", "Notifications", "bell"), go("messages", "Messages", "message", "sms text"),
+            go("calls", "Calls", "call", "dial number telephone contacts missed"), go("apps", "Apps", "grid", "install apk launcher"),
             go("files", "Files and photos", "folder", "storage pictures"), go("clipboard", "Clipboard", "clipboard", "copy history paste"), go("control", "Screen", "phone", "mirror control mouse"),
             go("camera", "Camera and microphone", "webcam", "webcam video meeting voice"), go("commands", "Commands", "command", "scripts run"), go("settings", "Settings", "settings", "options theme colours dark light")
         ]

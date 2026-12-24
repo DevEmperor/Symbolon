@@ -86,6 +86,10 @@
     <string name="screen_pointer_how">One finger moves the pointer, two scroll or zoom, hold and move to drag</string>
     <string name="feature_casts">Ask for the screen and the camera</string>
     <string name="feature_casts_more">And for the microphone. You agree each time</string>
+    <string name="feature_apps">Open apps of this phone from the PC</string>
+    <string name="feature_apps_more">It also shows which ones are installed</string>
+    <string name="app_from">%1$s wants to open this app</string>
+    <string name="number_from">%1$s wants to call this number</string>
     <string name="pair_with">Pair with %s?</string>
     <string name="pair_with_more">This phone and the PC can then use each other. Only do this if the code is from a PC you trust</string>
     <string name="pair_with_yes">Pair</string>

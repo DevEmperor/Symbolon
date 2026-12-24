@@ -44,6 +44,9 @@ enum class Permission(val key: String, val title: Int, val reason: Int, val runt
     QUIET("quiet", R.string.permission_quiet, R.string.permission_quiet_why),
     SETTINGS("settings", R.string.permission_settings, R.string.permission_settings_why);
 
+    /** What Android is asked for together. Without the last one, a call from the PC only opens the phone app with the number. */
+    val asks get() = if (this == CALLS) runtime + Manifest.permission.CALL_PHONE else runtime
+
     @SuppressLint("NewApi")
     fun granted(context: Context): Boolean = when {
         this == BATTERY -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)

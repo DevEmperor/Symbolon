@@ -18,7 +18,8 @@ Only if the feature is switched on and you have given the permission for it:
 | Permission | What it is used for |
 |---|---|
 | Notifications (access) | Shows the notifications of the phone on the PC and lets you answer them there. The same access is needed to show and control the music that plays on the phone |
-| Phone, call log, answering calls | Shows who is calling, and lets you accept or decline on the PC |
+| Phone, call log, answering and making calls | Shows who is calling and your list of calls, and lets you accept, decline and begin calls on the PC |
+| Installing and deleting apps | Installs an app file that you send from the PC, and opens the question for uninstalling an app. Android asks you each time |
 | Contacts | Shows names instead of numbers, and finds the recipient of an SMS |
 | SMS | Shows your messages on the PC and sends the ones you write there |
 | All files | Shows the files of the phone on the PC, and saves received files where you want them |

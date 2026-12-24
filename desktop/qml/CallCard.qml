@@ -32,13 +32,20 @@ Rectangle {
         anchors {
             left: face.right
             leftMargin: 14
-            right: card.narrow || !buttons.visible ? parent.right : buttons.left
+            right: end.visible ? end.left : card.narrow || !buttons.visible ? parent.right : buttons.left
             rightMargin: 14
             verticalCenter: face.verticalCenter
         }
         spacing: 2
         Text { width: parent.width; text: card.call.who; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; elide: Text.ElideRight }
         Text { width: parent.width; text: card.call.state === "ringing" ? "Incoming call" : "Call on the phone"; color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
+    }
+    TextButton {
+        id: end
+        visible: card.call.state === "talking"
+        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+        text: "Hang up"
+        onClicked: card.call.act("decline")
     }
     Row {
         id: buttons

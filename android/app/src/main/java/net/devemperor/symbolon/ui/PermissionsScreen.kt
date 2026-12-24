@@ -74,7 +74,7 @@ fun PermissionsScreen(model: AppModel, state: UiState) {
         val questions = open.filter { it.runtime.isNotEmpty() }
         if (questions.isNotEmpty()) {
             queue = (open - questions.toSet()).map { it.name }
-            launcher(questions.flatMap { it.runtime })
+            launcher(questions.flatMap { it.asks })
         } else if (open.isNotEmpty()) {
             queue = open.drop(1).map { it.name }
             open(open.first())
@@ -121,7 +121,7 @@ fun PermissionsScreen(model: AppModel, state: UiState) {
                 if (permission in granted) Ic(R.drawable.ic_check, stringResource(R.string.allowed), Modifier.padding(horizontal = 16.dp), tint = colours.good)
                 else QuietButton(stringResource(R.string.allow)) {
                     queue = emptyList()
-                    if (permission.runtime.isNotEmpty()) launcher(permission.runtime) else open(permission)
+                    if (permission.asks.isNotEmpty()) launcher(permission.asks) else open(permission)
                 }
             }
         }

@@ -19,6 +19,7 @@ class Messages;
 class Notifier;
 class PcScreen;
 class Phone;
+class PhoneApps;
 class PhoneCamera;
 class PhoneCast;
 class PhoneFiles;
@@ -95,6 +96,7 @@ class Phone : public QObject {
     Q_PROPERTY(QObject *camera READ cameraObject CONSTANT)
     Q_PROPERTY(QObject *microphone READ microphoneObject CONSTANT)
     Q_PROPERTY(QObject *pcScreen READ pcScreenObject CONSTANT)
+    Q_PROPERTY(QObject *apps READ appsObject CONSTANT)
 
 public:
     Phone(const Services &services, const Id &id, QString name, QObject *parent);
@@ -121,6 +123,7 @@ public:
     QObject *cameraObject() const;
     QObject *microphoneObject() const;
     QObject *pcScreenObject() const;
+    QObject *appsObject() const;
 
     const Id &id() const { return m_id; }
     QString hexId() const { return toHex(m_id); }
@@ -196,6 +199,7 @@ private:
     PhoneCamera *m_camera;
     PhoneCast *m_microphone;
     PcScreen *m_pcScreen;
+    PhoneApps *m_apps;
 };
 
 class Phones : public QObject {

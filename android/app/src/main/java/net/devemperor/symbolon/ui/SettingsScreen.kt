@@ -200,7 +200,7 @@ fun NoticesSettings(model: AppModel, state: UiState) {
     Page(stringResource(R.string.set_notices), model::back, picture = { Picture(Motif.NOTICES, state, it) }) {
         Group {
             PermissionChoice(R.string.feature_notifications, null, s.notifications, Permission.NOTIFICATIONS, icon = R.drawable.ic_bell, hue = Hue.AMBER) { on -> change { it.copy(notifications = on) } }
-            if (s.notifications) Entry(stringResource(R.string.apps_title), stringResource(R.string.apps_more), R.drawable.ic_apps, hue = Hue.AMBER, onClick = { model.show(Screen.SET_APPS) }) { Ic(R.drawable.ic_forward, size = 20.dp) }
+            if (s.notifications) Entry(stringResource(R.string.apps_title), stringResource(R.string.apps_more), R.drawable.ic_grid, hue = Hue.AMBER, onClick = { model.show(Screen.SET_APPS) }) { Ic(R.drawable.ic_forward, size = 20.dp) }
             PermissionChoice(R.string.feature_sms, R.string.feature_sms_more, s.messages, Permission.SMS, icon = R.drawable.ic_message, hue = Hue.MOSS) { on -> change { it.copy(messages = on) } }
             PermissionChoice(R.string.feature_calls, R.string.feature_calls_more, s.calls, Permission.CALLS, icon = R.drawable.ic_call, hue = Hue.MOSS) { on -> change { it.copy(calls = on) } }
         }
@@ -232,6 +232,7 @@ fun RightsSettings(model: AppModel, state: UiState) {
             PermissionChoice(R.string.feature_files, R.string.feature_files_more, s.browsing, Permission.FILES, icon = R.drawable.ic_folder, hue = Hue.PETROL) { on -> change { it.copy(browsing = on) } }
             PermissionChoice(R.string.feature_control, R.string.feature_control_more, s.control, Permission.CONTROL, icon = R.drawable.ic_pointer, hue = Hue.BLUE) { on -> change { it.copy(control = on) } }
             Choice(R.string.feature_casts, R.string.feature_casts_more, s.casts, R.drawable.ic_cast, Hue.BLUE) { on -> change { it.copy(casts = on) } }
+            PermissionChoice(R.string.feature_apps, R.string.feature_apps_more, s.apps, Permission.OVERLAY, icon = R.drawable.ic_grid, hue = Hue.BLUE) { on -> change { it.copy(apps = on) } }
             Choice(R.string.feature_switches, R.string.feature_switches_more, s.switches, R.drawable.ic_sliders, Hue.ROSE) { on -> change { it.copy(switches = on) } }
             PermissionChoice(R.string.feature_phone_media, null, s.phoneMedia, Permission.NOTIFICATIONS, icon = R.drawable.ic_music, hue = Hue.VIOLET) { on -> change { it.copy(phoneMedia = on) } }
             Choice(R.string.feature_battery, null, s.battery, R.drawable.ic_bolt, Hue.MOSS) { on -> change { it.copy(battery = on) } }

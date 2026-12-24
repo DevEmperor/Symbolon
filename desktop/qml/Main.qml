@@ -62,8 +62,8 @@ Window {
             anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             active: !window.pairing
             readonly property var pages: ({
-                overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", files: "FilesPage.qml",
-                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
+                overview: "HomePage.qml", notifications: "NotificationsPage.qml", messages: "MessagesPage.qml", calls: "CallsPage.qml", files: "FilesPage.qml",
+                clipboard: "ClipboardPage.qml", control: "ScreenPage.qml", apps: "AppsPage.qml", camera: "CameraPage.qml", commands: "CommandsPage.qml", settings: "SettingsPage.qml"
             })
             // "settings/look" is a part of "settings"
             source: window.pairing ? "" : pages[app.page.split("/")[0]] ?? "HomePage.qml"
@@ -111,9 +111,10 @@ Window {
             enabled: !window.pairing
             onActivated: finder.active = !finder.active
         }
+        Shortcut { sequences: ["Ctrl+,"]; enabled: !window.pairing; onActivated: app.page = "settings" }
         // Ctrl and a number go to a page
         Repeater {
-            model: ["overview", "notifications", "messages", "files", "clipboard", "control", "camera", "commands", "settings"]
+            model: ["overview", "notifications", "messages", "calls", "files", "clipboard", "control", "apps", "camera"]
             Item {
                 required property string modelData
                 required property int index
@@ -139,6 +140,8 @@ Window {
             readonly property bool intoFolder: app.page === "files" && app.current && app.current.files.path.length > 0
             onDropped: event => {
                 event.acceptProposedAction()
+                if (app.page === "apps")
+                    return app.current.apps.install(event.urls)
                 if (intoFolder)
                     return app.current.files.upload(event.urls)
                 app.current.transfers.sendFiles(event.urls)
@@ -155,7 +158,7 @@ Window {
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             Text {
                 anchors.centerIn: parent
-                text: !app.current ? "" : drop.intoFolder ? "Copy to " + app.current.files.path.split("/").pop() : "Send to " + app.current.name
+                text: !app.current ? "" : app.page === "apps" ? "Install on " + app.current.name : drop.intoFolder ? "Copy to " + app.current.files.path.split("/").pop() : "Send to " + app.current.name
                 textFormat: Text.PlainText
                 color: Theme.text
                 font.pixelSize: 21

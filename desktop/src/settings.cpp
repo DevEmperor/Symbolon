@@ -57,6 +57,7 @@ const QVariantHash kDefaults = {
     {QStringLiteral("cameraMirror"), true},                    // the front camera in the window, not for others
     {QStringLiteral("cameraOffer"), false},                    // other programs can always choose it, and it starts when they do
     {QStringLiteral("microphoneClear"), true},                 // without echo and noise
+    {QStringLiteral("pinnedApps"), QStringList()},             // apps of the phone that come first
 };
 }  // namespace
 

@@ -6,6 +6,7 @@
 """
 
 import base64
+import datetime
 import functools
 import glob
 import hashlib
@@ -24,7 +25,8 @@ import time
 import urllib.parse
 import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera"]
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
+          "call_log", "apps"]
 IN_VM = ["device_camera"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -185,11 +187,96 @@ def calls(pc, phone, desktop):
     missed = until(lambda: notes.find("Missed call from 0301234567"))
     expect(missed and labels(missed).get("call") == "Call back", "a missed call stays visible")
     notes.press(missed, "call")
-    expect(phone.wait("link", url="tel:0301234567")[0], "calling back opens the dialer of the phone")
+    expect(phone.wait("dial", number="0301234567")[0], "calling back")
+    phone.say("dialled", how="calling")
+    expect(until(lambda: pc.read("calls", "news") == "The phone calls 0301234567"), "and what has become of it")
     phone.say("call", state="ringing", number="", name="")
     expect(until(lambda: notes.find("Unknown number")), "a hidden number")
     phone.socket.shutdown(socket.SHUT_RDWR)
     expect(until(lambda: not notes.find("Unknown number")) and until(lambda: music.calls[-1:] == ["Play"]), "a lost connection ends it here, too")
+
+
+def call_log(pc, phone, desktop):
+    now = int(datetime.datetime.now().replace(hour=12, minute=0).timestamp() * 1000)
+
+    def call(number, at, kind="in", name="Anna", seconds=0, who="+49301234567"):
+        return {"id": number, "number": who, "name": name, "kind": kind, "time": now - at * 60_000, "seconds": seconds}
+
+    pc.call("calls", "watch", True)
+    expect(phone.wait("call-log")[0], "the page asks for the calls")
+    phone.say("call-log", older=False, more=True, calls=[call(9, 0, seconds=254), call(8, 5, "missed"), call(7, 9, "missed"), call(6, 12, "out", "", 3900, "0171"), call(5, 14, "blocked", "", 0, "")])
+    log = until(lambda: pc.read("calls", "log"))
+    expect([(c["name"], c["count"]) for c in log] == [("Anna", 1), ("Anna", 2), ("0171", 1), ("Unknown number", 1)], "calls of the same kind are one entry")
+    expect(log[0]["length"] == "4 min" and log[2]["length"] == "1 h 5 min" and log[1]["length"] == "" and log[0]["day"] == "Today", "how long and when")
+    pc.call("calls", "loadOlder")
+    pc.call("calls", "loadOlder")
+    asked = phone.wait("call-log")[0]
+    expect(asked and asked["before"] == now - 14 * 60_000 and not phone.wait("call-log", 0.4)[0], "scrolling asks for older ones, once")
+    phone.say("call-log", older=True, more=False, calls=[call(4, 3000)])
+    expect(until(lambda: len(pc.read("calls", "log")) == 5) and not pc.read("calls", "more"), "they come behind")
+    phone.say("calls-changed")
+    expect(phone.wait("call-log")[0], "a new call is fetched")
+    phone.say("call-log", older=False, more=False, calls=[])
+    expect(until(lambda: pc.read("calls", "log") == []), "an empty list")
+
+    pc.call("calls", "wantFace", "0171")
+    pc.call("calls", "wantFace", "0171")
+    expect(phone.wait("face", number="0171")[0] and not phone.wait("face", 0.4)[0], "a face is asked for once")
+    phone.say("face", PNG, number="0171")
+    expect(until(lambda: (pc.read("calls", "faces") or {}).get("0171", "").startswith("data:image/png")), "and shown")
+    for how, text in [("calling", "The phone calls Ben"), ("ready", "The number is ready on the phone"), ("failed", "The phone cannot make this call")]:
+        pc.call("calls", "dial", " 0171 ", "Ben")
+        expect(phone.wait("dial", number="0171")[0], f"a call from here: {how}")
+        phone.say("dialled", how=how)
+        expect(until(lambda: pc.read("calls", "news") == text), text)
+    pc.call("calls", "dial", "  ", "")
+    expect(not phone.wait("dial", 0.4)[0], "nothing is not called")
+    pc.call("calls", "watch", False)
+    phone.say("calls-changed")
+    expect(not phone.wait("call-log", 0.5)[0], "nobody looks, nothing is asked")
+
+
+def apps(pc, phone, desktop):
+    notes = desktop.notifications
+    listed = [{"id": "b/.B", "name": "Zebra", "own": True}, {"id": "a/.A", "name": "Älpler", "own": False}, {"id": "c/.C", "name": "banana", "own": True}, {"id": "a/.A#10", "name": "Älpler", "own": False}]
+    names = lambda: [a["name"] for a in pc.read("apps", "list")]
+    pc.call("apps", "need")
+    expect(not phone.wait("apps", 0.4)[0], "without a pinned one, nothing is asked at the start")
+    pc.call("apps", "watch", True)
+    expect(phone.wait("apps")[0], "the page asks for the apps")
+    phone.say("apps", apps=listed)
+    expect(until(lambda: pc.read("apps", "loaded")) and names() == ["Älpler", "Älpler", "banana", "Zebra"], "sorted as people do")
+    asked = phone.wait("app-icons")[0]
+    expect(asked and len(asked["ids"]) == 4, "their pictures are asked for")
+    for id_ in asked["ids"]:
+        phone.say("app-icon", PNG, id=id_)
+    expect(until(lambda: len(pc.read("apps", "icons")) == 4), "and arrive")
+    pc.call("apps", "pin", "b/.B", True)
+    expect(until(lambda: names()[0] == "Zebra") and [a["name"] for a in pc.read("apps", "pinned")] == ["Zebra"], "a pinned one comes first")
+    pc.call("apps", "start", "c/.C")
+    expect(phone.wait("app-start", id="c/.C")[0], "one is started")
+    for how, text in [("open", "banana is open on the phone"), ("waiting", "banana waits in the notifications of the phone"), ("failed", "The phone could not open banana")]:
+        phone.say("app-started", id="c/.C", how=how)
+        expect(until(lambda: pc.read("apps", "news") == text), text)
+    pc.call("apps", "show", "c/.C")
+    expect(phone.wait("app-start", id="c/.C")[0], "or shown here")
+    pc.call("apps", "act", "c/.C", "remove")
+    expect(phone.wait("app-page", id="c/.C", what="remove")[0], "uninstalling is a question of the phone")
+    pc.call("apps", "watch", False)
+    expect(list(pc.read("apps", "icons")) == ["b/.B"], "only the pinned one keeps its picture")
+
+    # --- new ones
+    app = os.path.join(pc.folder, "new app.APK")
+    with open(app, "wb") as file:
+        file.write(b"app")
+    got = []
+    phone.streams.append(lambda stream: got.append(stream.receive()[0]))
+    pc.call("apps", "install", [app, "/etc/hostname"])
+    expect(until(lambda: got) and [f["name"] for f in got[0]["files"]] == ["new app.APK"], "only apps are sent")
+    pc.call("apps", "install", ["/etc/hostname"])
+    expect(until(lambda: notes.find("Nothing was installed")), "anything else is not an app")
+    phone.say("apps-changed")
+    expect(phone.wait("apps")[0], "the pinned ones stay fresh")
 
 
 def messages(pc, phone, desktop):

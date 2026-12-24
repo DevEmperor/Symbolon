@@ -150,10 +150,15 @@ Item {
             NavItem { page: "overview"; text: "Home"; iconName: "home"; narrow: sidebar.narrow }
             NavItem { page: "notifications"; text: "Notifications"; iconName: "bell"; count: sidebar.phone.notifications.list.length; narrow: sidebar.narrow }
             NavItem { page: "messages"; text: "Messages"; iconName: "message"; narrow: sidebar.narrow }
+            NavItem { page: "calls"; text: "Calls"; iconName: "call"; narrow: sidebar.narrow }
+            Item { width: 1; height: 10 }
             NavItem { page: "files"; text: "Files and photos"; iconName: "folder"; narrow: sidebar.narrow }
             NavItem { page: "clipboard"; text: "Clipboard"; iconName: "clipboard"; narrow: sidebar.narrow }
+            Item { width: 1; height: 10 }
             NavItem { page: "control"; text: "Screen"; iconName: "phone"; narrow: sidebar.narrow }
+            NavItem { page: "apps"; text: "Apps"; iconName: "grid"; narrow: sidebar.narrow }
             NavItem { page: "camera"; text: "Camera"; iconName: "webcam"; narrow: sidebar.narrow }
+            Item { width: 1; height: 10 }
             NavItem { page: "commands"; text: "Commands"; iconName: "command"; narrow: sidebar.narrow }
         }
     }

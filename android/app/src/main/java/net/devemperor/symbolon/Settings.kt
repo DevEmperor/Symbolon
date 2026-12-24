@@ -58,6 +58,8 @@ data class Settings(
     val switches: Boolean = true,
     /** The PC may ask for the screen, the camera and the microphone. Each time, somebody has to agree here. */
     val casts: Boolean = true,
+    /** The PC lists the apps of this phone and opens them. */
+    val apps: Boolean = true,
     /** On the screen of the PC, a finger moves the pointer instead of being it. */
     val screenPointer: Boolean = false,
     /** The screen of the PC comes with its sound. */
@@ -70,6 +72,7 @@ data class Settings(
         putString("startWith", startWith.name)
         putBoolean("switches", switches)
         putBoolean("casts", casts)
+        putBoolean("apps", apps)
         putFloat("pointerSpeed", pointerSpeed)
         putBoolean("tapToClick", tapToClick)
         putFloat("scrollSpeed", scrollSpeed)
@@ -107,6 +110,7 @@ data class Settings(
                 startWith = StartWith.entries.find { it.name == store.getString("startWith", null) } ?: startWith,
                 switches = store.getBoolean("switches", switches),
                 casts = store.getBoolean("casts", casts),
+                apps = store.getBoolean("apps", apps),
                 pointerSpeed = store.getFloat("pointerSpeed", pointerSpeed),
                 tapToClick = store.getBoolean("tapToClick", tapToClick),
                 scrollSpeed = store.getFloat("scrollSpeed", scrollSpeed),

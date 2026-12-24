@@ -163,6 +163,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `notification-gone` | key |
 | `call` | state (ringing, talking, missed, over), number, name, time, and a picture |
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below |
+| `call-log`, `face`, `dialled`, `calls-changed` | calls (id, number, name, kind in/out/missed/declined/blocked, time, seconds), older, more / number and a picture / how: calling, ready (the number stands in the phone app), failed |
+| `apps`, `app-icon`, `app-started`, `apps-changed` | apps (id, name, own) / id and a PNG / id, how: open, waiting (in the notifications), failed |
 | `phone-media` | what the phone plays, or nothing |
 | `player`, `set-volume`, `set-microphone` | the controls of the PC's players and speakers |
 | `run-command`, `stop-command` | id. Only commands that were set up on the PC can be run |
@@ -188,6 +190,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `pc-notification` | id, app, title, text, and a PNG |
 | `call-action` | accept, decline, silence, decline-with-text |
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, query |
+| `call-log`, `face`, `dial` | before / number / number. Codes with `*` and `#` are only put into the phone app |
+| `apps`, `app-icons`, `app-start`, `app-page` | nothing / ids / id / id, what: info, remove |
 | `players`, `cover`, `volume` | what the PC plays, and its speakers |
 | `phone-media-action` | action, value |
 | `commands`, `command-output` | id, name, ask, icon, hue / id, text, over, code |
