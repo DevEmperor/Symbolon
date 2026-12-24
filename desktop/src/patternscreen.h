@@ -1,8 +1,10 @@
-// Two monitors that do not exist, for tests: the left one with a square that moves, the right one stands still.
+// Two monitors that do not exist, for tests: the left one with a square that moves, the right one stands still. With the file of
+// a picture in SYMBOLON_TEST_SCREEN there is a single one that shows it, see tools/pictures.
 #pragma once
 
 #include "screensource.h"
 
+#include <QImage>
 #include <condition_variable>
 #include <functional>
 #include <mutex>
@@ -13,10 +15,10 @@ namespace symbolon {
 class PatternScreen : public ScreenSource {
     Q_OBJECT
 public:
-    explicit PatternScreen(std::function<void(const QString &)> note, bool pointer = true) : m_note(std::move(note)), m_pointer(pointer) {}
+    explicit PatternScreen(std::function<void(const QString &)> note, bool pointer = true);
 
     void begin(int fps) override;
-    QList<Monitor> monitors() const override { return {{QStringLiteral("Left"), {1280, 720}}, {QStringLiteral("Right"), {600, 900}}}; }
+    QList<Monitor> monitors() const override;
     void choose(int monitor) override;
     bool take(Frame &frame, std::chrono::milliseconds patience) override;
     void give() override {}
@@ -29,6 +31,7 @@ public:
 private:
     const std::function<void(const QString &)> m_note;
     const bool m_pointer;
+    const QImage m_picture;
     std::mutex m_mutex;
     std::condition_variable m_wake;
     bool m_woken = false;

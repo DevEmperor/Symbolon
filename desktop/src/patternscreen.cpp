@@ -2,6 +2,18 @@
 
 namespace symbolon {
 
+PatternScreen::PatternScreen(std::function<void(const QString &)> note, bool pointer)
+    : m_note(std::move(note)), m_pointer(pointer), m_picture(QImage(qEnvironmentVariable("SYMBOLON_TEST_SCREEN")).convertToFormat(QImage::Format_RGB32))
+{
+}
+
+QList<ScreenSource::Monitor> PatternScreen::monitors() const
+{
+    if (!m_picture.isNull())
+        return {{QStringLiteral("Screen"), m_picture.size()}};
+    return {{QStringLiteral("Left"), {1280, 720}}, {QStringLiteral("Right"), {600, 900}}};
+}
+
 void PatternScreen::begin(int fps)
 {
     m_interval = std::chrono::milliseconds(1000 / fps);
@@ -28,6 +40,10 @@ bool PatternScreen::take(Frame &frame, std::chrono::milliseconds patience)
         m_wake.wait_until(lock, m_next, [this] { return m_woken; });
         m_woken = false;
         m_next = std::max(m_next + m_interval, std::chrono::steady_clock::now());
+    }
+    if (!m_picture.isNull()) {
+        frame = {m_picture.constBits(), static_cast<int>(m_picture.bytesPerLine()), m_picture.size()};
+        return true;
     }
     const QSize size = monitors()[m_monitor].size;
     m_pixels.assign(static_cast<size_t>(size.width()) * size.height(), moves ? 0xff2060a0 : 0xffc04020);
