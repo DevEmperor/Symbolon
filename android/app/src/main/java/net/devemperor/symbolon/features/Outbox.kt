@@ -74,7 +74,9 @@ class Outbox(hub: Hub) : Feature(hub) {
             place.mkdirs()
             sources.forEachIndexed { i, source ->
                 // each in a folder of its own, two may have the same name
-                val copy = File(File(place, "%05d".format(i)).apply { mkdirs() }, source.name.replace('/', '_').takeUnless { it == "." || it == ".." } ?: "file")
+                val name = source.name.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }.joinToString("/").ifEmpty { "file" }
+                val copy = File(File(place, "%05d".format(i)), name)
+                copy.parentFile!!.mkdirs()
                 source.open().use { input -> copy.outputStream().use { input.copyTo(it, 256 * 1024) } }
                 if (copy.length() != source.size) throw IOException("Changed")
                 if (source.time > 0) copy.setLastModified(source.time)
@@ -133,7 +135,9 @@ class Outbox(hub: Hub) : Feature(hub) {
                 sending.update { it - item.key }
                 continue
             }
-            val files = File(folder, item.key).listFiles().orEmpty().sortedBy { it.name }.mapNotNull { it.listFiles()?.singleOrNull() }
+            val files = File(folder, item.key).listFiles().orEmpty().sortedBy { it.name }.mapNotNull { place ->
+                place.walkTopDown().firstOrNull { it.isFile }?.let { it.relativeTo(place).path to it }
+            }
             state.update { list -> list.map { if (it.key == item.key) it.copy(tries = it.tries + 1) else it } }
             save()
             thread(name = "waiting") {

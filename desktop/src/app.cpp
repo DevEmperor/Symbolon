@@ -745,6 +745,7 @@ void App::createTray()
     };
     forPhone(tr("Show the screen of the phone"), [this](Phone *) { openMirror(); });
     forPhone(tr("Send files…"), [](Phone *phone) { phone->transfers()->chooseFiles(); });
+    forPhone(tr("Send a folder…"), [](Phone *phone) { phone->transfers()->chooseFolder(); });
     forPhone(tr("Send the clipboard"), [this](Phone *phone) { m_share->sendClipboard(phone); });
     forPhone(tr("Ring the phone"), [](Phone *phone) { phone->ring(!phone->ringing()); });
     m_menu->addSeparator();

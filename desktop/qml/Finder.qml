@@ -21,7 +21,7 @@ Item {
         const act = (text, icon, words, run) => list.push({ text: text, kind: "Action", icon: icon, words: words, run: run })
         const name = phone ? phone.name : ""
         if (phone) {
-            act("Send files to " + name, "send", "share upload", () => phone.transfers.chooseFiles())
+            act("Send files to " + name, "send", "share upload", () => phone.transfers.chooseFiles()), act("Send a folder to " + name, "folder", "share upload directory", () => phone.transfers.chooseFolder())
             act("Send the clipboard", "clipboard", "copy paste", () => share.sendClipboard(phone))
         }
         if (there) {

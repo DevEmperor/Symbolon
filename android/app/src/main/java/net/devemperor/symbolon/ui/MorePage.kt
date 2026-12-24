@@ -61,6 +61,9 @@ fun MorePage(model: AppModel, state: UiState) {
             val columns = (maxWidth / 165.dp).toInt().coerceIn(2, 5)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val connected = state.link == LinkState.CONNECTED
+                val links by model.hub.links.collectAsStateWithLifecycle()
+                val patient by model.hub.settings.collectAsStateWithLifecycle()
+                val folder = rememberFolderSending(model, links.find { it.id == state.pc?.id })
                 Cells(listOf(
                     Tool(R.drawable.ic_deck, Hue.PETROL, R.string.commands, R.string.deck_more, Screen.DECK),
                     // an older PC program knows nothing about it
@@ -68,9 +71,10 @@ fun MorePage(model: AppModel, state: UiState) {
                     Tool(R.drawable.ic_pen, Hue.BLUE, R.string.tablet, R.string.tablet_more, Screen.TABLET),
                     Tool(R.drawable.ic_game, Hue.ROSE, R.string.gamepad, R.string.gamepad_more, Screen.GAMEPAD),
                     Tool(R.drawable.ic_scan, Hue.VIOLET, R.string.scan, R.string.scan_more, Screen.SCAN),
+                    Tool(R.drawable.ic_folder, Hue.PETROL, R.string.send_folder, R.string.send_folder_more, null, alone = patient.waitFor != 0),
                     Tool(R.drawable.ic_note, Hue.AMBER, R.string.notes, R.string.notes_more, Screen.NOTES, alone = true),
                     Tool(R.drawable.ic_clock, Hue.MOSS, R.string.desk, R.string.desk_more, Screen.DESK, alone = true),
-                ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool, connected || tool.alone, modifier) { model.show(tool.screen) } }
+                ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool, connected || tool.alone, modifier) { if (tool.screen != null) model.show(tool.screen) else folder() } }
                 Section(R.string.settings)
                 val s = state.settings
                 val switch = @Composable { on: Boolean -> stringResource(if (on) R.string.set_lock_on else R.string.set_lock_off) }
@@ -101,8 +105,8 @@ fun MorePage(model: AppModel, state: UiState) {
     }
 }
 
-/** One that works [alone] needs no PC at the moment. */
-private class Tool(val icon: Int, val hue: Hue, val title: Int, val more: Int, val screen: Screen, val alone: Boolean = false)
+/** One that works [alone] needs no PC at the moment. The one without a screen sends a folder. */
+private class Tool(val icon: Int, val hue: Hue, val title: Int, val more: Int, val screen: Screen?, val alone: Boolean = false)
 private class Card(val motif: Motif, val title: Int, val screen: Screen, val state: @Composable () -> String?)
 
 /** Rows of equally wide cells, each row as high as its highest one. */

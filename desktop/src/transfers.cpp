@@ -176,7 +176,18 @@ QString Transfer::title() const
     const QStringList &names = m_job->names;
     if (!m_job->body.isEmpty())
         return names.value(0);
-    return names.size() == 1 ? names.first().section(u'/', -1) : tr("%n files", nullptr, static_cast<int>(names.size()));
+    if (names.size() == 1)
+        return names.first().section(u'/', -1);
+    const QString folder = this->folder();
+    return folder.isEmpty() ? tr("%n files", nullptr, static_cast<int>(names.size())) : folder;
+}
+
+QString Transfer::folder() const
+{
+    const QStringList &names = m_job->names;
+    const QString folder = names.value(0).section(u'/', 0, -2).section(u'/', 0, 0);
+    const bool all = names.size() > 1 && !folder.isEmpty() && std::ranges::all_of(names, [&folder](const QString &name) { return name.startsWith(folder + u'/'); });
+    return all ? folder : QString();
 }
 
 QString Transfer::state() const
@@ -636,6 +647,15 @@ void Transfers::chooseFiles()
     dialog->open();
 }
 
+void Transfers::chooseFolder()
+{
+    auto *dialog = new QFileDialog(nullptr, tr("Send a folder to %1").arg(m_phone->name()), QDir::homePath());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setFileMode(QFileDialog::Directory);
+    connect(dialog, &QFileDialog::accepted, this, [this, dialog] { sendFiles(dialog->selectedUrls()); });
+    dialog->open();
+}
+
 void Transfers::clear()
 {
     for (QObject *object : std::exchange(m_list, {})) {
@@ -768,7 +788,7 @@ void Transfers::show(Transfer *transfer, bool quiet)
     const QStringList paths = transfer->paths();
     const QString folder = QFileInfo(transfer->entries().value(0)).path();
     Notifier::Note note{.id = noteOf(transfer),
-                        .title = paths.size() == 1 ? transfer->title() : tr("%n files received", nullptr, static_cast<int>(paths.size())),
+                        .title = paths.size() == 1 || !transfer->folder().isEmpty() ? transfer->title() : tr("%n files received", nullptr, static_cast<int>(paths.size())),
                         .body = quiet ? tr("Saved in %1").arg(QDir(folder).dirName()) : tr("From %1, saved in %2").arg(m_phone->name(), QDir(folder).dirName()),
                         .actions = {{QStringLiteral("default"), tr("Open")}, {QStringLiteral("open"), tr("Open")}},
                         .transient = quiet};

@@ -28,6 +28,7 @@ import net.devemperor.symbolon.Notes
 import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.net.Message
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Something on the PC that plays music or a video. Times are milliseconds. */
@@ -55,7 +56,10 @@ data class Player(
 /** A loudspeaker or headphone of the PC. */
 data class Output(val id: String, val name: String, val volume: Int, val muted: Boolean, val chosen: Boolean)
 
-data class Sound(val outputs: List<Output> = emptyList(), val microphone: Boolean? = null) {
+/** A program of the PC that plays something. */
+data class Program(val id: String, val name: String, val volume: Int, val muted: Boolean)
+
+data class Sound(val outputs: List<Output> = emptyList(), val microphone: Boolean? = null, val programs: List<Program> = emptyList()) {
     /** The one that is being used. */
     val output get() = outputs.firstOrNull { it.chosen } ?: outputs.firstOrNull()
 }
@@ -67,6 +71,8 @@ class Media(hub: Hub) : Feature(hub) {
     val sound = MutableStateFlow<Map<String, Sound>>(emptyMap())
     /** Covers by their name. */
     val covers = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
+    /** Of programs that play something. */
+    val icons = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -97,8 +103,18 @@ class Media(hub: Hub) : Feature(hub) {
                     Output(it.getString("id"), it.optString("name"), it.optInt("volume"), it.optBoolean("muted"), it.optBoolean("default"))
                 }
                 val microphone = if (message.body.has("microphoneMuted")) message.body.getBoolean("microphoneMuted") else null
-                sound.update { it + (pc.id to Sound(outputs, microphone)) }
+                // an older PC program says nothing about them
+                val playing = message.body.optJSONArray("programs") ?: JSONArray()
+                val programs = (0 until playing.length()).map(playing::getJSONObject).map {
+                    Program(it.getString("id"), it.optString("name"), it.optInt("volume"), it.optBoolean("muted"))
+                }
+                sound.update { it + (pc.id to Sound(outputs, microphone, programs)) }
                 main.post(::showSession)
+            }
+            "program-icon" -> {
+                val icon = Notifications.picture(message.blob, 96) ?: return true
+                icons.update { it + (message.text("id") to icon) }
+                return true
             }
             "phone-media-action" -> main.post { phoneAction(message.text("action"), message.body.optLong("value")) }
             else -> return false
@@ -132,6 +148,17 @@ class Media(hub: Hub) : Feature(hub) {
         sound.update { all ->
             val old = all[pc.id] ?: return@update all
             all + (pc.id to old.copy(outputs = old.outputs.map { if (it.id == output.id) it.copy(volume = volume ?: it.volume, muted = muted ?: it.muted) else it }))
+        }
+        pc.send("set-volume", body)
+    }
+
+    fun setVolume(pc: PcLink, program: Program, volume: Int? = null, muted: Boolean? = null) {
+        val body = JSONObject().put("program", program.id)
+        volume?.let { body.put("volume", it) }
+        muted?.let { body.put("muted", it) }
+        sound.update { all ->
+            val old = all[pc.id] ?: return@update all
+            all + (pc.id to old.copy(programs = old.programs.map { if (it.id == program.id) it.copy(volume = volume ?: it.volume, muted = muted ?: it.muted) else it }))
         }
         pc.send("set-volume", body)
     }

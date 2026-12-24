@@ -1,6 +1,9 @@
 #include "sound.h"
 
+#include <QBuffer>
+#include <QIcon>
 #include <QJsonArray>
+#include <QPixmap>
 #include <QProcess>
 
 #include <pulse/pulseaudio.h>
@@ -29,6 +32,32 @@ struct Survey {
     std::shared_ptr<Sound::State> state = std::make_shared<Sound::State>();
     std::function<void(std::shared_ptr<Sound::State>)> finished;
 };
+
+void addProgram(QList<Sound::Program> &programs, const pa_sink_input_info &stream)
+{
+    const auto said = [&stream](const char *key) { return QString::fromUtf8(pa_proplist_gets(stream.proplist, key)); };
+    // the short sounds of the desktop are no program
+    if (!stream.has_volume || said(PA_PROP_MEDIA_ROLE) == QLatin1String("event"))
+        return;
+    const QString binary = said(PA_PROP_APPLICATION_PROCESS_BINARY);
+    QString name = said(PA_PROP_APPLICATION_NAME);
+    if (name.isEmpty())
+        name = binary.isEmpty() ? QString::fromUtf8(stream.name) : binary;
+    if (name.isEmpty())
+        return;
+    const int volume = percent(pa_cvolume_max(&stream.volume));
+    const auto known = std::ranges::find(programs, name, &Sound::Program::id);
+    if (known != programs.end()) {
+        known->volume = std::max(known->volume, volume);
+        known->muted = known->muted && stream.mute != 0;
+        known->streams.append({stream.index, stream.volume.channels});
+        return;
+    }
+    QString icon = said(PA_PROP_APPLICATION_ICON_NAME);
+    if (icon.isEmpty())
+        icon = binary.isEmpty() ? name.toLower() : binary;
+    programs.append({name, name.left(1).toUpper() + name.mid(1), icon, volume, stream.mute != 0, {{stream.index, stream.volume.channels}}});
+}
 }  // namespace
 
 Sound::Sound(const Services &services, Phones *phones, QObject *parent) : QObject(parent), m_services(services), m_phones(phones)
@@ -39,7 +68,8 @@ Sound::Sound(const Services &services, Phones *phones, QObject *parent) : QObjec
         else
             start();
     });
-    connect(phones, &Phones::disconnected, this, [this] {
+    connect(phones, &Phones::disconnected, this, [this](const Phone *phone) {
+        m_shown.remove(phone->hexId());
         if (!m_phones->anyConnected())
             stop();
     });
@@ -68,6 +98,7 @@ void Sound::start()
         // the tests have loudspeakers of their own
         auto state = std::make_shared<State>();
         state->outputs = {{QStringLiteral("speakers"), QStringLiteral("Built-in speakers"), 40, false, 2}, {QStringLiteral("headphones"), QStringLiteral("Headphones"), 75, true, 2}};
+        state->programs = {{QStringLiteral("Firefox"), QStringLiteral("Firefox"), QStringLiteral("firefox"), 100, false, {}}, {QStringLiteral("spotify"), QStringLiteral("Spotify"), QStringLiteral("spotify"), 60, false, {}}};
         state->chosen = QStringLiteral("speakers");
         state->microphone = QStringLiteral("microphone");
         state->microphoneMuted = 0;
@@ -81,7 +112,7 @@ void Sound::start()
             const auto state = pa_context_get_state(context);
             if (state == PA_CONTEXT_READY) {
                 pa_context_set_subscribe_callback(context, [](pa_context *, pa_subscription_event_type_t, uint32_t, void *sound) { static_cast<Sound *>(sound)->refresh(); }, self);
-                done(pa_context_subscribe(context, static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_SOURCE | PA_SUBSCRIPTION_MASK_SERVER), nullptr, nullptr));
+                done(pa_context_subscribe(context, static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_SINK_INPUT | PA_SUBSCRIPTION_MASK_SOURCE | PA_SUBSCRIPTION_MASK_SERVER), nullptr, nullptr));
                 static_cast<Sound *>(self)->refresh();
             } else if (state == PA_CONTEXT_FAILED) {
                 // The sound server has been restarted, or there is none. Never at once: this can be called from start().
@@ -140,7 +171,7 @@ void Sound::refresh()
                     }
                     done(pa_context_get_source_info_by_name(
                         context, survey->state->microphone.toUtf8().constData(),
-                        [](pa_context *, const pa_source_info *source, int end, void *data) {
+                        [](pa_context *context, const pa_source_info *source, int end, void *data) {
                             auto *survey = static_cast<Survey *>(data);
                             if (end == 0) {
                                 // what the loudspeakers play counts as a source, too
@@ -148,8 +179,17 @@ void Sound::refresh()
                                     survey->state->microphoneMuted = source->mute != 0;
                                 return;
                             }
-                            survey->finished(survey->state);
-                            delete survey;
+                            done(pa_context_get_sink_input_info_list(
+                                context,
+                                [](pa_context *, const pa_sink_input_info *stream, int end, void *data) {
+                                    auto *survey = static_cast<Survey *>(data);
+                                    if (end == 0)
+                                        return addProgram(survey->state->programs, *stream);
+                                    std::ranges::sort(survey->state->programs, {}, &Sound::Program::name);
+                                    survey->finished(survey->state);
+                                    delete survey;
+                                },
+                                survey));
                         },
                         survey));
                 },
@@ -181,13 +221,68 @@ void Sound::tell(Phone *phone)
         outputs.append(QJsonObject{{QStringLiteral("id"), output.id}, {QStringLiteral("name"), output.name}, {QStringLiteral("volume"), output.volume},
                                    {QStringLiteral("muted"), output.muted}, {QStringLiteral("default"), output.id == m_state.chosen}});
     }
-    QJsonObject body{{QStringLiteral("outputs"), outputs}};
+    QJsonArray programs;
+    for (const Program &program : std::as_const(m_state.programs))
+        programs.append(QJsonObject{{QStringLiteral("id"), program.id}, {QStringLiteral("name"), program.name}, {QStringLiteral("volume"), program.volume}, {QStringLiteral("muted"), program.muted}});
+    QJsonObject body{{QStringLiteral("outputs"), outputs}, {QStringLiteral("programs"), programs}};
     if (m_state.microphoneMuted >= 0)
         body[QStringLiteral("microphoneMuted")] = m_state.microphoneMuted == 1;
     if (phone)
         phone->send(QStringLiteral("volume"), body);
     else
         m_phones->broadcast(QStringLiteral("volume"), body);
+    for (Phone *each : m_phones->all()) {
+        if (each->connected() && (!phone || phone == each))
+            showIcons(each);
+    }
+}
+
+// Once for each program, as long as the phone stays connected
+void Sound::showIcons(Phone *phone)
+{
+    QSet<QString> &shown = m_shown[phone->hexId()];
+    for (const Program &program : std::as_const(m_state.programs)) {
+        if (shown.contains(program.id))
+            continue;
+        shown.insert(program.id);
+        QIcon icon = QIcon::fromTheme(program.icon);
+        if (icon.isNull())
+            icon = QIcon::fromTheme(program.id.toLower());
+        const QPixmap picture = icon.pixmap(QSize(72, 72), 1.0);
+        QByteArray png;
+        QBuffer buffer(&png);
+        if (!picture.isNull() && buffer.open(QIODevice::WriteOnly) && picture.save(&buffer, "PNG"))
+            phone->send(QStringLiteral("program-icon"), {{QStringLiteral("id"), program.id}}, png);
+    }
+}
+
+void Sound::setProgram(const Message &message)
+{
+    const QJsonValue volume = message.body[QStringLiteral("volume")];
+    const QJsonValue muted = message.body[QStringLiteral("muted")];
+    const QString id = message.text("program");
+    if (m_services.dryRun) {
+        auto state = std::make_shared<State>(m_state);
+        for (Program &program : state->programs) {
+            if (program.id != id)
+                continue;
+            program.volume = volume.toInt(program.volume);
+            program.muted = muted.toBool(program.muted);
+        }
+        return deliver(state);
+    }
+    const auto program = std::ranges::find(m_state.programs, id, &Program::id);
+    if (program == m_state.programs.end())
+        return;
+    for (const auto &[stream, channels] : program->streams) {
+        if (volume.isDouble()) {
+            pa_cvolume all;
+            pa_cvolume_set(&all, channels, static_cast<pa_volume_t>(static_cast<uint64_t>(std::clamp(volume.toInt(), 0, 100)) * PA_VOLUME_NORM / 100));
+            done(pa_context_set_sink_input_volume(m_context, stream, &all, nullptr, nullptr));
+        }
+        if (muted.isBool())
+            done(pa_context_set_sink_input_mute(m_context, stream, muted.toBool(), nullptr, nullptr));
+    }
 }
 
 void Sound::set(const Message &message)
@@ -196,6 +291,9 @@ void Sound::set(const Message &message)
     const QJsonValue volume = message.body[QStringLiteral("volume")];
     const QJsonValue muted = message.body[QStringLiteral("muted")];
     const bool microphone = message.type() == QLatin1String("set-microphone");
+    const bool program = message.body.contains(QStringLiteral("program"));
+    if (m_services.dryRun && program)
+        return setProgram(message);
     if (m_services.dryRun) {
         auto state = std::make_shared<State>(m_state);
         if (microphone)
@@ -215,6 +313,8 @@ void Sound::set(const Message &message)
     const Locked lock(m_loop);
     if (pa_context_get_state(m_context) != PA_CONTEXT_READY)
         return;
+    if (program)
+        return setProgram(message);
     if (microphone) {
         done(pa_context_set_source_mute_by_name(m_context, m_state.microphone.toUtf8().constData(), muted.toBool(), nullptr, nullptr));
         return;

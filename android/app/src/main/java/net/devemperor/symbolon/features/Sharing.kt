@@ -15,6 +15,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.system.ErrnoException
@@ -51,6 +52,9 @@ import net.devemperor.symbolon.net.Message
 import net.devemperor.symbolon.net.SecureSocket
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** So many files of a folder are sent at once at most. */
+private const val MOST_FILES = 5000
 
 /** A transfer as the screens show it. */
 data class Transfer(
@@ -194,11 +198,36 @@ class Sharing(hub: Hub) : Feature(hub) {
         }.getOrNull()
     }
 
-    /** What this app has made itself: a photo or a scan. Blocks. */
-    fun sendOwn(pc: PcLink, files: List<File>) = send(pc, files.filter { it.length() > 0 }.map(::source), asked = asked.also { asked = null } == pc.id)
+    /** Everything in a folder the user has chosen, with the names of the folders. Blocks. */
+    fun openFolder(tree: Uri): List<Source> {
+        val found = ArrayList<Source>()
+        val resolver = context.contentResolver
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_LAST_MODIFIED)
+        fun name(id: String) = resolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, id), columns, null, null, null)?.use { if (it.moveToFirst()) it.getString(1) else null }
+        val top = DocumentsContract.getTreeDocumentId(tree)
+        val open = ArrayDeque(listOf(top to ((name(top) ?: "Folder").replace('/', ' ') + "/")))
+        while (open.isNotEmpty() && found.size < MOST_FILES) runCatching {
+            val (folder, path) = open.removeLast()
+            resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder), columns, null, null, null)?.use { cursor ->
+                while (cursor.moveToNext() && found.size < MOST_FILES) {
+                    val id = cursor.getString(0)
+                    val child = path + (cursor.getString(1) ?: continue).replace('/', ' ')
+                    if (cursor.getString(2) == Document.MIME_TYPE_DIR) open.addLast(id to "$child/")
+                    else runCatching {
+                        val file = resolver.openAssetFileDescriptor(DocumentsContract.buildDocumentUriUsingTree(tree, id), "r") ?: return@runCatching
+                        if (file.length >= 0) found += Source(child, file.length, cursor.getLong(3), file) else file.close()
+                    }
+                }
+            }
+        }
+        return found
+    }
 
-    private fun source(file: File) =
-        Source(file.name, file.length(), file.lastModified(), AssetFileDescriptor(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY), 0, file.length()))
+    /** What this app has made itself: a photo or a scan. Blocks. */
+    fun sendOwn(pc: PcLink, files: List<File>) = send(pc, files.filter { it.length() > 0 }.map { source(it) }, asked = asked.also { asked = null } == pc.id)
+
+    private fun source(file: File, name: String = file.name) =
+        Source(name, file.length(), file.lastModified(), AssetFileDescriptor(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY), 0, file.length()))
 
     /** The PC that waits for a photo or a scan. */
     @Volatile private var asked: String? = null
@@ -215,10 +244,15 @@ class Sharing(hub: Hub) : Feature(hub) {
         pc.send("picture-asked", JSONObject().put("how", how))
     }
 
+    /** What several files are called together: like the folder they are all in, if there is one. */
+    private fun titleOf(names: List<String>): String =
+        if (names.size == 1) names[0].substringAfterLast('/')
+        else names.map { it.substringBefore('/', "") }.distinct().singleOrNull()?.ifEmpty { null } ?: context.resources.getQuantityString(R.plurals.files, names.size, names.size)
+
     /** Sends files, or keeps them until the PC is back. Blocks while they are copied for that. */
     fun send(pc: PcLink, sources: List<Source>, asked: Boolean = false) {
         if (sources.isEmpty()) return toast(context.getString(R.string.files_unreadable))
-        val title = if (sources.size == 1) sources[0].name else context.resources.getQuantityString(R.plurals.files, sources.size, sources.size)
+        val title = titleOf(sources.map { it.name })
         val patient = hub.outbox.patient
         if (!pc.connected) {
             val kept = hub.outbox.keep(pc, title, sources)
@@ -233,8 +267,8 @@ class Sharing(hub: Hub) : Feature(hub) {
     }
 
     /** What has waited for the PC. Blocks until it is over. */
-    fun sendWaiting(pc: PcLink, item: Waiting, files: List<File>): End {
-        val sources = runCatching { files.map(::source) }.getOrElse { return End.REFUSED }
+    fun sendWaiting(pc: PcLink, item: Waiting, files: List<Pair<String, File>>): End {
+        val sources = runCatching { files.map { (name, file) -> source(file, name) } }.getOrElse { return End.REFUSED }
         val transfer = begin(Transfer(numbers.incrementAndGet(), item.title, false, sources.sumOf { it.size }), pc.pc.name)
         val end = run(transfer, item.tries + 1 < Waiting.MOST_TRIES) { write(pc, transfer, sources, asked = false, again = item.tries > 0) }
         sources.forEach(Source::close)
@@ -286,7 +320,7 @@ class Sharing(hub: Hub) : Feature(hub) {
         if (request.text("kind") != "files") return false
         val list = request.body.getJSONArray("files")
         val files = (0 until list.length()).map(list::getJSONObject)
-        val title = if (files.size == 1) files[0].getString("name").substringAfterLast('/') else context.resources.getQuantityString(R.plurals.files, files.size, files.size)
+        val title = titleOf(files.map { it.getString("name") })
         val transfer = begin(Transfer(numbers.incrementAndGet(), title, true, files.sumOf { it.getLong("size") }), pc.pc.name)
         val again = request.body.optBoolean("again")
         run(transfer, patient = false) {

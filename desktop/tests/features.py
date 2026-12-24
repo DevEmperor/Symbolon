@@ -1031,7 +1031,7 @@ def waiting(pc, phone, desktop):
     phone.close()
     until(lambda: not pc.read("phone", "connected"))
     expect(pc.command("send", "one.txt")[0] == 0 and pc.command("send", "trip")[0] == 0 and pc.command("open", "https://example.org/a/b")[0] == 0 and pc.command("text", "hello", "you")[0] == 0, "everything can be sent while the phone is away")
-    expect(states() == [(name, "waiting", "Waits for Test phone") for name in ("hello you", "https://example.org/a/b", "2 files", "one.txt")], f"and waits: {states()}")
+    expect(states() == [(name, "waiting", "Waits for Test phone") for name in ("hello you", "https://example.org/a/b", "trip", "one.txt")], f"and waits: {states()}")
     note = desktop.notifications.find("Test phone is not there")
     expect(note and "hello you is sent as soon as it is back" in note["body"], "a notification says so")
     desktop.notifications.press(note, "cancel")
@@ -2081,7 +2081,15 @@ def volume(pc, phone, desktop):
     phone.say("set-volume", id="headphones", default=True)
     expect([o["default"] for o in phone.wait("volume")[0]["outputs"]] == [False, True], "the other output")
     phone.say("set-microphone", muted=True)
-    expect(phone.wait("volume")[0]["microphoneMuted"], "the microphone")
+    body = phone.wait("volume")[0]
+    expect(body["microphoneMuted"], "the microphone")
+    expect([(p["name"], p["volume"], p["muted"]) for p in body["programs"]] == [("Firefox", 100, False), ("Spotify", 60, False)], "the programs that play something")
+    phone.say("set-volume", program="spotify", volume=25)
+    phone.say("set-volume", program="Firefox", muted=True)
+    phone.wait("volume")
+    expect([(p["volume"], p["muted"]) for p in phone.wait("volume")[0]["programs"]] == [(100, True), (25, False)], "each has a volume of its own")
+    phone.say("set-volume", program="gone", volume=25)
+    expect(phone.wait("volume", 0.4)[0] is None, "one that is gone changes nothing")
 
 
 def terminal_commands(pc, phone, desktop):

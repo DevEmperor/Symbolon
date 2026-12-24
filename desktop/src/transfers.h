@@ -62,6 +62,7 @@ public:
     Transfer(std::shared_ptr<TransferJob> job, QObject *parent);
 
     QString title() const;
+    QString folder() const;  // the one everything lies in, if there is one
     bool incoming() const { return m_job->incoming; }
     bool files() const { return m_job->body.isEmpty(); }
     bool quiet() const { return m_job->quiet; }
@@ -129,6 +130,7 @@ public:
     bool running() const;
     Q_INVOKABLE void sendFiles(const QList<QUrl> &files);
     Q_INVOKABLE void chooseFiles();
+    Q_INVOKABLE void chooseFolder();
     Q_INVOKABLE void clear();
     // Asks where something that has arrived shall lie, and moves it there.
     Q_INVOKABLE void saveAs(symbolon::Transfer *transfer);

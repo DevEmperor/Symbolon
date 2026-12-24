@@ -216,6 +216,10 @@
     <string name="remote_volume">Volume</string>
     <string name="remote_unmute">Sound on</string>
     <string name="remote_outputs">Speakers and microphone</string>
+    <string name="remote_programs">Programs</string>
+    <string name="remote_program_volume">Volume of %s</string>
+    <string name="remote_program_mute">Mute %s</string>
+    <string name="remote_program_unmute">Turn on the sound of %s</string>
     <string name="remote_microphone_off">Mute the microphone</string>
     <string name="remote_microphone_on">Turn the microphone on</string>
     <string name="remote_continue">Continue on this phone</string>
@@ -290,6 +294,8 @@
     <string name="undo">Undo</string>
     <string name="just_now">Just now</string>
     <string name="scan">Scan a document</string>
+    <string name="send_folder">Send a folder</string>
+    <string name="send_folder_more">With everything that is in it</string>
     <string name="scan_more">Straight and clean, as a PDF on the PC</string>
     <string name="tool_scan">Scan</string>
     <string name="tool_photo">Photo</string>

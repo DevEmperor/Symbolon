@@ -273,8 +273,15 @@ Item {
                         first: index === 0
                         last: index === quick.actions.length - 1
                         onClicked: what.run()
+                        TapHandler { enabled: index === 0; acceptedButtons: Qt.RightButton; onTapped: sendMenu.popup() }
                     }
                 }
+            }
+
+            PopupMenu {
+                id: sendMenu
+                PopupItem { text: "Send files"; iconName: "send"; onTriggered: page.phone.transfers.chooseFiles() }
+                PopupItem { text: "Send a folder"; iconName: "folder"; onTriggered: page.phone.transfers.chooseFolder() }
             }
 
             // --- the cards -----------------------------------------------------------------------------------

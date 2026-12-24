@@ -39,6 +39,19 @@ import net.devemperor.symbolon.UiState
 
 class Sending(val files: () -> Unit, val photos: () -> Unit, val camera: () -> Unit)
 
+/** Asks for a folder and sends it with everything in it. */
+@Composable
+fun rememberFolderSending(model: AppModel, link: PcLink?): () -> Unit {
+    val sharing = model.hub.sharing
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null && link != null) model.hub.scope.launch(Dispatchers.IO) { sharing.send(link, sharing.openFolder(tree)) }
+    }
+    return {
+        model.hub.lock.outing()
+        runCatching { folder.launch(null) }
+    }
+}
+
 /** The ways to choose something for the PC. */
 @Composable
 fun rememberSending(model: AppModel, link: PcLink): Sending {

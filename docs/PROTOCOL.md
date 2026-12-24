@@ -203,7 +203,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, query |
 | `call-log`, `face`, `dial` | before / number / number. Codes with `*` and `#` are only put into the phone app |
 | `apps`, `app-icons`, `app-start`, `app-page` | nothing / ids / id / id, what: info, remove |
-| `players`, `cover`, `volume` | what the PC plays, and its speakers |
+| `players`, `cover`, `volume` | what the PC plays, its speakers, and in `programs` the volume of each program (`set-volume` with `program` changes it) |
+| `program-icon` | id of such a program, with its icon as a PNG |
 | `phone-media-action` | action, value |
 | `commands` | the deck: `commands` with id, name, kind, ask, icon, hue and page, and `pages` with id and name. The PC does not say what a button does, only its kind: `command`, `keys`, `text`, `open`, `do`, `several` or `switch` |
 | `lit` | `on`: ids of the buttons that are switched on or whose thing is going on |
