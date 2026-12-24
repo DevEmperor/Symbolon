@@ -38,7 +38,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.devemperor.symbolon.Appearance
 import net.devemperor.symbolon.AppModel
-import net.devemperor.symbolon.BuildConfig
 import net.devemperor.symbolon.Permission
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.Screen
@@ -104,7 +103,11 @@ fun MorePage(model: AppModel, state: UiState) {
                 ), columns) { card, modifier -> SettingsCard(card, state, modifier) { model.show(card.screen) } }
             }
         }
-        Hint(stringResource(R.string.set_version, BuildConfig.VERSION_NAME), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 24.dp))
+        Section(R.string.set_app)
+        Group(Modifier.padding(bottom = 24.dp)) {
+            UpdateEntry(model)
+            Choice(R.string.set_updates, R.string.set_updates_more, state.settings.updates) { on -> model.change { it.copy(updates = on) } }
+        }
     }
 }
 

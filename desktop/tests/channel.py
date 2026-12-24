@@ -152,10 +152,10 @@ class Pc:
     def stop(self):
         self.process.terminate()
         code = self.process.wait(8)
-        with open(os.path.join(self.folder, "errors")) as file:
+        with open(os.path.join(self.folder, "errors"), errors="backslashreplace") as file:
             errors = [line for line in file.read().splitlines() if "QPlatformNative" not in line]
         print(*errors, sep="\n")
-        expect(not any("qrc:/" in line for line in errors), "the window has nothing to complain about")
+        expect(not any("qrc:/" in line or "\\x" in line for line in errors), "the window has nothing to complain about")
         return code
 
     def command(self, *arguments):

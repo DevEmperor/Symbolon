@@ -1,0 +1,88 @@
+package net.devemperor.symbolon.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.DateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
+import net.devemperor.symbolon.AppModel
+import net.devemperor.symbolon.R
+import net.devemperor.symbolon.features.Updates
+import net.devemperor.symbolon.features.Updates.State
+
+/** On the start page: only there while there is something new. */
+@Composable
+fun UpdateCard(model: AppModel) {
+    val now by model.hub.updates.now.collectAsStateWithLifecycle()
+    if (now.release != null) Group(Modifier.padding(top = 10.dp)) { UpdateLine(model.hub.updates, now) }
+}
+
+/** In the settings: also what the last look has found. */
+@Composable
+fun UpdateEntry(model: AppModel) {
+    val updates = model.hub.updates
+    val now by updates.now.collectAsStateWithLifecycle()
+    if (now.release != null || now.state == State.FAILED) return UpdateLine(updates, now)
+    val looked = updates.looked
+    val then = Instant.ofEpochMilli(looked).atZone(ZoneId.systemDefault()).toLocalDate()
+    Entry(
+        stringResource(R.string.set_version, net.devemperor.symbolon.BuildConfig.VERSION_NAME),
+        when {
+            now.state == State.LOOKING -> stringResource(R.string.update_looking)
+            looked == 0L -> stringResource(R.string.update_never)
+            then == LocalDate.now() -> stringResource(R.string.update_newest_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(looked)))
+            else -> stringResource(R.string.update_newest_on, then.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)))
+        },
+    ) { QuietButton(stringResource(R.string.update_check), enabled = now.state == State.IDLE) { updates.look() } }
+}
+
+/** A newer version: what is new in it, and the way to it. */
+@Composable
+private fun UpdateLine(updates: Updates, now: Updates.Now) = Row(Modifier.row().padding(14.dp), verticalAlignment = Alignment.Top) {
+    val version = now.release?.version.orEmpty()
+    val failed = now.state == State.FAILED
+    Plate(if (failed) R.drawable.ic_warning else R.drawable.ic_receive, tint = if (failed) colours.warn else colours.accent)
+    Column(Modifier.weight(1f).padding(start = 14.dp), Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(when (now.state) {
+            State.FAILED -> R.string.update_failed
+            State.LOADING -> R.string.update_loading
+            State.READY -> R.string.update_ready
+            State.INSTALLING -> R.string.update_installing
+            else -> R.string.update_there
+        }, version), fontSize = 16.sp, lineHeight = 21.sp)
+        val size = now.release?.size ?: 0
+        when (now.state) {
+            State.FAILED -> Hint(now.problem.orEmpty())
+            State.LOADING -> Hint(stringResource(R.string.update_loaded, megabytes(now.done), megabytes(size)))
+            State.READY -> Hint(stringResource(R.string.update_ready_more))
+            State.INSTALLING -> Hint(stringResource(R.string.update_installing_more))
+            else -> now.release?.notes?.forEach { Hint(it) }
+        }
+        if (now.state == State.LOADING) ProgressLine(now.done.toFloat() / size.coerceAtLeast(1), Modifier.fillMaxWidth().padding(top = 8.dp))
+        val button = Modifier.padding(top = 10.dp)
+        when (now.state) {
+            State.LOADING, State.READY -> QuietButton(stringResource(R.string.cancel), button) { updates.cancel() }
+            State.FAILED -> QuietButton(stringResource(R.string.try_again), button) { if (now.release != null) updates.update() else updates.look() }
+            State.IDLE, State.LOOKING -> MainButton(stringResource(R.string.update), button) { updates.update() }
+            State.INSTALLING -> {}
+        }
+    }
+}
+
+private fun megabytes(bytes: Long) = ((bytes + 500_000) / 1_000_000).toInt()

@@ -3919,7 +3919,7 @@ def updates(pc, phone, desktop):
     expect(state("state") == ("failed",) and "could not be reached" in pc.read("updater", "problem"), "it says when there is no answer")
 
     arguments = pc.folder + "/arguments"
-    newer = f"#!/bin/sh\n[ \"$1\" = --version ] && echo symbolon 99.1.0 && exit\nenv >'{arguments}.env'\nprintf '%s\\n' \"$@\" >'{arguments}.new'\nmv '{arguments}.new' '{arguments}'\n".encode()
+    newer = f"#!/bin/sh\n[ \"$1\" = --version ] && echo symbolon 99.1.0 && exit\nenv >'{arguments}.env'\nprintf '%s\\n' \"$@\" >'{arguments}.new'\nmv '{arguments}.new' '{arguments}'; exit\n".encode()
     notes = ["Rooms <b>with</b> a view", "Faster"]
     releases.publish("99.1.0", newer, notes=notes)
     asked = len(releases.asked)
@@ -3973,6 +3973,9 @@ def updates(pc, phone, desktop):
     pc.start()
     until(lambda: pc.read("app", "version"))
     expect(pc.read("installation", "settled"), "after the next start, it is still in its place")
+    pc.command("test-set", "updates", "false")
+    pc.command("test-set", "updates", "true")
+    expect(until(lambda: state("version") == ("99.1.0",)) and not desktop.notifications.find("is available"), "and the new version is not forgotten")
     pc.call("app", "leave")
     expect(pc.process.wait(8) == 0 and not os.path.exists(place) and not any(os.path.exists(data + menu) for menu in [*menus, "applications/net.devemperor.Symbolon.desktop"]), "removed, nothing of it is left")
     expect(os.path.exists(pc.folder + "/devices.json"), "except for the phones")

@@ -28,6 +28,7 @@ const QString kSystem;
 constexpr qint64 kDay = 24 * 60 * 60;
 constexpr qint64 kMostOfNews = 200'000;
 const auto kNote = QStringLiteral("update");
+const auto kTold = QStringLiteral("updateTold");
 
 View viewOf(const QByteArray &data) { return {reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())}; }
 }  // namespace
@@ -65,9 +66,11 @@ Updater::Updater(const Services &services, Around around, QObject *parent) : QOb
     }
 
     // a PC that sleeps in between does not count the time, so it looks at the clock
-    connect(&m_timer, &QTimer::timeout, this, [this] {
+    connect(&m_timer, &QTimer::timeout, this, [this, first = true]() mutable {
         m_timer.setInterval(30 * 60 * 1000);
-        if (m_services.settings->on("updates") && std::abs(QDateTime::currentSecsSinceEpoch() - looked()) >= kDay)
+        // one that was found before this start is still there
+        const bool known = std::exchange(first, false) && !m_release && newer(m_services.settings->value(kTold).toString(), QCoreApplication::applicationVersion());
+        if (m_services.settings->on("updates") && (known || std::abs(QDateTime::currentSecsSinceEpoch() - looked()) >= kDay))
             look(false);
     });
     connect(services.settings, &Settings::changed, this, [this](const QString &key) {
@@ -158,13 +161,15 @@ void Updater::arrived()
     if (newer(release->version, QCoreApplication::applicationVersion()))
         m_release = release;
     set({});
-    if (m_release && !asked && m_services.settings->value(QStringLiteral("updateTold")).toString() != m_release->version)
+    if (!m_release || m_services.settings->value(kTold).toString() == m_release->version)
+        return;
+    m_services.settings->set(kTold, m_release->version);
+    if (!asked)
         tell();
 }
 
 void Updater::tell()
 {
-    m_services.settings->set(QStringLiteral("updateTold"), m_release->version);
     Notifier::Note note;
     note.id = kNote;
     note.title = tr("Symbolon %1 is available").arg(m_release->version);

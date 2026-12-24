@@ -1,3 +1,7 @@
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.Signature
+import java.util.Base64
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -7,8 +11,8 @@ plugins {
 }
 
 // Phone app and PC program share one version: the VERSION file in the project folder.
-// versionCode = MAJOR*10000 + MINOR*100 + PATCH.
-val appVersionName = rootProject.file("../VERSION").readText().trim()
+// versionCode = MAJOR*10000 + MINOR*100 + PATCH. An older one, to try an update: -Psymbolon.version=0.1.0
+val appVersionName = providers.gradleProperty("symbolon.version").getOrElse(rootProject.file("../VERSION").readText().trim())
 val appVersionCode = appVersionName.split(".").map(String::toInt).let { (major, minor, patch) ->
     major * 10_000 + minor * 100 + patch
 }
@@ -37,6 +41,11 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
+
+        // where new versions are looked for. -Psymbolon.releases=http://10.0.2.2:8000 tries it with other ones
+        val releases = providers.gradleProperty("symbolon.releases").getOrElse("https://github.com/DevEmperor/Symbolon/releases")
+        buildConfigField("String", "RELEASES", "\"$releases\"")
+        manifestPlaceholders["cleartext"] = releases.startsWith("http:")
     }
 
     androidResources {
@@ -76,6 +85,25 @@ android {
         compose = true
         buildConfig = true
         aidl = true
+    }
+}
+
+// Signs the news of a release with the key that signs the app: -Psymbolon.news=FILE writes FILE.signed. See tools/release.py.
+tasks.register("signNews") {
+    val news = providers.gradleProperty("symbolon.news")
+    val key = keystoreProperties
+    val store = key?.let { keystoreFile!!.resolveSibling(it.getProperty("storeFile")) }
+    doLast {
+        checkNotNull(key) { "There is no release key: symbolon.keystore is missing in local.properties" }
+        val text = File(news.get()).readText()
+        val signature = Signature.getInstance("SHA256withRSA").run {
+            val keys = KeyStore.getInstance(store!!, key.getProperty("storePassword").toCharArray())
+            initSign(keys.getKey(key.getProperty("keyAlias"), key.getProperty("keyPassword").toCharArray()) as PrivateKey)
+            // the first line keeps the signature from being used for anything else
+            update("Symbolon release\n$text".toByteArray())
+            sign()
+        }
+        File(news.get() + ".signed").writeText(Base64.getEncoder().encodeToString(signature))
     }
 }
 

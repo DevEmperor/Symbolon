@@ -46,6 +46,7 @@ class LinkService : Service() {
     class Boot : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val hub = Hub.of(context)
+            if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) hub.updates.replaced()
             if (hub.settings.value.background && hub.links.value.isNotEmpty()) start(context)
         }
     }
@@ -95,11 +96,13 @@ object Notes {
     const val PC = "pc"
     const val MEDIA = "media"
     const val CASTS = "casts"
+    const val UPDATES = "updates"
 
     // Android tells what leads to the same screen apart only by these numbers, not by the page it asks for
     const val OPEN_MEDIA = 5
     const val OPEN_SLIDES = 6
     const val OPEN_PERMISSIONS = 7
+    const val OPEN_INSTALLER = 8
 
     fun createChannels(context: Context) {
         fun channel(id: String, name: Int, importance: Int, change: NotificationChannel.() -> Unit = {}) =
@@ -110,6 +113,7 @@ object Notes {
             channel(RECEIVED, R.string.channel_received, NotificationManager.IMPORTANCE_HIGH),
             channel(PC, R.string.channel_pc, NotificationManager.IMPORTANCE_DEFAULT),
             channel(MEDIA, R.string.channel_media, NotificationManager.IMPORTANCE_LOW) { setShowBadge(false) },
+            channel(UPDATES, R.string.channel_updates, NotificationManager.IMPORTANCE_LOW),
             // makes no sound, but does not lie folded up among the silent ones either: this is where one stops it
             channel(CASTS, R.string.channel_casts, NotificationManager.IMPORTANCE_DEFAULT) {
                 setSound(null, null)

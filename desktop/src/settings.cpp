@@ -53,7 +53,7 @@ const QVariantHash kDefaults = {
     // newer versions, see updater.h
     {QStringLiteral("updates"), true},                         // looks for them once a day
     {QStringLiteral("updatesLooked"), 0LL},                    // the last time
-    {QStringLiteral("updateTold"), QString()},                 // the version that a pop-up has announced already
+    {QStringLiteral("updateTold"), QString()},                 // the newest version the user has heard of
     {QStringLiteral("updatedFrom"), QString()},                // the old version, until the new one has started
     {QStringLiteral("settledAs"), QString()},                  // the version that has written the entries in the menus, see installation.h
     {QStringLiteral("settleAsked"), false},                    // whether it should

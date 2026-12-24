@@ -89,6 +89,8 @@ data class Settings(
     val deskSeconds: Boolean = false,
     /** As dim as possible while the room is dark. */
     val deskDim: Boolean = true,
+    /** Asks GitHub once a day whether there is a newer version. */
+    val updates: Boolean = true,
 ) {
     fun save(store: SharedPreferences) = store.edit {
         putString("theme", theme)
@@ -133,6 +135,7 @@ data class Settings(
         putBoolean("deskBlack", deskBlack)
         putBoolean("deskSeconds", deskSeconds)
         putBoolean("deskDim", deskDim)
+        putBoolean("updates", updates)
     }
 
     companion object {
@@ -180,6 +183,7 @@ data class Settings(
                 deskBlack = store.getBoolean("deskBlack", deskBlack),
                 deskSeconds = store.getBoolean("deskSeconds", deskSeconds),
                 deskDim = store.getBoolean("deskDim", deskDim),
+                updates = store.getBoolean("updates", updates),
             )
         }
     }

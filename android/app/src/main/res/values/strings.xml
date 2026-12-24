@@ -511,6 +511,7 @@
     <string name="channel_pc">Notifications of the PC</string>
     <string name="channel_media">Music and video of the PC</string>
     <string name="channel_casts">Screen, camera and microphone in use</string>
+    <string name="channel_updates">New versions of Symbolon</string>
     <string name="service_waiting">Waiting for the PC</string>
     <string name="service_connected">Connected to %1$s</string>
     <string name="ring_title">%1$s is looking for this phone</string>
@@ -653,6 +654,35 @@
     <string name="lock_set_up">Set up a screen lock</string>
     <string name="set_connection">Connection</string>
     <string name="set_version">Symbolon %1$s</string>
+
+    <!-- new versions -->
+    <string name="set_app">This app</string>
+    <string name="set_updates">Check for updates once a day</string>
+    <string name="set_updates_more">Asks GitHub for the newest version. Nothing is installed before you say so</string>
+    <string name="update">Update</string>
+    <string name="update_check">Check now</string>
+    <string name="update_never">Not checked for a newer version yet</string>
+    <string name="update_looking">Checking for a newer version</string>
+    <string name="update_newest_at">This was the newest version at %1$s</string>
+    <string name="update_newest_on">This was the newest version on %1$s</string>
+    <string name="update_there">Symbolon %1$s is available</string>
+    <string name="update_loading">Downloading Symbolon %1$s</string>
+    <string name="update_loaded">%1$d of %2$d MB</string>
+    <string name="update_ready">Symbolon %1$s is ready</string>
+    <string name="update_ready_more">It is installed as soon as nothing else is running</string>
+    <string name="update_installing">Installing Symbolon %1$s</string>
+    <string name="update_installing_more">The app closes for a moment</string>
+    <string name="update_failed">The update did not work</string>
+    <string name="update_question">Install Symbolon %1$s</string>
+    <string name="update_question_more">Android asks once more before it does</string>
+    <string name="update_done">Symbolon is now version %1$s</string>
+    <string name="update_done_more">The update is complete</string>
+    <string name="update_unreachable">GitHub could not be reached: %1$s</string>
+    <string name="update_interrupted">The download was interrupted: %1$s</string>
+    <string name="update_not_signed">The answer was not signed by the developer of Symbolon, so it is ignored</string>
+    <string name="update_wrong_file">The download is not the file that the developer of Symbolon has signed, so it was deleted</string>
+    <string name="update_refused">Android did not install it: %1$s</string>
+    <string name="update_blocked">This phone blocks apps from outside the store. On Samsung phones, that is the Auto Blocker in the security settings</string>
     <string name="set_reset">Reset this page</string>
     <string name="set_pointer_speed">Pointer speed</string>
     <string name="set_scroll_speed">Scrolling speed</string>

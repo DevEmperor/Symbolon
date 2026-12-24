@@ -96,6 +96,7 @@ fun HomePage(model: AppModel, state: UiState) {
     val pair: @Composable ColumnScope.() -> Unit = {
         Header(model, state, link, there)
         TheJoint(model, state, link, there)
+        UpdateCard(model)
         MissingPermissions(model)
     }
     val rest: @Composable ColumnScope.() -> Unit = {
