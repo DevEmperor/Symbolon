@@ -139,7 +139,8 @@ port 53317 (UDP and TCP) for LocalSend. A button on the page does that.
 
 ## How it looks
 
-Six themes, light and dark. Search with Ctrl+K in the PC program finds pages, settings and actions. A click on the tray icon
+Eight themes, light and dark. Each is one colour in different strengths: six ready ones, one takes the accent colour of the
+system, and one is a colour of your choice. The icon of the app has the same colour. Search with Ctrl+K in the PC program finds pages, settings and actions. A click on the tray icon
 opens a small panel. The start page can be arranged on both sides. On the phone there are widgets for tools, the clipboard, the
 deck, the music and the state of the PC.
 

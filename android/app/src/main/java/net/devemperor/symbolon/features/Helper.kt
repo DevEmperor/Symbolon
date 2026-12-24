@@ -51,8 +51,11 @@ class Helper(hub: Hub) : Feature(hub) {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.getStringExtra("secret") != secret) return
                 val binder = intent.extras?.getBinder("helper") ?: return
-                if (running.value?.asBinder() == binder) return
-                came(IHelper.Stub.asInterface(binder))
+                val now = running.value?.asBinder()
+                if (now == binder) return
+                val helper = IHelper.Stub.asInterface(binder)
+                // after an update, the old helper and the PC may both have started one
+                if (now?.pingBinder() == true) runCatching { helper.stop() } else came(helper)
             }
         }
         ContextCompat.registerReceiver(context, receiver, IntentFilter(HelperMain.HERE), HelperMain.RIGHT, work, ContextCompat.RECEIVER_EXPORTED)

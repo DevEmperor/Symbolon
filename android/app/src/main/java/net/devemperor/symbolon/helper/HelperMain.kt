@@ -89,6 +89,9 @@ object HelperMain {
     /** The app has been here at least once. */
     private var known = false
 
+    /** The next one is on its way, and one is enough. */
+    private var renewed = false
+
     private val displays = HashMap<Int, VirtualDisplay>()
 
     private val binder = object : IHelper.Stub() {
@@ -109,7 +112,10 @@ object HelperMain {
             }
         }
 
+        @Synchronized
         override fun renew(apk: String) {
+            if (renewed) return
+            renewed = true
             ProcessBuilder("setsid", "app_process", "/system/bin", HelperMain::class.java.name, secret).apply { environment()["CLASSPATH"] = apk }
                 .redirectErrorStream(true).redirectOutput(java.io.File("/dev/null")).start()
             stop()
