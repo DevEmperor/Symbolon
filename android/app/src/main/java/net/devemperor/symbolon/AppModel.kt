@@ -1,6 +1,7 @@
 package net.devemperor.symbolon
 
 import android.app.Application
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,24 +31,26 @@ enum class Screen(val parent: Screen? = null) {
     CONNECT(MAIN),
     /** After pairing. */
     PERMISSIONS(MAIN),
-    PC_FILES(MAIN),
     COMMAND(MAIN),
     TERMINAL(MAIN),
     TABLET(MAIN),
-    SETTINGS(MAIN),
-    SET_TOUCHPAD(SETTINGS),
-    SET_AIR(SETTINGS),
-    SET_CONNECTION(SETTINGS),
-    SET_FEATURES(SETTINGS),
-    SET_APPS(SET_FEATURES),
-    SET_PERMISSIONS(SETTINGS),
-    SET_LOCK(SETTINGS),
-    SET_WIDGETS(SETTINGS),
-    GESTURES(SETTINGS),
+    // the cards of the settings are on the page "More", and some of these pages are also opened from elsewhere
+    SET_LOOK(MAIN),
+    SET_TOUCHPAD(MAIN),
+    SET_AIR(MAIN),
+    SET_NOTICES(MAIN),
+    SET_APPS(SET_NOTICES),
+    SET_SHARING(MAIN),
+    SET_RIGHTS(MAIN),
+    SET_CONNECTION(MAIN),
+    SET_PERMISSIONS(MAIN),
+    SET_LOCK(MAIN),
+    SET_WIDGETS(MAIN),
+    GESTURES(SET_TOUCHPAD),
 }
 
-/** The entries of the bar on the main screen. */
-enum class Tab { TOUCHPAD, AIR, REMOTE, PC }
+/** The places of the main screen. Those that [steer] the PC have a bar of their own. */
+enum class Tab(val steer: Boolean = false) { HOME, FILES, MORE, TOUCHPAD(true), AIR(true), REMOTE(true) }
 
 /** A key like Ctrl: held for the next key, or until it is tapped again. */
 enum class Hold { OFF, ONCE, LOCKED }
@@ -58,7 +61,7 @@ data class UiState(
     val link: LinkState = LinkState.OFF,
     val roundTrip: Int? = null,
     val paused: Boolean = false,
-    val tab: Tab = Tab.TOUCHPAD,
+    val tab: Tab = Tab.HOME,
     val keyboard: Boolean = false,
     val holds: Map<Int, Hold> = emptyMap(),
     val settings: Settings = Settings(),
@@ -74,6 +77,8 @@ data class UiState(
     /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
     val steering get() = open && (screen == Screen.TABLET || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
     val stayOn get() = steering || open && (screen == Screen.MAIN && tab == Tab.REMOTE || screen == Screen.TERMINAL)
+    /** Whether there is something to go back to inside the app. */
+    val canGoBack get() = open && (keyboard || pc != null && (screen.parent != null || tab != Tab.HOME))
 }
 
 /** What the screens show and do. Pointer and keys go through [link], everything else through the [hub]. */
@@ -83,8 +88,14 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
     val link = Link(network, hub.phoneId, this)
 
     private val mutableState = MutableStateFlow(
-        UiState(screen = if (hub.pcs.value.isEmpty()) Screen.CONNECT else Screen.MAIN, pcs = hub.pcs.value, settings = hub.settings.value, open = hub.lock.isOpen),
+        UiState(screen = if (hub.pcs.value.isEmpty()) Screen.CONNECT else Screen.MAIN, pcs = hub.pcs.value, settings = hub.settings.value, open = hub.lock.isOpen, tab = firstTab()),
     )
+
+    private fun firstTab() = when (hub.settings.value.startWith) {
+        StartWith.HOME -> Tab.HOME
+        StartWith.TOUCHPAD -> Tab.TOUCHPAD
+        StartWith.LAST -> Tab.entries.find { it.name == hub.store.getString("lastTab", null) } ?: Tab.HOME
+    }
     val state: StateFlow<UiState> = mutableState
     val pairing = MutableStateFlow<Pairing?>(null)
 
@@ -205,12 +216,19 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
 
     fun back() {
         if (state.value.keyboard) return setKeyboard(false)
-        state.value.screen.parent?.let(::show)
+        if (state.value.screen == Screen.MAIN) setTab(Tab.HOME) else state.value.screen.parent?.let(::show)
     }
 
     fun setTab(tab: Tab) {
         if (state.value.keyboard && tab != Tab.TOUCHPAD && tab != Tab.AIR) setKeyboard(false)
         mutableState.update { it.copy(tab = tab) }
+        hub.store.edit { putString("lastTab", tab.name) }
+    }
+
+    /** A place of the main screen, from any page. */
+    fun open(tab: Tab) {
+        show(Screen.MAIN)
+        setTab(tab)
     }
 
     fun setKeyboard(open: Boolean) {

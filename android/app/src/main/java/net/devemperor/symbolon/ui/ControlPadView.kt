@@ -15,6 +15,7 @@ import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import androidx.compose.ui.graphics.toArgb
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -142,6 +143,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         right.set(w - side, h - buttons, w.toFloat(), h.toFloat())
         touchpad.width = surface.width() / pixelsPerMmX
         touchpad.height = surface.height() / pixelsPerMmY
+        fitDots()
         // swiping in from the side must move the pointer, not leave the app
         systemGestureExclusionRects = listOf(Rect(0, 0, w, h))
     }
@@ -385,17 +387,62 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(0f, 0f, 64 * dp, intArrayOf(0x3ce5484d, 0x14e5484d, 0), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = resources.getFont(R.font.commissioner)
+    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2.2f * dp
+    }
+    /** x, y, x, y … of the pattern on the surface. */
+    private var dots = FloatArray(0)
+
+    private var text = 0
+    private var dim = 0
+    private var rest = 0
+    private var tile = 0
+    private var card = 0
+    private var accent = 0
+    private var strong = 0
+
+    var colours: Colours? = null
+        set(value) {
+            if (field === value || value == null) return
+            field = value
+            text = value.text.toArgb()
+            dim = value.dim.toArgb()
+            rest = value.edge.toArgb()
+            tile = value.key.toArgb()
+            card = value.card.toArgb()
+            accent = value.accent.toArgb()
+            strong = value.fill.toArgb()
+            dotPaint.color = value.edge.copy(alpha = 0.55f).toArgb()
+            glowPaint.shader = RadialGradient(0f, 0f, 64 * dp, intArrayOf(value.accent.copy(alpha = 0.26f).toArgb(), value.accent.copy(alpha = 0.09f).toArgb(), 0), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            invalidate()
+        }
+
+    private fun fitDots() {
+        val gap = 22 * dp
+        val columns = (surface.width() / gap).toInt() - 1
+        val rows = (surface.height() / gap).toInt() - 1
+        if (columns < 1 || rows < 1) {
+            dots = FloatArray(0)
+            return
+        }
+        val x = surface.centerX() - (columns - 1) * gap / 2
+        val y = surface.centerY() - (rows - 1) * gap / 2
+        dots = FloatArray(columns * rows * 2) { i -> if (i % 2 == 0) x + i / 2 % columns * gap else y + i / 2 / columns * gap }
     }
 
     override fun onDraw(canvas: Canvas) {
         val radius = 22 * dp
-        fill.color = Palette.SURFACE
+        fill.color = card
         canvas.drawRoundRect(surface, radius, radius, fill)
 
         if (airMode) drawAim(canvas, follows || glow.isNotEmpty())
+        else if (hints == null || glow.isNotEmpty()) canvas.drawPoints(dots, dotPaint)
         canvas.save()
         canvas.clipRect(surface)
         for (point in glow.values) {
@@ -409,10 +456,10 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         val y = if (airMode) surface.centerY() + aimRadius() + 40 * dp else surface.centerY()
         // only if both lines fit
         hints?.takeIf { glow.isEmpty() && y + 36 * dp * fontScale < surface.bottom }?.let { (first, second) ->
-            label.color = Palette.TEXT
+            label.color = text
             label.textSize = 17 * dp * fontScale
             canvas.drawText(first, surface.centerX(), y, label)
-            label.color = Palette.TEXT_DIM
+            label.color = dim
             label.textSize = 14 * dp * fontScale
             canvas.drawText(second, surface.centerX(), y + 24 * dp * fontScale, label)
         }
@@ -426,18 +473,18 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     private fun drawButton(canvas: Canvas, area: RectF, down: Boolean) {
         val radius = min(22 * dp, area.height() / 2)
-        fill.color = if (down) Palette.ACCENT_STRONG else Palette.RAISED
+        fill.color = if (down) strong else tile
         canvas.drawRoundRect(area, radius, radius, fill)
     }
 
     private fun drawWheel(canvas: Canvas) {
         val radius = min(22 * dp, wheel.height() / 2)
         val active = zones.containsValue(Zone.WHEEL)
-        fill.color = if (pressed[Button.MIDDLE]) Palette.ACCENT_STRONG else Palette.RAISED
+        fill.color = if (pressed[Button.MIDDLE]) strong else tile
         canvas.drawRoundRect(wheel, radius, radius, fill)
         // three notches that turn along with the finger
         line.strokeWidth = 2.5f * dp
-        line.color = if (active) Palette.ACCENT else Palette.TEXT_FAINT
+        line.color = if (active) accent else rest
         val gap = 9 * dp
         val shift = if (active) ((wheelY % gap) + gap) % gap - gap / 2 else 0f
         for (i in -1..1) {
@@ -453,7 +500,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         val y = surface.centerY()
         val r = aimRadius()
         line.strokeWidth = 2.5f * dp
-        line.color = if (aiming) Palette.ACCENT else Palette.TEXT_FAINT
+        line.color = if (aiming) accent else rest
         canvas.drawCircle(x, y, r, line)
         for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f)) {
             canvas.drawLine(x + dx * r * 0.72f, y + dy * r * 0.72f, x + dx * r * 1.28f, y + dy * r * 1.28f, line)

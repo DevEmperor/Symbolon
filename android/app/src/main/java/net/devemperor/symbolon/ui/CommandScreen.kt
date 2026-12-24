@@ -1,21 +1,29 @@
 package net.devemperor.symbolon.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,10 +38,10 @@ fun CommandScreen(model: AppModel, state: UiState) {
     val run by control.run.collectAsStateWithLifecycle()
     val all by control.commands.collectAsStateWithLifecycle()
     val now = run ?: return
-    val name = all[state.pc?.id]?.find { it.id == now.command }?.name.orEmpty()
+    val command = all[state.pc?.id]?.find { it.id == now.command }
     val code = now.code
     val stop: @Composable () -> Unit = {
-        TextButton(onClick = { model.hub.link(state.pc?.id)?.let(control::stop) }) { Text(stringResource(R.string.command_stop)) }
+        QuietButton(stringResource(R.string.command_stop), Modifier.padding(end = 12.dp), R.drawable.ic_stop, ground = colours.key) { model.hub.link(state.pc?.id)?.let(control::stop) }
     }
     // whoever is at the end sees what comes next
     val scroll = rememberScrollState()
@@ -43,17 +51,27 @@ fun CommandScreen(model: AppModel, state: UiState) {
         if (scroll.value >= end - 60) scroll.scrollTo(scroll.maxValue)
         end = scroll.maxValue
     }
-    Page(name, model::back, action = stop.takeIf { code == null }, scroll = scroll) {
-        if (now.text.isNotBlank()) SelectionContainer {
-            Text(now.text.trimEnd(), Modifier.padding(top = 10.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp)
+    Page(command?.name.orEmpty(), model::back, action = stop.takeIf { code == null }, scroll = scroll) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            when (code) {
+                null -> Box(Modifier.size(40.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(30.dp), colours.accent, 3.dp, colours.tile) }
+                0 -> Plate(R.drawable.ic_check, Hue.MOSS)
+                // a signal has ended it
+                -1 -> Plate(R.drawable.ic_stop, Hue.AMBER)
+                else -> Plate(R.drawable.ic_warning, Hue.ROSE)
+            }
+            Text(
+                when (code) {
+                    null -> stringResource(R.string.command_runs)
+                    0 -> stringResource(R.string.command_done)
+                    -1 -> stringResource(R.string.command_stopped)
+                    else -> stringResource(R.string.command_failed, code)
+                }, Modifier.padding(start = 14.dp), fontSize = 17.sp, fontWeight = FontWeight.Medium,
+            )
         }
-        val below = Modifier.padding(vertical = 14.dp)
-        when (code) {
-            null -> LinearProgressIndicator(below.fillMaxWidth())
-            0 -> Hint(stringResource(R.string.command_done), below)
-            // a signal has ended it
-            -1 -> Hint(stringResource(R.string.command_stopped), below)
-            else -> Hint(stringResource(R.string.command_failed, code), below)
+        // looks like a terminal in any theme
+        if (now.text.isNotBlank()) SelectionContainer(Modifier.fillMaxWidth().background(Color(Palette.TERMINAL_GROUND), RoundedCornerShape(16.dp)).padding(14.dp)) {
+            Text(now.text.trimEnd(), color = Color(Palette.TERMINAL_TEXT), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
 }

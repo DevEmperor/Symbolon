@@ -1,16 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="background">#0E0C0F</color>
-    <color name="accent">#E5484D</color>
-    <color name="text">#F1EFF1</color>
-    <color name="text_dim">#B3ADB4</color>
-    <style name="Theme.Symbolon" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Symbolon" parent="Ground">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
     <!-- for what appears over another app: the question where to send something, and reading the clipboard -->
-    <style name="Theme.Symbolon.Over" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Symbolon.Over" parent="Ground">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorAccent">@color/accent</item>

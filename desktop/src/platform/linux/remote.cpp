@@ -121,8 +121,11 @@ bool Remote::poke(const QStringList &words, bool call, QString &answer)
                     urls += QUrl::fromLocalFile(path);
                 values[k] = QVariant::fromValue(urls);
             }
-            values[k].convert(method.parameterMetaType(k));
-            given[k] = QGenericArgument(method.parameterMetaType(k).name(), values[k].constData());
+            // a method that takes any kind of value gets the variant itself
+            const bool any = method.parameterMetaType(k) == QMetaType::fromType<QVariant>();
+            if (!any)
+                values[k].convert(method.parameterMetaType(k));
+            given[k] = QGenericArgument(method.parameterMetaType(k).name(), any ? static_cast<const void *>(&values[k]) : values[k].constData());
         }
         return method.invoke(object, Qt::DirectConnection, given[0], given[1], given[2], given[3]);
     }

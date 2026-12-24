@@ -8,6 +8,7 @@ right as well: without that, programs take the font for one that exists in "Thin
 """
 
 import os
+import shutil
 import sys
 
 from fontTools import subset
@@ -44,6 +45,7 @@ def main(source):
     # the phone takes all weights out of one file, Qt only finds them in files of their own
     folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
     font.save(os.path.join(folder, "commissioner.ttf"))
+    shutil.copy(os.path.join(folder, "commissioner.ttf"), os.path.join(folder, "../../android/app/src/main/res/font"))
     for text in ("Regular", "Medium", "SemiBold"):
         single = instancer.instantiateVariableFont(TTFont(os.path.join(folder, "commissioner.ttf")), {"wght": WEIGHTS[text]})
         names = single["name"]

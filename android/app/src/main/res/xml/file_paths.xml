@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pictures from the PC's clipboard, for the app they are pasted into -->
 <paths>
+    <!-- Pictures from the PC's clipboard, for the app they are pasted into -->
     <cache-path name="clipboard" path="clipboard/" />
+    <!-- What the camera app has just taken for the PC -->
+    <cache-path name="photos" path="photos/" />
 </paths>

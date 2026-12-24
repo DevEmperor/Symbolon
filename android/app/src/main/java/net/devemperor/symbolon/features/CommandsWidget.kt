@@ -15,7 +15,7 @@ class CommandsWidget : PcWidget(R.string.commands, R.string.widget_description) 
     override fun draw(context: Context, hub: Hub, id: Int, width: Int, height: Int): RemoteViews {
         val link = hub.links.value.firstOrNull()
         val views = views(context, R.layout.widget_commands)
-        views.setOnClickPendingIntent(R.id.widget_title, open(context, "PC".takeIf { link != null }))
+        views.setOnClickPendingIntent(R.id.widget_title, open(context, "HOME".takeIf { link != null }))
         views.removeAllViews(R.id.widget_rows)
         views.setTextViewText(R.id.widget_title, link?.pc?.name ?: context.getString(R.string.app_name))
         val commands = link?.let { hub.pcControl.remembered(it.id) }.orEmpty()
@@ -39,7 +39,7 @@ class CommandsWidget : PcWidget(R.string.commands, R.string.widget_description) 
 
     /** One that wants to be confirmed asks on the page with the commands. */
     private fun ask(context: Context, command: PcCommand) = PendingIntent.getActivity(
-        context, 0, Intent(context, MainActivity::class.java).setData(Uri.fromParts("command", command.id, null)).putExtra("tab", "PC").putExtra("command", command.id)
+        context, 0, Intent(context, MainActivity::class.java).setData(Uri.fromParts("command", command.id, null)).putExtra("tab", "HOME").putExtra("command", command.id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )

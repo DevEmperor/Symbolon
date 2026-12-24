@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same for the dark -->
+<resources>
+    <color name="background">#14100F</color>
+    <color name="card">#201C1B</color>
+    <color name="press">#33FFFFFF</color>
+    <color name="accent">#FF817C</color>
+    <color name="text">#F2EDEB</color>
+    <color name="text_dim">#C3BEBC</color>
+    <style name="Ground" parent="android:Theme.Material.NoActionBar" />
+</resources>

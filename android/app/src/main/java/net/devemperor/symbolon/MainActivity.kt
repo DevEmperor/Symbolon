@@ -1,5 +1,6 @@
 package net.devemperor.symbolon
 
+import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -33,23 +35,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.devemperor.symbolon.core.Button
 import net.devemperor.symbolon.ui.AirSettings
 import net.devemperor.symbolon.ui.AppsScreen
+import net.devemperor.symbolon.ui.Bars
 import net.devemperor.symbolon.ui.CommandScreen
 import net.devemperor.symbolon.ui.ConnectScreen
 import net.devemperor.symbolon.ui.ConnectionSettings
 import net.devemperor.symbolon.ui.ControlPadView
-import net.devemperor.symbolon.ui.FeaturesScreen
 import net.devemperor.symbolon.ui.GesturesScreen
 import net.devemperor.symbolon.ui.LockScreen
 import net.devemperor.symbolon.ui.LockSettings
+import net.devemperor.symbolon.ui.LookSettings
 import net.devemperor.symbolon.ui.MainScreen
-import net.devemperor.symbolon.ui.PcFilesScreen
+import net.devemperor.symbolon.ui.NoticesSettings
 import net.devemperor.symbolon.ui.PermissionsScreen
-import net.devemperor.symbolon.ui.SettingsScreen
+import net.devemperor.symbolon.ui.RightsSettings
+import net.devemperor.symbolon.ui.SharingSettings
 import net.devemperor.symbolon.ui.SymbolonTheme
 import net.devemperor.symbolon.ui.TabletScreen
 import net.devemperor.symbolon.ui.TerminalScreen
 import net.devemperor.symbolon.ui.TouchpadSettings
 import net.devemperor.symbolon.ui.WidgetSettings
+import net.devemperor.symbolon.ui.colours
 
 /** For those who switched the vibrations off. */
 private object NoHaptics : HapticFeedback {
@@ -65,6 +70,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) follow(intent)
+        // without a veil behind the buttons of Android; whether they are light or dark is up to the theme
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
@@ -94,31 +100,49 @@ class MainActivity : ComponentActivity() {
             val touch = LocalHapticFeedback.current
             LaunchedEffect(state.settings.lock) { hideFromOverview(state.settings.lock) }
             LaunchedEffect(state.open) { sendClipboard() }
+            LaunchedEffect(state.settings.appearance) { tellAndroid(state.settings.appearance) }
             Drawn(state.open)
             SymbolonTheme {
+                val shells by model.hub.terminals.shells.collectAsStateWithLifecycle()
+                Bars(colours.dark || state.open && state.screen == Screen.TERMINAL && shells[state.pc?.id]?.allowed == true)
                 CompositionLocalProvider(LocalHapticFeedback provides if (state.settings.haptics) touch else NoHaptics) { Surface(Modifier.fillMaxSize()) {
                     if (!state.open) LockScreen(model) else pages.SaveableStateProvider(state.screen.name) { when (state.screen) {
                         Screen.CONNECT -> ConnectScreen(model, state)
                         Screen.MAIN -> MainScreen(model, state, onPad = { pad = it })
                         Screen.PERMISSIONS, Screen.SET_PERMISSIONS -> PermissionsScreen(model, state)
-                        Screen.PC_FILES -> PcFilesScreen(model, state)
                         Screen.COMMAND -> CommandScreen(model, state)
                         Screen.TERMINAL -> TerminalScreen(model, state)
                         Screen.TABLET -> TabletScreen(model, state)
-                        Screen.SET_FEATURES -> FeaturesScreen(model, state)
+                        Screen.SET_LOOK -> LookSettings(model, state)
+                        Screen.SET_NOTICES -> NoticesSettings(model, state)
                         Screen.SET_APPS -> AppsScreen(model)
-                        Screen.SETTINGS -> SettingsScreen(model, state)
+                        Screen.SET_SHARING -> SharingSettings(model, state)
+                        Screen.SET_RIGHTS -> RightsSettings(model, state)
                         Screen.SET_TOUCHPAD -> TouchpadSettings(model, state)
                         Screen.SET_AIR -> AirSettings(model, state)
                         Screen.SET_CONNECTION -> ConnectionSettings(model, state)
                         Screen.SET_LOCK -> LockSettings(model, state)
-                        Screen.SET_WIDGETS -> WidgetSettings(model)
+                        Screen.SET_WIDGETS -> WidgetSettings(model, state)
                         Screen.GESTURES -> GesturesScreen(model)
                     } }
                 } }
-                BackHandler(enabled = state.open && (state.keyboard || state.screen.parent != null && state.pc != null)) { model.back() }
+                BackHandler(enabled = state.canGoBack) { model.back() }
             }
         }
+    }
+
+    /** So that already the first picture of the app is as light or as dark as the app itself. */
+    private fun tellAndroid(appearance: Appearance) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val mode = when (appearance) {
+            Appearance.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+            Appearance.DARK -> UiModeManager.MODE_NIGHT_YES
+            Appearance.LIGHT -> UiModeManager.MODE_NIGHT_NO
+        }
+        // Android remembers it, and every call may draw the widgets again
+        if (model.hub.store.getInt("nightMode", UiModeManager.MODE_NIGHT_AUTO) == mode) return
+        getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
+        model.hub.store.edit { putInt("nightMode", mode) }
     }
 
     // --- app lock -------------------------------------------------------------------------------------------

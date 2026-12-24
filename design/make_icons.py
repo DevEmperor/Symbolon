@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Draws the line icons that the PC and the phone share: one list, SVG for the one, vector drawables for the other.
 
-All of them live on a grid of 24, with lines of 1.8 and round ends. Older icons that exist only on one side are left alone.
+All of them live on a grid of 24, with lines of 1.8 and round ends. Older icons of the PC were drawn by hand; the phone gets
+them as well.
 
     ./design/make_icons.py
 """
@@ -96,7 +97,18 @@ ICONS = {
     "archive": box(3, 4, 18, 5, 1.6) + "M5 9v8.800A2.200 2.200 0 0 0 7.200 20h9.600a2.200 2.200 0 0 0 2.200-2.200V9M10 13h4",
     "alarm": circle(12, 13, 7.3) + "M12 9.200V13l2.500 1.600M4 4.800L6.500 2.800M20 4.800l-2.500-2",
     "smile": circle(12, 12, 8.8) + "M8.500 14.200a4.400 4.400 0 0 0 7 0M9 9.700h.01M15 9.700h.01",
-    "extension": "M9.500 5.500a2 2 0 1 1 4 0V7h3.300A1.700 1.700 0 0 1 18.500 8.700V12H20a2 2 0 1 1 0 4h-1.500v3.300a1.700 1.700 0 0 1-1.700 1.700H13v-1.500a2 2 0 1 0-4 0V21H5.200a1.700 1.700 0 0 1-1.700-1.700V15.500H5a2 2 0 1 0 0-4H3.500V8.700A1.700 1.700 0 0 1 5.200 7h4.300z",
+    # steering
+    "up": "M6 14.500l6-6 6 6",
+    "left": "M14.500 6l-6 6 6 6",
+    "enter": "M19.500 6v4.500a3 3 0 0 1-3 3H5M9 9.500l-4 4 4 4",
+    "backspace": "M8.700 5.500h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-10L3.300 12zM11.500 9.700l4.600 4.600M16.100 9.700l-4.600 4.600",
+    "air": "M9.300 4.600l6.600-1.200a1.900 1.900 0 0 1 2.200 1.500l1.900 10.700a1.900 1.900 0 0 1-1.500 2.200l-6.600 1.200a1.900 1.900 0 0 1-2.200-1.500L7.800 6.800a1.900 1.900 0 0 1 1.500-2.200zM4.700 9.500a9 9 0 0 0 .6 8M2.200 11a9 9 0 0 0 .3 5",
+    "remote": box(7, 2.8, 10, 18.4, 3) + circle(12, 8.6, 2.5) + "M10 14.500h.01M14 14.500h.01M10 17.500h.01M14 17.500h.01",
+    "pen": "M4.500 19.500l1.200-4.600L16.600 4a2 2 0 0 1 2.800 0l.6.6a2 2 0 0 1 0 2.800L9.100 18.300zM14.500 6.200l3.300 3.300M13 20.300h7",
+    "finger": "M9 11.500V5.300a1.700 1.700 0 0 1 3.400 0v5.200l4.700 1a2.300 2.300 0 0 1 1.800 2.500l-.5 4a3 3 0 0 1-3 2.700h-3.300a3 3 0 0 1-2.300-1.100l-4-4.900a1.500 1.500 0 0 1 2.200-2zM5.800 7.500a5 5 0 1 1 9.800 0",
+    "fingerprint": "M6 7.300a8 8 0 0 1 12.200.4M4.400 13.500a8 8 0 0 1 .4-3.700M19.700 11a20 20 0 0 1-.3 6M7.300 17.700c.7-1.800.9-3.700.7-5.700a4 4 0 0 1 8-.4c.2 3-.2 5.900-1.200 8.700M12 12c.2 3-.3 5.800-1.500 8.400",
+    "widgets": box(3.5, 3.5, 7, 11, 1.8) + box(13.5, 3.5, 7, 5, 1.8) + box(13.5, 11.5, 7, 9, 1.8) + box(3.5, 17.5, 7, 3, 1.4),
+    "extension":"M9.500 5.500a2 2 0 1 1 4 0V7h3.300A1.700 1.700 0 0 1 18.500 8.700V12H20a2 2 0 1 1 0 4h-1.500v3.300a1.700 1.700 0 0 1-1.700 1.700H13v-1.500a2 2 0 1 0-4 0V21H5.200a1.700 1.700 0 0 1-1.700-1.700V15.500H5a2 2 0 1 0 0-4H3.500V8.700A1.700 1.700 0 0 1 5.200 7h4.300z",
 }
 
 
@@ -104,20 +116,45 @@ def tidy(path):
     return re.sub(r"(\.\d*?)0+(?=\D|$)", lambda m: m.group(1) if m.group(1) != "." else "", path)
 
 
+def drawn(svg):
+    """The path of an icon that was drawn by hand on the PC side: its rectangles, circles and paths in one."""
+    result = ""
+    for kind, attributes in re.findall(r"<(rect|circle|path) ([^>]*)/>", svg):
+        get = dict(re.findall(r'([\w-]+)="([^"]*)"', attributes))
+        number = {key: float(value) for key, value in get.items() if re.fullmatch(r"-?[\d.]+", value)}
+        if kind == "rect":
+            result += box(number["x"], number["y"], number["width"], number["height"], number.get("rx", 0))
+        elif kind == "circle":
+            result += circle(number["cx"], number["cy"], number["r"])
+        else:
+            # a small letter at the beginning counts from the point before it, which here must be the corner
+            result += get["d"] if get["d"][0] == "M" else "M0 0" + get["d"]
+    return result
+
+
 def main():
     svg = os.path.join(HERE, "../desktop/icons")
     xml = os.path.join(HERE, "../android/app/src/main/res/drawable")
+
+    def vector(name, path):
+        with open(os.path.join(xml, "ic_" + name.replace("-", "_") + ".xml"), "w") as file:
+            file.write('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" '
+                       'android:viewportWidth="24" android:viewportHeight="24">\n'
+                       f'    <path android:strokeColor="#fff" android:strokeWidth="{2.8 if name == "more" else 1.8}" android:strokeLineCap="round" android:strokeLineJoin="round" '
+                       f'android:pathData="{path}" />\n</vector>\n')
+
     for name, path in ICONS.items():
         path = tidy(path)
         with open(os.path.join(svg, name + ".svg"), "w") as file:
             file.write('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="1.8" '
                        f'stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>\n')
-        with open(os.path.join(xml, "ic_" + name.replace("-", "_") + ".xml"), "w") as file:
-            file.write('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" '
-                       'android:viewportWidth="24" android:viewportHeight="24">\n'
-                       '    <path android:strokeColor="#fff" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" '
-                       f'android:pathData="{path}" />\n</vector>\n')
-    print(len(ICONS), "icons")
+        vector(name, path)
+    others = [name[:-4] for name in sorted(os.listdir(svg)) if name.endswith(".svg") and name[:-4] not in ICONS]
+    # the media buttons of the phone are filled, because they also stand in the notifications and widgets
+    for name in set(others) - {"play", "pause", "next", "previous"}:
+        with open(os.path.join(svg, name + ".svg")) as file:
+            vector(name, drawn(file.read()))
+    print(len(ICONS), "icons for both,", len(others), "taken over from the PC")
 
 
 if __name__ == "__main__":

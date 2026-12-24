@@ -141,7 +141,7 @@ class PcStateWidget : PcWidget(R.string.tab_pc, R.string.widget_pc_more) {
         val views = views(context, R.layout.widget_pc)
         views.setTextViewText(R.id.widget_title, link?.pc?.name ?: context.getString(R.string.app_name))
         views.setTextViewText(R.id.widget_state, state(context, hub, link))
-        views.setOnClickPendingIntent(R.id.widget_head, open(context, "PC".takeIf { link != null }))
+        views.setOnClickPendingIntent(R.id.widget_head, open(context, "HOME".takeIf { link != null }))
         views.removeAllViews(R.id.widget_rows)
         val tools = tools(hub, link).take((width - 12) / 62)
         val room = height >= 104 && tools.isNotEmpty()

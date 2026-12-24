@@ -4,6 +4,7 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -39,13 +40,17 @@ enum class Permission(val key: String, val title: Int, val reason: Int, val runt
         if (Build.VERSION.SDK_INT < 30) listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE) else emptyList(),
     ),
     OVERLAY("overlay", R.string.permission_overlay, R.string.permission_overlay_why),
-    CONTROL("control", R.string.permission_control, R.string.permission_control_why);
+    CONTROL("control", R.string.permission_control, R.string.permission_control_why),
+    QUIET("quiet", R.string.permission_quiet, R.string.permission_quiet_why),
+    SETTINGS("settings", R.string.permission_settings, R.string.permission_settings_why);
 
     @SuppressLint("NewApi")
     fun granted(context: Context): Boolean = when {
         this == BATTERY -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         this == OVERLAY -> SystemSettings.canDrawOverlays(context)
         this == NOTIFY -> NotificationManagerCompat.from(context).areNotificationsEnabled()
+        this == QUIET -> context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+        this == SETTINGS -> SystemSettings.System.canWrite(context)
         this == NOTIFICATIONS -> Notifications.allowed(context)
         this == CONTROL -> context.getSystemService(AccessibilityManager::class.java)
             .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any { it.resolveInfo.serviceInfo.packageName == context.packageName }
@@ -60,6 +65,10 @@ enum class Permission(val key: String, val title: Int, val reason: Int, val runt
         return when (this) {
             BATTERY -> Intent(SystemSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)
             OVERLAY -> Intent(SystemSettings.ACTION_MANAGE_OVERLAY_PERMISSION, self)
+            SETTINGS -> Intent(SystemSettings.ACTION_MANAGE_WRITE_SETTINGS, self)
+            // the page of this app alone is only known by its name
+            QUIET -> Intent("android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS", self).takeIf { it.resolveActivity(context.packageManager) != null }
+                ?: Intent(SystemSettings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             NOTIFY -> Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)
             FILES -> if (Build.VERSION.SDK_INT >= 30) Intent(SystemSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, self) else appPage(context)
             NOTIFICATIONS -> {

@@ -11,15 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -36,8 +32,9 @@ import net.devemperor.symbolon.net.Wire
 @Composable
 fun TabletScreen(model: AppModel, state: UiState) = Box(Modifier.fillMaxSize().safeDrawingPadding()) {
     val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
+    val c = colours
     AndroidView(
-        { context -> TabletView(context, model.link) },
+        { context -> TabletView(context, model.link, c) },
         // beside the button if the phone lies on its side, below it if not
         if (isLandscape()) Modifier.fillMaxSize().padding(start = 10.dp, top = 8.dp, end = 58.dp, bottom = 8.dp)
         else Modifier.fillMaxSize().padding(start = 10.dp, top = 58.dp, end = 10.dp, bottom = 58.dp),
@@ -48,13 +45,11 @@ fun TabletScreen(model: AppModel, state: UiState) = Box(Modifier.fillMaxSize().s
         },
     )
     if (state.link != LinkState.CONNECTED) Hint(stringResource(R.string.not_connected), Modifier.align(Alignment.Center))
-    IconButton(model::back, Modifier.align(Alignment.TopEnd).padding(6.dp)) {
-        Icon(Icons.Outlined.Close, stringResource(R.string.tablet_close), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    IconAction(R.drawable.ic_close, stringResource(R.string.tablet_close), Modifier.align(Alignment.TopEnd).padding(6.dp), onClick = model::back)
 }
 
 @SuppressLint("ViewConstructor")
-private class TabletView(context: Context, private val link: Link) : View(context) {
+private class TabletView(context: Context, private val link: Link, colours: Colours) : View(context) {
     var enabledInput = true
     private val dp = resources.displayMetrics.density
     private val hint = context.getString(R.string.tablet_hint)
@@ -66,11 +61,12 @@ private class TabletView(context: Context, private val link: Link) : View(contex
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.2f * dp
-        color = 0xff3a353d.toInt()
+        color = colours.edge.toArgb()
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.SURFACE }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colours.pc.toArgb() }
     private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Palette.TEXT_DIM
+        color = colours.dim.toArgb()
+        typeface = resources.getFont(R.font.commissioner)
         textSize = 15 * resources.displayMetrics.scaledDensity
         textAlign = Paint.Align.CENTER
     }

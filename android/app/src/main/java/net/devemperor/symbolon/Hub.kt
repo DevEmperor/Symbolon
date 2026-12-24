@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import net.devemperor.symbolon.features.Calls
 import net.devemperor.symbolon.features.Clipboards
+import net.devemperor.symbolon.features.Controls
 import net.devemperor.symbolon.features.Files
 import net.devemperor.symbolon.features.Media
 import net.devemperor.symbolon.features.Messages
@@ -87,8 +88,9 @@ class Hub(val app: Application) {
     val pcControl = PcControl(this)
     val phoneControl = PhoneControl(this)
     val terminals = Terminals(this)
+    private val controls = Controls(this)
     private val features = listOf(
-        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl, terminals,
+        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls,
     )
 
     val lock = AppLock(this)
@@ -292,6 +294,7 @@ class Hub(val app: Application) {
             Widgets.refresh(app)
         }
         if (before.battery != settings.battery) status.switched()
+        if (before.switches != settings.switches) controls.switched()
         if (before.notifications != settings.notifications) notifications.switched()
         if (before.calls != settings.calls) calls.switched()
         if (before.phoneMedia != settings.phoneMedia || before.mediaNotification != settings.mediaNotification) media.switched()

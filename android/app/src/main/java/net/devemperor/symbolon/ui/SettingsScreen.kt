@@ -2,33 +2,23 @@ package net.devemperor.symbolon.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material.icons.outlined.Gesture
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.ScreenRotationAlt
-import androidx.compose.material.icons.outlined.SyncAlt
-import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,17 +26,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import net.devemperor.symbolon.Appearance
 import net.devemperor.symbolon.AppModel
-import net.devemperor.symbolon.BuildConfig
 import net.devemperor.symbolon.Permission
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.Settings
+import net.devemperor.symbolon.StartWith
 import net.devemperor.symbolon.UiState
 import net.devemperor.symbolon.features.ToolsWidget
 import net.devemperor.symbolon.features.WidgetActivity
@@ -54,53 +47,86 @@ import net.devemperor.symbolon.features.Widgets
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Pc
 
-@Composable
-fun SettingsScreen(model: AppModel, state: UiState) = Page(stringResource(R.string.settings), model::back) {
-    Entry(stringResource(R.string.set_touchpad), stringResource(R.string.set_touchpad_more), Icons.Outlined.TouchApp, onClick = { model.show(Screen.SET_TOUCHPAD) })
-    Entry(stringResource(R.string.set_air), stringResource(R.string.set_air_more), Icons.Outlined.ScreenRotationAlt, onClick = { model.show(Screen.SET_AIR) })
-    Entry(stringResource(R.string.set_gestures), stringResource(R.string.set_gestures_more), Icons.Outlined.Gesture, onClick = { model.show(Screen.GESTURES) })
-    Entry(stringResource(R.string.set_features), stringResource(R.string.set_features_more), Icons.Outlined.SyncAlt, onClick = { model.show(Screen.SET_FEATURES) })
-    Entry(stringResource(R.string.set_connection), state.pc?.name, Icons.Outlined.Wifi, onClick = { model.show(Screen.SET_CONNECTION) })
-    Entry(stringResource(R.string.set_lock), stringResource(if (state.settings.lock) R.string.set_lock_on else R.string.set_lock_off), Icons.Outlined.Lock, onClick = { model.show(Screen.SET_LOCK) })
-    Entry(stringResource(R.string.set_widgets), stringResource(R.string.set_widgets_more), Icons.Outlined.Widgets, onClick = { model.show(Screen.SET_WIDGETS) })
-    val context = LocalContext.current
-    val missing =Permission.entries.count { !it.granted(context) }
-    Entry(
-        stringResource(R.string.set_permissions), if (missing == 0) stringResource(R.string.set_permissions_all) else pluralStringResource(R.plurals.set_permissions_missing, missing, missing),
-        Icons.Outlined.VerifiedUser, onClick = { model.show(Screen.SET_PERMISSIONS) },
-    )
-    Spacer(Modifier.height(20.dp))
-    Hint(stringResource(R.string.set_version, BuildConfig.VERSION_NAME))
-}
+// --- look ---------------------------------------------------------------------------------------------------
 
-/** Not everybody knows where Android hides them. */
 @Composable
-fun WidgetSettings(model: AppModel) = Page(stringResource(R.string.set_widgets), model::back) {
+fun LookSettings(model: AppModel, state: UiState) {
+    val s = state.settings
+    val change = model::change
     val context = LocalContext.current
-    val manager = remember { AppWidgetManager.getInstance(context) }
-    // some home screens do not take them from an app
-    val direct = remember { manager?.isRequestPinAppWidgetSupported == true }
-    Hint(stringResource(if (direct) R.string.set_widgets_help else R.string.set_widgets_by_hand), Modifier.padding(bottom = 8.dp))
-    for (widget in Widgets.all) {
-        Entry(stringResource(widget.title), stringResource(widget.description), onClick = if (!direct) null else ({
-            // the home screen only asks for the tools by itself when the widget comes from its own list
-            manager.requestPinAppWidget(ComponentName(context, widget.javaClass), null, if (widget is ToolsWidget) WidgetActivity.after(context) else null)
-        }))
+    Page(stringResource(R.string.set_look), model::back) {
+        Joined(
+            listOf(
+                Triple(Appearance.SYSTEM, stringResource(R.string.look_system), R.drawable.ic_phone), Triple(Appearance.LIGHT, stringResource(R.string.look_light), R.drawable.ic_sun),
+                Triple(Appearance.DARK, stringResource(R.string.look_dark), R.drawable.ic_moon),
+            ), s.appearance, Modifier.fillMaxWidth(), colours.card,
+        ) { value -> change { it.copy(appearance = value) } }
+        Spacer(Modifier.height(14.dp))
+        BoxWithConstraints(Modifier.selectableGroup()) {
+            val columns = (maxWidth / 112.dp).toInt().coerceIn(2, 6)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (line in Theme.all(context).chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (theme in line) ThemeCard(theme, theme.id == s.theme, Modifier.weight(1f)) { change { it.copy(theme = theme.id) } }
+                    repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        Section(R.string.look_start)
+        Joined(
+            listOf(
+                Triple(StartWith.HOME, stringResource(R.string.place_home), R.drawable.ic_home), Triple(StartWith.TOUCHPAD, stringResource(R.string.tab_touchpad), R.drawable.ic_touchpad),
+                Triple(StartWith.LAST, stringResource(R.string.look_start_last), R.drawable.ic_history),
+            ), s.startWith, Modifier.fillMaxWidth(), colours.card,
+        ) { value -> change { it.copy(startWith = value) } }
+        Spacer(Modifier.height(16.dp))
+        Group { Choice(R.string.look_calm, R.string.look_calm_more, s.calm) { on -> change { it.copy(calm = on) } } }
     }
 }
+
+/** The start page in small, in the colours of a theme. */
+@Composable
+private fun ThemeCard(theme: Theme, chosen: Boolean, modifier: Modifier, onChoose: () -> Unit) {
+    val context = LocalContext.current
+    val dark = colours.dark
+    val c = remember(theme, dark) { theme.colours(dark, systemAccent(context)) }
+    val accent = colours.accent
+    Column(modifier.clip(RoundedCornerShape(18.dp)).selectable(chosen, role = Role.RadioButton, onClick = onChoose), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.fillMaxWidth().then(if (chosen) Modifier.border(2.5.dp, accent, RoundedCornerShape(18.dp)) else Modifier.border(1.dp, colours.line, RoundedCornerShape(18.dp)))
+                .padding(5.dp).clip(RoundedCornerShape(13.dp)).background(c.ground).padding(7.dp),
+            Arrangement.spacedBy(5.dp),
+        ) {
+            val shape = RoundedCornerShape(7.dp)
+            val tile = @Composable { colour: androidx.compose.ui.graphics.Color -> Box(Modifier.size(15.dp).background(colour, RoundedCornerShape(4.dp))) }
+            Column(Modifier.fillMaxWidth().background(c.pc, shape).padding(7.dp), Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth(0.6f).height(5.dp).background(c.pcMark, CircleShape))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { repeat(3) { tile(c.pcTile) } }
+            }
+            Row(Modifier.fillMaxWidth().background(c.phone, shape).padding(7.dp), Arrangement.spacedBy(5.dp)) { repeat(3) { tile(c.phoneTile) } }
+            Box(Modifier.fillMaxWidth().height(17.dp).background(c.fill, shape))
+        }
+        Text(theme.name, Modifier.padding(vertical = 7.dp), fontSize = 14.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium, color = if (chosen) accent else colours.text, maxLines = 1)
+    }
+}
+
+// --- steering -----------------------------------------------------------------------------------------------
 
 @Composable
 fun TouchpadSettings(model: AppModel, state: UiState) {
     val s = state.settings
     val change = model::change
     Page(stringResource(R.string.set_touchpad), model::back, { TryOut(model, state, false, it) }) {
-        Speed(R.string.set_pointer_speed, s.pointerSpeed) { value -> change { it.copy(pointerSpeed = value) } }
-        Speed(R.string.set_scroll_speed, s.scrollSpeed) { value -> change { it.copy(scrollSpeed = value) } }
-        Choice(R.string.set_scroll_natural, R.string.set_scroll_natural_more, s.scrollNatural) { on -> change { it.copy(scrollNatural = on) } }
-        Choice(R.string.set_tap, R.string.set_tap_more, s.tapToClick) { on -> change { it.copy(tapToClick = on) } }
-        Choice(R.string.set_haptics, null, s.haptics) { on -> change { it.copy(haptics = on) } }
-        Choice(R.string.set_volume_keys, R.string.set_volume_keys_more, s.volumeKeys) { on -> change { it.copy(volumeKeys = on) } }
+        Group {
+            Speed(R.string.set_pointer_speed, s.pointerSpeed) { value -> change { it.copy(pointerSpeed = value) } }
+            Speed(R.string.set_scroll_speed, s.scrollSpeed) { value -> change { it.copy(scrollSpeed = value) } }
+            Choice(R.string.set_scroll_natural, R.string.set_scroll_natural_more, s.scrollNatural) { on -> change { it.copy(scrollNatural = on) } }
+            Choice(R.string.set_tap, R.string.set_tap_more, s.tapToClick) { on -> change { it.copy(tapToClick = on) } }
+            Choice(R.string.set_haptics, null, s.haptics) { on -> change { it.copy(haptics = on) } }
+            Choice(R.string.set_volume_keys, R.string.set_volume_keys_more, s.volumeKeys) { on -> change { it.copy(volumeKeys = on) } }
+        }
         Reset(s, { it.copy(pointerSpeed = 1f, scrollSpeed = 1f, scrollNatural = true, tapToClick = true, haptics = true, volumeKeys = true) }, change)
+        Spacer(Modifier.height(10.dp))
+        Group { Entry(stringResource(R.string.set_gestures), stringResource(R.string.set_gestures_more), R.drawable.ic_finger, hue = Hue.BLUE, onClick = { model.show(Screen.GESTURES) }) { Ic(R.drawable.ic_forward, size = 20.dp) } }
     }
 }
 
@@ -109,9 +135,11 @@ fun AirSettings(model: AppModel, state: UiState) {
     val s = state.settings
     val change = model::change
     Page(stringResource(R.string.set_air), model::back, { TryOut(model, state, true, it) }) {
-        Speed(R.string.set_air_speed, s.airSpeed) { value -> change { it.copy(airSpeed = value) } }
-        Level(R.string.set_air_calm, R.string.set_air_calm_more, s.airCalm, 0f..1f, null) { value -> change { it.copy(airCalm = value) } }
-        Choice(R.string.set_air_hold, R.string.set_air_hold_more, s.airHold) { on -> change { it.copy(airHold = on) } }
+        Group {
+            Speed(R.string.set_air_speed, s.airSpeed) { value -> change { it.copy(airSpeed = value) } }
+            Level(R.string.set_air_calm, R.string.set_air_calm_more, s.airCalm, 0f..1f, null) { value -> change { it.copy(airCalm = value) } }
+            Choice(R.string.set_air_hold, R.string.set_air_hold_more, s.airHold) { on -> change { it.copy(airHold = on) } }
+        }
         Reset(s, { it.copy(airSpeed = 1f, airCalm = 0.5f, airHold = false) }, change)
     }
 }
@@ -119,108 +147,139 @@ fun AirSettings(model: AppModel, state: UiState) {
 /** Only there when something differs from the way it was. */
 @Composable
 private fun Reset(settings: Settings, normal: (Settings) -> Settings, change: ((Settings) -> Settings) -> Unit) {
-    if (normal(settings) != settings) TextButton(onClick = { change(normal) }, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.set_reset)) }
+    if (normal(settings) != settings) WordButton(stringResource(R.string.set_reset), Modifier.padding(top = 4.dp), R.drawable.ic_restore) { change(normal) }
 }
 
 /** The pointer can be tried without leaving the settings. */
 @Composable
 private fun TryOut(model: AppModel, state: UiState, air: Boolean, modifier: Modifier) {
     if (state.link == LinkState.CONNECTED) Pad(model, state, air, true, modifier)
-    else Box(modifier, contentAlignment = Alignment.Center) { Hint(stringResource(R.string.set_try_later)) }
+    else Box(modifier) { Picture(if (air) Motif.AIR else Motif.TOUCHPAD, state, Modifier.matchParentSize()) }
+}
+
+/** What the fingers do is drawn, not only described. */
+@Composable
+fun GesturesScreen(model: AppModel) = Page(stringResource(R.string.set_gestures), model::back) {
+    Section(R.string.tab_touchpad)
+    Group { for (gesture in GESTURES) GestureRow(gesture) }
+    Section(R.string.tab_air)
+    Group { for (gesture in AIR_GESTURES) GestureRow(gesture) }
+}
+
+private class Gesture(val sign: Sign, val name: Int, val effect: Int)
+
+private val GESTURES = listOf(
+    Gesture(Sign.MOVE, R.string.gesture_move, R.string.gesture_move_does), Gesture(Sign.TAP, R.string.gesture_tap, R.string.gesture_tap_does),
+    Gesture(Sign.DRAG, R.string.gesture_drag, R.string.gesture_drag_does), Gesture(Sign.TAP_TWO, R.string.gesture_two_tap, R.string.gesture_two_tap_does),
+    Gesture(Sign.TWO, R.string.gesture_two, R.string.gesture_two_does), Gesture(Sign.PINCH, R.string.gesture_pinch, R.string.gesture_pinch_does),
+    Gesture(Sign.TAP_THREE, R.string.gesture_three_tap, R.string.gesture_three_tap_does), Gesture(Sign.SIDE, R.string.gesture_three_side, R.string.gesture_three_side_does),
+    Gesture(Sign.UP, R.string.gesture_three_up, R.string.gesture_three_up_does),
+)
+
+private val AIR_GESTURES = listOf(
+    Gesture(Sign.PHONE, R.string.gesture_air_move, R.string.gesture_move_does), Gesture(Sign.TAP, R.string.gesture_tap, R.string.gesture_tap_does),
+    Gesture(Sign.PHONE_HELD, R.string.gesture_air_drag, R.string.gesture_drag_does), Gesture(Sign.TAP_TWO, R.string.gesture_two_tap, R.string.gesture_two_tap_does),
+    Gesture(Sign.TWO, R.string.gesture_two, R.string.gesture_two_does),
+)
+
+@Composable
+private fun GestureRow(gesture: Gesture) = Row(Modifier.row().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    GestureSign(gesture.sign, Modifier.size(74.dp, 54.dp))
+    Column(Modifier.padding(start = 14.dp), Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(gesture.effect), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+        Hint(stringResource(gesture.name))
+    }
+}
+
+// --- phone and PC together ----------------------------------------------------------------------------------
+
+@Composable
+fun NoticesSettings(model: AppModel, state: UiState) {
+    val s = state.settings
+    val change = model::change
+    Page(stringResource(R.string.set_notices), model::back, picture = { Picture(Motif.NOTICES, state, it) }) {
+        Group {
+            PermissionChoice(R.string.feature_notifications, null, s.notifications, Permission.NOTIFICATIONS, icon = R.drawable.ic_bell, hue = Hue.AMBER) { on -> change { it.copy(notifications = on) } }
+            if (s.notifications) Entry(stringResource(R.string.apps_title), stringResource(R.string.apps_more), R.drawable.ic_apps, hue = Hue.AMBER, onClick = { model.show(Screen.SET_APPS) }) { Ic(R.drawable.ic_forward, size = 20.dp) }
+            PermissionChoice(R.string.feature_sms, R.string.feature_sms_more, s.messages, Permission.SMS, icon = R.drawable.ic_message, hue = Hue.MOSS) { on -> change { it.copy(messages = on) } }
+            PermissionChoice(R.string.feature_calls, R.string.feature_calls_more, s.calls, Permission.CALLS, icon = R.drawable.ic_call, hue = Hue.MOSS) { on -> change { it.copy(calls = on) } }
+        }
+    }
 }
 
 @Composable
-fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.string.set_connection), model::back) {
-    Choice(R.string.set_background, R.string.set_background_more, state.settings.background) { on -> model.change { it.copy(background = on) } }
-    val battery = rememberPermissions(Permission.BATTERY)
-    if (state.settings.background && !battery.granted) {
-        Entry(stringResource(R.string.set_battery), stringResource(R.string.set_battery_more)) {
-            Button(battery.ask) { Text(stringResource(R.string.allow)) }
+fun SharingSettings(model: AppModel, state: UiState) {
+    val s = state.settings
+    val change = model::change
+    Page(stringResource(R.string.set_sharing), model::back, picture = { Picture(Motif.SHARING, state, it) }) {
+        Group {
+            Choice(R.string.feature_clipboard_from, null, s.clipboardFromPc, R.drawable.ic_receive, Hue.PETROL) { on -> change { it.copy(clipboardFromPc = on) } }
+            Choice(R.string.feature_clipboard_open, R.string.feature_clipboard_open_more, s.clipboardOnOpen, R.drawable.ic_clipboard, Hue.PETROL) { on -> change { it.copy(clipboardOnOpen = on) } }
+            PermissionChoice(R.string.feature_links, R.string.feature_links_more, s.openLinks, Permission.OVERLAY, icon = R.drawable.ic_link, hue = Hue.PETROL) { on -> change { it.copy(openLinks = on) } }
+        }
+        Spacer(Modifier.height(10.dp))
+        Group { Choice(R.string.feature_pc_media, R.string.feature_pc_media_more, s.mediaNotification, R.drawable.ic_music, Hue.VIOLET) { on -> change { it.copy(mediaNotification = on) } } }
+    }
+}
+
+/** What the PC may see and do here. */
+@Composable
+fun RightsSettings(model: AppModel, state: UiState) {
+    val s = state.settings
+    val change = model::change
+    Page(stringResource(R.string.set_rights), model::back, picture = { Picture(Motif.RIGHTS, state, it) }) {
+        Group {
+            PermissionChoice(R.string.feature_files, R.string.feature_files_more, s.browsing, Permission.FILES, icon = R.drawable.ic_folder, hue = Hue.PETROL) { on -> change { it.copy(browsing = on) } }
+            PermissionChoice(R.string.feature_control, R.string.feature_control_more, s.control, Permission.CONTROL, icon = R.drawable.ic_pointer, hue = Hue.BLUE) { on -> change { it.copy(control = on) } }
+            Choice(R.string.feature_switches, R.string.feature_switches_more, s.switches, R.drawable.ic_sliders, Hue.ROSE) { on -> change { it.copy(switches = on) } }
+            PermissionChoice(R.string.feature_phone_media, null, s.phoneMedia, Permission.NOTIFICATIONS, icon = R.drawable.ic_music, hue = Hue.VIOLET) { on -> change { it.copy(phoneMedia = on) } }
+            Choice(R.string.feature_battery, null, s.battery, R.drawable.ic_bolt, Hue.MOSS) { on -> change { it.copy(battery = on) } }
         }
     }
+}
+
+@Composable
+fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.string.set_connection), model::back, picture = { Picture(Motif.CONNECTION, state, it) }) {
+    val battery = rememberPermissions(Permission.BATTERY)
+    Group {
+        Choice(R.string.set_background, R.string.set_background_more, state.settings.background) { on -> model.change { it.copy(background = on) } }
+        if (state.settings.background && !battery.granted) Entry(stringResource(R.string.set_battery), stringResource(R.string.set_battery_more)) { QuietButton(stringResource(R.string.allow), onClick = battery.ask) }
+    }
     Section(R.string.set_pcs)
-    for (pc in state.pcs) PcEntry(model, pc, pc.id == state.pc?.id)
-    Entry(stringResource(R.string.set_pc_add), icon = Icons.Outlined.Add, onClick = { model.show(Screen.CONNECT) })
+    Group {
+        for (pc in state.pcs) PcEntry(model, pc, pc.id == state.pc?.id)
+        Entry(stringResource(R.string.set_pc_add), icon = R.drawable.ic_plus, onClick = { model.show(Screen.CONNECT) })
+    }
 }
 
 @Composable
 private fun PcEntry(model: AppModel, pc: Pc, used: Boolean) {
     var menu by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
-    Entry(
-        pc.name, if (used) stringResource(R.string.pc_used) else pc.address, Icons.Outlined.Computer,
-        onClick = if (used) null else ({ model.use(pc) }),
-    ) {
+    Entry(pc.name, if (used) stringResource(R.string.pc_used) else pc.address, R.drawable.ic_monitor, onClick = if (used) null else ({ model.use(pc) })) {
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
-            DropdownMenu(menu, { menu = false }) {
-                if (!used) DropdownMenuItem({ Text(stringResource(R.string.pc_use)) }, { menu = false; model.use(pc) })
-                DropdownMenuItem({ Text(stringResource(R.string.pc_remove)) }, { menu = false; asking = true })
+            IconAction(R.drawable.ic_more, stringResource(R.string.more)) { menu = true }
+            Menu(menu, { menu = false }) {
+                if (!used) MenuItem(stringResource(R.string.pc_use), R.drawable.ic_check) { menu = false; model.use(pc) }
+                MenuItem(stringResource(R.string.pc_remove), R.drawable.ic_trash) { menu = false; asking = true }
             }
         }
     }
     if (asking) Question(stringResource(R.string.pc_remove_title, pc.name), stringResource(R.string.pc_remove_text), stringResource(R.string.remove), { asking = false }) { model.remove(pc) }
 }
 
-private val GESTURES = listOf(
-    R.string.gesture_move to R.string.gesture_move_does,
-    R.string.gesture_tap to R.string.gesture_tap_does,
-    R.string.gesture_drag to R.string.gesture_drag_does,
-    R.string.gesture_two_tap to R.string.gesture_two_tap_does,
-    R.string.gesture_two to R.string.gesture_two_does,
-    R.string.gesture_pinch to R.string.gesture_pinch_does,
-    R.string.gesture_three_tap to R.string.gesture_three_tap_does,
-    R.string.gesture_three_side to R.string.gesture_three_side_does,
-    R.string.gesture_three_up to R.string.gesture_three_up_does,
-)
-
-private val AIR_GESTURES = listOf(
-    R.string.gesture_air_move to R.string.gesture_move_does,
-    R.string.gesture_tap to R.string.gesture_tap_does,
-    R.string.gesture_air_drag to R.string.gesture_drag_does,
-    R.string.gesture_two_tap to R.string.gesture_two_tap_does,
-    R.string.gesture_two to R.string.gesture_two_does,
-)
-
+/** Not everybody knows where Android hides them. */
 @Composable
-fun GesturesScreen(model: AppModel) = Page(stringResource(R.string.set_gestures), model::back) {
-    Section(R.string.tab_touchpad)
-    for ((gesture, effect) in GESTURES) GestureRow(gesture, effect)
-    Section(R.string.tab_air)
-    for ((gesture, effect) in AIR_GESTURES) GestureRow(gesture, effect)
-}
-
-@Composable
-private fun GestureRow(gesture: Int, effect: Int) = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-    Text(stringResource(gesture), Modifier.weight(1.2f).padding(end = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, lineHeight = 20.sp)
-    Text(stringResource(effect), Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp)
-}
-
-/** What phone and PC do for each other. Switching something on asks for the permission it needs. */
-@Composable
-fun FeaturesScreen(model: AppModel, state: UiState) {
-    val s = state.settings
-    val change = model::change
-    Page(stringResource(R.string.set_features), model::back) {
-        Section(R.string.features_messages)
-        PermissionChoice(R.string.feature_notifications, null, s.notifications, Permission.NOTIFICATIONS) { on -> change { it.copy(notifications = on) } }
-        if (s.notifications) {
-            Entry(stringResource(R.string.apps_title), stringResource(R.string.apps_more), onClick = { model.show(Screen.SET_APPS) }) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        PermissionChoice(R.string.feature_calls, R.string.feature_calls_more, s.calls, Permission.CALLS) { on -> change { it.copy(calls = on) } }
-        PermissionChoice(R.string.feature_sms, R.string.feature_sms_more, s.messages, Permission.SMS) { on -> change { it.copy(messages = on) } }
-        Section(R.string.features_clipboard)
-        Choice(R.string.feature_clipboard_from, null, s.clipboardFromPc) { on -> change { it.copy(clipboardFromPc = on) } }
-        Choice(R.string.feature_clipboard_open, R.string.feature_clipboard_open_more, s.clipboardOnOpen) { on -> change { it.copy(clipboardOnOpen = on) } }
-        Section(R.string.features_media)
-        Choice(R.string.feature_pc_media, R.string.feature_pc_media_more, s.mediaNotification) { on -> change { it.copy(mediaNotification = on) } }
-        PermissionChoice(R.string.feature_phone_media, null, s.phoneMedia, Permission.NOTIFICATIONS) { on -> change { it.copy(phoneMedia = on) } }
-        Section(R.string.features_more)
-        PermissionChoice(R.string.feature_files, R.string.feature_files_more, s.browsing, Permission.FILES) { on -> change { it.copy(browsing = on) } }
-        PermissionChoice(R.string.feature_control, R.string.feature_control_more, s.control, Permission.CONTROL) { on -> change { it.copy(control = on) } }
-        PermissionChoice(R.string.feature_links, R.string.feature_links_more, s.openLinks, Permission.OVERLAY) { on -> change { it.copy(openLinks = on) } }
-        Choice(R.string.feature_battery, null, s.battery) { on -> change { it.copy(battery = on) } }
+fun WidgetSettings(model: AppModel, state: UiState) = Page(stringResource(R.string.set_widgets), model::back, picture = { Picture(Motif.WIDGETS, state, it) }) {
+    val context = LocalContext.current
+    val manager = remember { AppWidgetManager.getInstance(context) }
+    // some home screens do not take them from an app
+    val direct = remember { manager?.isRequestPinAppWidgetSupported == true }
+    Hint(stringResource(if (direct) R.string.set_widgets_help else R.string.set_widgets_by_hand), Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp))
+    Group {
+        for (widget in Widgets.all) Entry(stringResource(widget.title), stringResource(widget.description), onClick = if (!direct) null else ({
+            // the home screen only asks for the tools by itself when the widget comes from its own list
+            manager.requestPinAppWidget(ComponentName(context, widget.javaClass), null, if (widget is ToolsWidget) WidgetActivity.after(context) else null)
+        })) { if (direct) Ic(R.drawable.ic_plus) }
     }
 }

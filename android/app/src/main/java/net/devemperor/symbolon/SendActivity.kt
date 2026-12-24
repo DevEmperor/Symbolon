@@ -6,26 +6,21 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
@@ -37,7 +32,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import net.devemperor.symbolon.net.LinkState
+import net.devemperor.symbolon.ui.Ic
+import net.devemperor.symbolon.ui.Sheet
 import net.devemperor.symbolon.ui.SymbolonTheme
+import net.devemperor.symbolon.ui.colours
+import net.devemperor.symbolon.ui.press
 
 /** What other apps share arrives here. With one PC there is nothing to ask. */
 class SendActivity : ComponentActivity() {
@@ -103,25 +102,16 @@ class SendActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun Dialog() {
         val pcs by choices
-        AlertDialog(
-            onDismissRequest = ::finish,
-            confirmButton = { TextButton(onClick = ::finish) { Text(stringResource(R.string.cancel)) } },
-            title = { Text(stringResource(if (pcs == null) R.string.send_preparing else R.string.send_where), fontSize = 20.sp) },
-            text = {
-                val list = pcs
-                if (list == null) {
-                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                } else Column {
-                    for (pc in list) Row(
-                        Modifier.fillMaxWidth().clickable { lifecycleScope.launch { send(pc) } }.padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Computer, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.size(14.dp))
-                        Text(pc.pc.name, fontSize = 17.sp)
-                    }
-                }
-            },
-        )
+        val list = pcs
+        Sheet(stringResource(if (list == null) R.string.send_preparing else R.string.send_where), ::finish) {
+            if (list == null) CircularProgressIndicator(Modifier.padding(4.dp).size(28.dp), colours.accent, 3.dp)
+            else for (pc in list) Row(
+                Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 68.dp).press(RoundedCornerShape(16.dp)) { lifecycleScope.launch { send(pc) } }.background(colours.pc).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Ic(R.drawable.ic_monitor, null, size = 28.dp, tint = colours.pcMark)
+                Text(pc.pc.name, Modifier.padding(start = 16.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }

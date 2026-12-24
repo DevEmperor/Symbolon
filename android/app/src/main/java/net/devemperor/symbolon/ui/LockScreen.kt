@@ -6,17 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,16 +55,12 @@ fun LockScreen(model: AppModel) {
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Icon(Icons.Outlined.Lock, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(20.dp))
-        Text(stringResource(R.string.lock_locked), Modifier.semantics { heading() }, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        if (!possible) {
-            Spacer(Modifier.height(10.dp))
-            Text(stringResource(R.string.lock_impossible), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.height(26.dp))
-        Button(onClick = { if (possible) ask() else runCatching { context.startActivity(Identity.setUp()) } }, Modifier.heightIn(min = 52.dp)) {
-            Text(stringResource(if (possible) R.string.lock_unlock else R.string.lock_set_up), fontSize = 16.sp)
+        Plate(R.drawable.ic_lock, Hue.ROSE, 92.dp)
+        Text(stringResource(R.string.lock_locked), Modifier.padding(top = 24.dp).semantics { heading() }, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        if (!possible) Hint(stringResource(R.string.lock_impossible), Modifier.padding(top = 10.dp).widthIn(max = 420.dp), align = TextAlign.Center)
+        Spacer(Modifier.height(28.dp))
+        MainButton(stringResource(if (possible) R.string.lock_unlock else R.string.lock_set_up), icon = R.drawable.ic_fingerprint.takeIf { possible }) {
+            if (possible) ask() else runCatching { context.startActivity(Identity.setUp()) }
         }
     }
 }
@@ -86,7 +76,7 @@ private class Asking {
 }
 
 @Composable
-fun LockSettings(model: AppModel, state: UiState) = Page(stringResource(R.string.set_lock), model::back) {
+fun LockSettings(model: AppModel, state: UiState) = Page(stringResource(R.string.set_lock), model::back, picture = { Picture(Motif.LOCK, state, it) }) {
     val s = state.settings
     val context = LocalContext.current
     var possible by remember { mutableStateOf(Identity.possible(context)) }
@@ -98,17 +88,18 @@ fun LockSettings(model: AppModel, state: UiState) = Page(stringResource(R.string
     fun change(change: (net.devemperor.symbolon.Settings) -> net.devemperor.symbolon.Settings) =
         Identity.confirm(context, context.getString(R.string.lock_change)) { model.changeLock(change) }
     if (!possible && !s.lock) {
-        Entry(stringResource(R.string.lock_choice), stringResource(R.string.identity_none)) {
-            Button(onClick = { runCatching { context.startActivity(Identity.setUp()) } }) { Text(stringResource(R.string.lock_set_up)) }
-        }
+        Group { Entry(stringResource(R.string.lock_choice), stringResource(R.string.identity_none)) }
+        Spacer(Modifier.height(14.dp))
+        MainButton(stringResource(R.string.lock_set_up)) { runCatching { context.startActivity(Identity.setUp()) } }
         return@Page
     }
-    Choice(R.string.lock_choice, R.string.lock_choice_more, s.lock) { on -> change { it.copy(lock = on) } }
+    Group { Choice(R.string.lock_choice, R.string.lock_choice_more, s.lock) { on -> change { it.copy(lock = on) } } }
     if (!s.lock) return@Page
     Section(R.string.lock_again)
-    for ((again, name) in listOf(LockAgain.AT_ONCE to R.string.lock_at_once, LockAgain.ONE_MINUTE to R.string.lock_one_minute, LockAgain.FIVE_MINUTES to R.string.lock_five_minutes)) {
-        Option(stringResource(name), s.lockAgain == again) { if (s.lockAgain != again) change { it.copy(lockAgain = again) } }
+    Group {
+        for ((again, name) in listOf(LockAgain.AT_ONCE to R.string.lock_at_once, LockAgain.ONE_MINUTE to R.string.lock_one_minute, LockAgain.FIVE_MINUTES to R.string.lock_five_minutes)) {
+            Option(stringResource(name), s.lockAgain == again) { if (s.lockAgain != again) change { it.copy(lockAgain = again) } }
+        }
     }
-    Spacer(Modifier.height(14.dp))
-    Hint(stringResource(R.string.lock_note))
+    Hint(stringResource(R.string.lock_note), Modifier.padding(start = 4.dp, top = 14.dp, end = 4.dp))
 }

@@ -12,18 +12,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -41,10 +33,16 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.R
+import net.devemperor.symbolon.ui.Bars
+import net.devemperor.symbolon.ui.Group
 import net.devemperor.symbolon.ui.Hint
+import net.devemperor.symbolon.ui.Ic
+import net.devemperor.symbolon.ui.MainButton
 import net.devemperor.symbolon.ui.Page
 import net.devemperor.symbolon.ui.Section
 import net.devemperor.symbolon.ui.SymbolonTheme
+import net.devemperor.symbolon.ui.colours
+import net.devemperor.symbolon.ui.row
 
 /** Which tools a widget shows. The home screen opens this when one is added, and later on by holding it. */
 class WidgetActivity : ComponentActivity() {
@@ -59,7 +57,7 @@ class WidgetActivity : ComponentActivity() {
         val before = Widgets.chosen(Hub.of(this), id)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
-            SymbolonTheme { Surface(Modifier.fillMaxSize()) { if (widget is ToolWidget) One(before?.first()) else Some(before ?: widget.normal) } }
+            SymbolonTheme { Bars(); Surface(Modifier.fillMaxSize()) { if (widget is ToolWidget) One(before?.first()) else Some(before ?: widget.normal) } }
         }
     }
 
@@ -81,9 +79,9 @@ class WidgetActivity : ComponentActivity() {
     private fun Some(before: List<Tool>) {
         var chosen by rememberSaveable { mutableStateOf(before.map { it.name }) }
         Page(stringResource(R.string.widget_choose_some), ::finish, buttons = {
-            Button(onClick = { choose(Tool.entries.filter { it.name in chosen }) }, enabled = chosen.isNotEmpty()) { Text(stringResource(R.string.done)) }
+            MainButton(stringResource(R.string.done), enabled = chosen.isNotEmpty()) { choose(Tool.entries.filter { it.name in chosen }) }
         }) {
-            Hint(stringResource(R.string.widget_choose_more))
+            Hint(stringResource(R.string.widget_choose_more), Modifier.padding(horizontal = 4.dp))
             Tools({ it.name in chosen }, Role.Checkbox) { tool -> chosen = if (tool.name in chosen) chosen - tool.name else chosen + tool.name }
         }
     }
@@ -92,14 +90,15 @@ class WidgetActivity : ComponentActivity() {
     private fun Tools(chosen: (Tool) -> Boolean, role: Role?, tapped: (Tool) -> Unit) {
         for ((group, tools) in Tool.entries.groupBy { it.group }) {
             Section(group.title)
-            for (tool in tools) Row(
-                Modifier.fillMaxWidth().toggleable(chosen(tool), role = role ?: Role.Button) { tapped(tool) }.heightIn(min = 52.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(tool.icon), null, Modifier.size(24.dp), tint = if (role == null && chosen(tool)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.size(18.dp))
-                Text(stringResource(tool.title), Modifier.weight(1f).padding(vertical = 8.dp), fontSize = 16.sp)
-                if (role != null) Checkbox(chosen(tool), null)
+            Group {
+                for (tool in tools) Row(
+                    Modifier.row().toggleable(chosen(tool), role = role ?: Role.Button) { tapped(tool) }.heightIn(min = 56.dp).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Ic(tool.icon, null, tint = if (chosen(tool)) colours.accent else colours.dim)
+                    Text(stringResource(tool.title), Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 16.sp, lineHeight = 21.sp)
+                    if (chosen(tool)) Ic(R.drawable.ic_check, null, tint = colours.accent)
+                }
             }
         }
     }

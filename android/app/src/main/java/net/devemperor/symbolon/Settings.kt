@@ -3,8 +3,20 @@ package net.devemperor.symbolon
 import android.content.SharedPreferences
 import androidx.core.content.edit
 
+/** Light or dark. */
+enum class Appearance { SYSTEM, DARK, LIGHT }
+
+/** What the app shows when it is opened. */
+enum class StartWith { HOME, TOUCHPAD, LAST }
+
 /** Everything that can be changed on the settings pages. What needs a permission only works once Android agrees. */
 data class Settings(
+    // look
+    val theme: String = "clay",
+    val appearance: Appearance = Appearance.SYSTEM,
+    /** No animations, even if the phone itself has them. */
+    val calm: Boolean = false,
+    val startWith: StartWith = StartWith.HOME,
     // touchpad
     val pointerSpeed: Float = 1f,
     val tapToClick: Boolean = true,
@@ -42,8 +54,15 @@ data class Settings(
     val mediaNotification: Boolean = true,
     /** The letters of the terminal, in sp. Two fingers change it. */
     val terminalSize: Float = 12f,
+    /** The PC may switch the torch, the sound and the like. */
+    val switches: Boolean = true,
 ) {
     fun save(store: SharedPreferences) = store.edit {
+        putString("theme", theme)
+        putString("appearance", appearance.name)
+        putBoolean("calm", calm)
+        putString("startWith", startWith.name)
+        putBoolean("switches", switches)
         putFloat("pointerSpeed", pointerSpeed)
         putBoolean("tapToClick", tapToClick)
         putFloat("scrollSpeed", scrollSpeed)
@@ -73,6 +92,11 @@ data class Settings(
     companion object {
         fun load(store: SharedPreferences) = Settings().run {
             copy(
+                theme = store.getString("theme", theme)!!,
+                appearance = Appearance.entries.find { it.name == store.getString("appearance", null) } ?: appearance,
+                calm = store.getBoolean("calm", calm),
+                startWith = StartWith.entries.find { it.name == store.getString("startWith", null) } ?: startWith,
+                switches = store.getBoolean("switches", switches),
                 pointerSpeed = store.getFloat("pointerSpeed", pointerSpeed),
                 tapToClick = store.getBoolean("tapToClick", tapToClick),
                 scrollSpeed = store.getFloat("scrollSpeed", scrollSpeed),

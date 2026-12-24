@@ -57,8 +57,8 @@ data class TerminalState(val pc: String, val session: Session, val phase: Phase,
     /** What a shell has said so far, kept while the app runs. [vt] is also the lock for it. */
     class Session(@Volatile var number: Int, columns: Int, rows: Int, reply: (String) -> Unit) {
         val vt = Vt(columns, rows, reply).apply {
-            textColour = Palette.TEXT and 0xffffff
-            groundColour = Palette.BACKGROUND and 0xffffff
+            textColour = Palette.TERMINAL_TEXT and 0xffffff
+            groundColour = Palette.TERMINAL_GROUND and 0xffffff
         }
         /** How many bytes of it have arrived. */
         @Volatile var have = 0L

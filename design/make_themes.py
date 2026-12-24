@@ -96,10 +96,15 @@ def mode(dark, grey, pc, phone, accent, strength):
 
 def main():
     themes = [{"id": i, "name": n, "dark": mode(True, g, pc, phone, a, s), "light": mode(False, g, pc, phone, a, s)} for i, n, g, pc, phone, a, s in THEMES]
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "themes.json")
-    with open(path, "w") as file:
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "themes.json"), "w") as file:
         json.dump(themes, file, indent=1)
         file.write("\n")
+    # the phone reads the same file
+    assets = os.path.join(here, "../android/app/src/main/assets")
+    os.makedirs(assets, exist_ok=True)
+    with open(os.path.join(assets, "themes.json"), "w") as file:
+        json.dump(themes, file, separators=(",", ":"))
     print(len(themes), "themes,", len(themes[0]["dark"]), "colours each")
 
 

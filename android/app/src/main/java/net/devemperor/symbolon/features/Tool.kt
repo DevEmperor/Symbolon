@@ -48,7 +48,7 @@ enum class Tool(val group: Group, val title: Int, val label: Int, val icon: Int)
             AIR -> putExtra("tab", "AIR")
             REMOTE -> putExtra("tab", "REMOTE")
             TERMINAL -> putExtra("screen", "TERMINAL")
-            PC_FILES -> putExtra("screen", "PC_FILES")
+            PC_FILES -> putExtra("tab", "FILES")
             TABLET -> putExtra("screen", "TABLET")
             else -> null
         }

@@ -179,17 +179,17 @@ class TerminalView(context: Context) : View(context) {
     private val run = StringBuilder()
 
     private fun drawCells(canvas: Canvas, line: VtLine, from: Int, to: Int, style: Long, chosen: Boolean, y: Float) {
-        var text = colour(Style.text(style), Palette.TEXT)
-        var ground = colour(Style.ground(style), Palette.BACKGROUND)
+        var text = colour(Style.text(style), Palette.TERMINAL_TEXT)
+        var ground = colour(Style.ground(style), Palette.TERMINAL_GROUND)
         if (style and Style.INVERSE != 0L) text = ground.also { ground = text }
         if (style and Style.FAINT != 0L) text = mixed(text, ground)
         if (chosen) {
             ground = SELECTED
-            text = Palette.TEXT
+            text = Palette.TERMINAL_TEXT
         }
         val left = side + from * cellWidth
         val right = side + to * cellWidth
-        if (ground != Palette.BACKGROUND) {
+        if (ground != Palette.TERMINAL_GROUND) {
             fill.color = ground
             canvas.drawRect(left, y, right, y + cellHeight, fill)
         }
@@ -243,7 +243,7 @@ class TerminalView(context: Context) : View(context) {
 
     private fun drawCursor(canvas: Canvas, vt: Vt, y: Float) {
         val x = side + vt.column * cellWidth
-        fill.color = Palette.TEXT
+        fill.color = Palette.TERMINAL_TEXT
         val thin = maxOf(2f, cellWidth / 6)
         when (vt.cursorShape) {
             3, 4 -> canvas.drawRect(x, y + cellHeight - thin, x + cellWidth, y + cellHeight, fill)
@@ -254,7 +254,7 @@ class TerminalView(context: Context) : View(context) {
                 val wide = vt.column + 1 < line.text.size && line.text[vt.column + 1] == VtLine.TAIL
                 canvas.drawRect(x, y, x + cellWidth * if (wide) 2 else 1, y + cellHeight, fill)
                 if (char > 0) {
-                    plain.color = Palette.BACKGROUND
+                    plain.color = Palette.TERMINAL_GROUND
                     plain.textSkewX = 0f
                     drawSingle(canvas, line, vt.column, char, plain, y)
                 }
@@ -455,7 +455,7 @@ class TerminalView(context: Context) : View(context) {
 
     private fun drawHandles(canvas: Canvas, vt: Vt, whole: Int, shift: Float) {
         val selection = selection ?: return
-        fill.color = Palette.ACCENT
+        fill.color = Palette.TERMINAL_ACCENT
         fill.isAntiAlias = true
         val radius = 9 * resources.displayMetrics.density
         for ((x, y) in handles(vt, selection).toList()) canvas.drawCircle(x, y, radius, fill)

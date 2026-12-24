@@ -11,6 +11,8 @@
     <string name="save_to">Save to…</string>
     <string name="share">Share</string>
     <string name="remove">Remove</string>
+    <string name="clear">Clear</string>
+    <string name="chosen">Chosen</string>
     <string name="allow">Allow</string>
     <string name="normal">Normal</string>
     <string name="percent">%1$d%%</string>
@@ -33,11 +35,37 @@
     <string name="pair_compare">Does the PC show the same code?</string>
     <string name="pair_yes">Yes, same code</string>
     <string name="pair_wait">Now confirm on the PC as well</string>
-    <string name="pair_closed">Pairing is not open on the PC. Open Symbolon there and choose “Pair a phone”</string>
-    <string name="pair_no_answer">The PC does not answer. Is Symbolon running there?</string>
+    <string name="connect_this_phone">This phone</string>
+    <string name="pair_your_pc">Your PC</string>
+    <string name="pair_same">The same code on both sides means it is your PC</string>
+    <string name="pair_closed">Pairing is not open on the PC</string>
+    <string name="pair_closed_more">Open Symbolon there and choose “Pair a phone”</string>
+    <string name="pair_no_answer">The PC does not answer</string>
+    <string name="pair_no_answer_more">Is Symbolon running there, and are both in the same Wi-Fi?</string>
     <string name="pair_refused">The PC refused</string>
 
+    <!-- home -->
+    <string name="home_status">%1$s, %2$s</string>
+    <string name="home_files">Send files</string>
+    <string name="home_photos">Send photos</string>
+    <string name="home_camera">Take a photo</string>
+    <plurals name="home_missing">
+        <item quantity="one">%1$d permission is missing</item>
+        <item quantity="other">%1$d permissions are missing</item>
+    </plurals>
+    <string name="home_missing_more">See what works with it</string>
+    <string name="home_missing_hide">Hide this</string>
+
+    <!-- files -->
+    <string name="files_on_pc">On the PC</string>
+    <string name="files_here">Received here</string>
+    <string name="files_off">The PC does not show its files</string>
+    <string name="files_off_more">Switch it on in Symbolon on the PC, in the settings under “What the phone may do”</string>
+    <string name="files_none">Nothing received yet</string>
+    <string name="files_none_more">Files and photos you send from the PC are listed here</string>
+
     <!-- status -->
+    <string name="status_connected">Connected</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_not_paired">Not paired any more</string>
     <string name="status_paused">Paused on the PC</string>
@@ -54,6 +82,10 @@
     <string name="connection_lost">The connection was lost</string>
 
     <!-- the bar -->
+    <string name="place_home">Home</string>
+    <string name="place_control">Control</string>
+    <string name="place_files">Files</string>
+    <string name="place_more">More</string>
     <string name="tab_touchpad">Touchpad</string>
     <string name="tab_air">Air mouse</string>
     <string name="tab_keyboard">Keyboard</string>
@@ -95,6 +127,7 @@
     <string name="key_undo">Undo</string>
 
     <!-- remote -->
+    <string name="remote_clock">Time since the start</string>
     <string name="remote_slides">Slides</string>
     <string name="remote_next">Next</string>
     <string name="remote_previous">Back</string>
@@ -127,21 +160,9 @@
     <string name="remote_mute">Mute</string>
 
     <!-- PC -->
-    <string name="pc_battery">PC battery %1$d%%</string>
-    <string name="pc_battery_charging">PC battery %1$d%%, charging</string>
-    <string name="pc_old">This page needs a newer version of Symbolon on the PC</string>
-    <string name="pc_share">Send</string>
-    <string name="pc_send_files">Files</string>
-    <string name="pc_send_files_more">They arrive in the download folder of the PC</string>
     <string name="send_clipboard">Send clipboard</string>
-    <string name="send_clipboard_more">What you copied here can be pasted on the PC</string>
     <string name="get_clipboard">Get clipboard</string>
-    <string name="get_clipboard_more">What was copied on the PC can be pasted here</string>
-    <string name="pc_tools">Tools</string>
     <string name="pc_files">Files on the PC</string>
-    <string name="pc_files_more">Look through your folders and copy files to this phone</string>
-    <string name="pc_files_on">Files on %1$s</string>
-    <string name="pc_files_close">Close the files</string>
     <string name="pc_files_empty">This folder is empty</string>
     <string name="pc_files_get">Copy to this phone</string>
     <!-- terminal -->
@@ -162,7 +183,6 @@
     <string name="terminal_failed">The terminal could not be opened</string>
     <string name="terminal_menu">More</string>
     <string name="terminal_named">%1$d: %2$s</string>
-    <string name="terminal_shown">On the screen</string>
     <string name="terminal_new">New terminal</string>
     <string name="terminal_functions">F1 to F12</string>
     <string name="terminal_close">Close this terminal</string>
@@ -222,11 +242,9 @@
     <string name="widget_example_3">Free disk space</string>
     <string name="try_again">Try again</string>
     <string name="pc_unlock">Unlock the PC</string>
-    <string name="pc_unlock_more">With your fingerprint or the PIN of this phone</string>
     <string name="pc_unlock_who">Unlock %1$s</string>
     <string name="identity_none">Set up a screen lock on this phone first</string>
     <string name="pc_power">Power</string>
-    <string name="pc_power_more">Screen off, sleep, restart, shut down</string>
     <string name="power_screen_off">Turn the screen off</string>
     <string name="power_sleep">Sleep</string>
     <string name="power_restart">Restart</string>
@@ -237,8 +255,6 @@
     <string name="pc_more">This PC</string>
     <string name="pc_lock">Lock the PC</string>
     <string name="pc_ring">Find the PC</string>
-    <string name="pc_ring_stop">Stop the sound</string>
-    <string name="pc_ring_more">Plays a loud sound on the PC</string>
     <string name="transfers">Transfers</string>
     <string name="transfers_clear">Clear</string>
     <plurals name="transfers_more">
@@ -309,15 +325,17 @@
     <string name="permission_control">Accessibility</string>
     <string name="permission_control_why">Lets you use this phone with the mouse and keyboard of the PC</string>
     <string name="permission_control_long">Symbolon taps, swipes and types here when you do so on your paired PC. It only looks at the text field you are typing in, and it stores nothing</string>
+    <string name="permission_quiet">Do not disturb</string>
+    <string name="permission_quiet_why">Switches “Do not disturb” and the silent mode from the PC</string>
+    <string name="permission_settings">Change system settings</string>
+    <string name="permission_settings_why">Changes the brightness and the screen rotation from the PC</string>
     <string name="permission_wanted">%1$s needs a permission</string>
     <string name="permission_wanted_more">Tap to see the permissions of Symbolon</string>
     <string name="ping">Hello from your PC</string>
 
     <!-- features -->
-    <string name="features_messages">Notifications, calls, messages</string>
-    <string name="features_clipboard">Clipboard</string>
-    <string name="features_media">Music and video</string>
-    <string name="features_more">More</string>
+    <string name="feature_switches">Change settings of this phone</string>
+    <string name="feature_switches_more">Torch, ringer, volumes and brightness on the PC</string>
     <string name="feature_notifications">Show notifications on the PC</string>
     <string name="feature_calls">Show calls on the PC</string>
     <string name="feature_calls_more">You can accept and decline them there</string>
@@ -352,8 +370,24 @@
     <string name="set_air_more">Speed, steadiness</string>
     <string name="set_gestures">Gestures</string>
     <string name="set_gestures_more">What one, two and three fingers do</string>
-    <string name="set_features">Phone and PC together</string>
-    <string name="set_features_more">Notifications, calls, clipboard, files</string>
+    <string name="set_look">Look</string>
+    <string name="look_now">%1$s, %2$s</string>
+    <string name="look_system">System</string>
+    <string name="look_system_short">as the phone</string>
+    <string name="look_light">Light</string>
+    <string name="look_light_short">light</string>
+    <string name="look_dark">Dark</string>
+    <string name="look_dark_short">dark</string>
+    <string name="look_start">Symbolon opens with</string>
+    <string name="look_start_last">Last page</string>
+    <string name="look_calm">Less movement</string>
+    <string name="look_calm_more">Pages and pictures change without animation</string>
+    <string name="set_notices">Notifications</string>
+    <string name="set_notices_more">Calls and messages too</string>
+    <string name="set_sharing">Sharing</string>
+    <string name="set_sharing_more">Clipboard, links, media</string>
+    <string name="set_rights">Rights of the PC</string>
+    <string name="set_rights_more">What it may do here</string>
     <string name="set_permissions">Permissions</string>
     <string name="set_permissions_all">Everything is allowed</string>
     <plurals name="set_permissions_missing">
@@ -379,7 +413,6 @@
     <string name="set_connection">Connection</string>
     <string name="set_version">Symbolon %1$s</string>
     <string name="set_reset">Reset this page</string>
-    <string name="set_try_later">You can try the settings here once the PC is connected</string>
     <string name="set_pointer_speed">Pointer speed</string>
     <string name="set_scroll_speed">Scrolling speed</string>
     <string name="set_scroll_natural">Scroll like on a phone</string>

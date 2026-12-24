@@ -30,17 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardBackspace
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.KeyboardHide
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -62,6 +52,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -112,10 +103,10 @@ fun KeyboardPanel(model: AppModel, state: UiState) {
                 Chip(stringResource(R.string.key_function), active = true) { functions = false }
                 for (number in 1..12) PressKey(model, Keys.function(number), "F$number")
             } else {
-                PressKey(model, Keys.LEFT, stringResource(R.string.key_left), Icons.AutoMirrored.Outlined.KeyboardArrowLeft)
-                PressKey(model, Keys.RIGHT, stringResource(R.string.key_right), Icons.AutoMirrored.Outlined.KeyboardArrowRight)
-                PressKey(model, Keys.UP, stringResource(R.string.key_up), Icons.Outlined.KeyboardArrowUp)
-                PressKey(model, Keys.DOWN, stringResource(R.string.key_down), Icons.Outlined.KeyboardArrowDown)
+                PressKey(model, Keys.LEFT, stringResource(R.string.key_left), R.drawable.ic_left)
+                PressKey(model, Keys.RIGHT, stringResource(R.string.key_right), R.drawable.ic_forward)
+                PressKey(model, Keys.UP, stringResource(R.string.key_up), R.drawable.ic_up)
+                PressKey(model, Keys.DOWN, stringResource(R.string.key_down), R.drawable.ic_down)
                 PressKey(model, Keys.HOME, stringResource(R.string.key_home))
                 PressKey(model, Keys.END, stringResource(R.string.key_end))
                 PressKey(model, Keys.PAGE_UP, stringResource(R.string.key_page_up))
@@ -133,19 +124,21 @@ fun KeyboardPanel(model: AppModel, state: UiState) {
             KeyRow { moving() }
         }
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+            Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(15.dp)).background(colours.card)) {
                 val hint = stringResource(R.string.type_hint)
+                val c = colours
                 AndroidView(
                     factory = { context -> TypeField(context, model).also { it.hint = hint } },
-                    update = { it.round(state.typingRound) },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    update = {
+                        it.colours(c)
+                        it.round(state.typingRound)
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                 )
             }
-            IconButton(onClick = {
+            IconAction(R.drawable.ic_down, stringResource(R.string.keyboard_hide)) {
                 close?.hide()
                 model.setKeyboard(false)
-            }) {
-                Icon(Icons.Outlined.KeyboardHide, stringResource(R.string.keyboard_hide), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -159,7 +152,7 @@ private fun KeyRow(content: @Composable () -> Unit) = Row(
 
 /** Held as long as the finger is on it; the PC repeats it by itself, like a real key. */
 @Composable
-private fun PressKey(model: AppModel, code: Int, name: String, icon: ImageVector? = null) {
+private fun PressKey(model: AppModel, code: Int, name: String, icon: Int? = null) {
     var down by remember { mutableStateOf(false) }
     val currentCode by rememberUpdatedState(code)
     KeyShape(
@@ -189,7 +182,8 @@ private fun PressKey(model: AppModel, code: Int, name: String, icon: ImageVector
                 })
             },
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(22.dp)) else Text(name, fontSize = 14.sp, maxLines = 1)
+        val colour = if (down) Color.White else colours.text
+        if (icon != null) Ic(icon, null, size = 21.dp, tint = colour) else Text(name, color = colour, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -208,21 +202,18 @@ private fun Chip(name: String, active: Boolean = false, locked: Boolean = false,
         }.pointerInput(Unit) { detectTapGestures { currentClick() } },
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(name, fontSize = 14.sp, maxLines = 1)
-            if (locked) Box(Modifier.padding(top = 2.dp).size(width = 14.dp, height = 2.dp).background(MaterialTheme.colorScheme.onPrimaryContainer))
+            Text(name, color = if (active) Color.White else colours.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            if (locked) Box(Modifier.padding(top = 2.dp).size(width = 14.dp, height = 2.dp).background(Color.White))
         }
     }
 }
 
 @Composable
-private fun KeyShape(active: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
-    val colours = MaterialTheme.colorScheme
-    Box(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(if (active) colours.primaryContainer else colours.surfaceVariant).then(modifier)
-            .defaultMinSize(minWidth = 48.dp).height(44.dp).padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
+private fun KeyShape(active: Boolean, modifier: Modifier, content: @Composable () -> Unit) = Box(
+    Modifier.clip(RoundedCornerShape(12.dp)).background(if (active) colours.fill else colours.key).then(modifier)
+        .defaultMinSize(minWidth = 48.dp).height(44.dp).padding(horizontal = 12.dp),
+    Alignment.Center,
+) { content() }
 
 /**
  * A normal text field, so that swiping, corrections and dictation work as everywhere; the model compares its
@@ -239,8 +230,7 @@ private class TypeField(context: Context, private val model: AppModel) : EditTex
         maxLines = 1
         isSingleLine = false
         setHorizontallyScrolling(true)
-        setTextColor(Palette.TEXT)
-        setHintTextColor(Palette.TEXT_FAINT)
+        typeface = resources.getFont(R.font.commissioner)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         val side = (14 * resources.displayMetrics.density).toInt()
         setPadding(side, 0, side, 0)
@@ -270,6 +260,12 @@ private class TypeField(context: Context, private val model: AppModel) : EditTex
         model.typed(text.toString().replace(MARK, ""))
     }
 
+    fun colours(c: Colours) {
+        setTextColor(c.text.toArgb())
+        setHintTextColor(c.dim.toArgb())
+        highlightColor = c.accent.copy(alpha = 0.35f).toArgb()
+    }
+
     fun round(value: Int) {
         if (value == round) return
         round = value
@@ -288,7 +284,7 @@ private class TypeField(context: Context, private val model: AppModel) : EditTex
         super.onDraw(canvas)
         if (text.length <= 1 && !hint.isNullOrEmpty()) {
             val before = paint.color
-            paint.color = Palette.TEXT_FAINT
+            paint.color = currentHintTextColor
             val fitting = android.text.TextUtils.ellipsize(hint, paint, (width - paddingLeft - paddingRight).toFloat(), android.text.TextUtils.TruncateAt.END)
             canvas.drawText(fitting, 0, fitting.length, scrollX + paddingLeft.toFloat(), baseline.toFloat(), paint)
             paint.color = before

@@ -1,0 +1,449 @@
+package net.devemperor.symbolon.ui
+
+import android.text.format.Formatter
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.devemperor.symbolon.AppModel
+import net.devemperor.symbolon.Identity
+import net.devemperor.symbolon.PcLink
+import net.devemperor.symbolon.Permission
+import net.devemperor.symbolon.R
+import net.devemperor.symbolon.Screen
+import net.devemperor.symbolon.Tab
+import net.devemperor.symbolon.UiState
+import net.devemperor.symbolon.core.Seam
+import net.devemperor.symbolon.features.PcCommand
+import net.devemperor.symbolon.features.PcInfo
+import net.devemperor.symbolon.features.SaveActivity
+import net.devemperor.symbolon.features.Transfer
+import net.devemperor.symbolon.net.LinkState
+import net.devemperor.symbolon.net.fromHex
+
+/** The pair on top: what the PC is doing on its half, what this phone can send on the other. Below it the ways to steer, and the commands. */
+@Composable
+fun HomePage(model: AppModel, state: UiState) {
+    val links by model.hub.links.collectAsStateWithLifecycle()
+    val link = links.find { it.id == state.pc?.id } ?: return
+    val channel by link.state.collectAsStateWithLifecycle()
+    val there = channel == LinkState.CONNECTED
+    val pair: @Composable ColumnScope.() -> Unit = {
+        Header(model, state, link, there)
+        TheJoint(model, state, link, there)
+        MissingPermissions(model)
+    }
+    val rest: @Composable ColumnScope.() -> Unit = {
+        Steering(model)
+        Transfers(model)
+        if (there) Commands(model, link)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
+        if (maxWidth > 640.dp) Row(Modifier.widthIn(max = 1180.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f), content = pair)
+            Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 20.dp), content = rest)
+        } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            pair()
+            rest()
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun Header(model: AppModel, state: UiState, link: PcLink, there: Boolean) {
+    val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
+    val info = infos[link.id]
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(link.pc.name, Modifier.semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, lineHeight = 34.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val battery = info?.battery?.takeIf { there }?.let { stringResource(if (info.charging) R.string.widget_charging else R.string.widget_battery, it) }
+            val word = if (there && state.link == LinkState.CONNECTING) stringResource(R.string.status_connected) else connectionWord(state)
+            Hint(if (battery == null) word else stringResource(R.string.home_status, word, battery))
+        }
+        if (state.pcs.size > 1) Box {
+            IconAction(R.drawable.ic_device, stringResource(R.string.overlay_other_pc), tint = colours.text) { menu = true }
+            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp), containerColor = colours.top) {
+                for (pc in state.pcs) DropdownMenuItem({ Text(pc.name, fontSize = 16.sp) }, {
+                    menu = false
+                    if (pc.id != link.id) model.use(pc)
+                }, trailingIcon = if (pc.id == link.id) ({ Ic(R.drawable.ic_check, tint = colours.accent) }) else null)
+                DropdownMenuItem({ Text(stringResource(R.string.set_pc_add), fontSize = 16.sp) }, { menu = false; model.show(Screen.CONNECT) }, leadingIcon = { Ic(R.drawable.ic_plus) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun TheJoint(model: AppModel, state: UiState, link: PcLink, there: Boolean) {
+    val seam = remember(link.pc.key) { Seam.of(link.pc.key.fromHex()) }
+    val transfers by model.hub.sharing.transfers.collectAsStateWithLifecycle()
+    Joint(
+        seam, there, Modifier.fillMaxWidth(), searching = !there, progress = transfers.find { it.state == Transfer.State.RUNNING }?.progress,
+        first = {
+            Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 8.dp)) {
+                if (there) PcHalf(model, link) else Column(Modifier.padding(6.dp)) { Apart(model, state, TextAlign.Start) }
+            }
+        },
+        second = { Column(Modifier.padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 14.dp)) { PhoneHalf(model, link, there) } },
+    )
+}
+
+// --- the half of the PC -------------------------------------------------------------------------------------
+
+@Composable
+private fun PcHalf(model: AppModel, link: PcLink) {
+    val context = LocalContext.current
+    val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
+    val info = infos[link.id] ?: PcInfo()
+    val shells by model.hub.terminals.shells.collectAsStateWithLifecycle()
+    var power by remember { mutableStateOf(false) }
+    Playing(model, link)
+    Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+        val tile = @Composable { icon: Int, name: Int, act: () -> Unit -> Tile(icon, stringResource(name), Half.PC, onClick = act) }
+        if (info.locked && "unlock" in info.power) tile(R.drawable.ic_unlock, R.string.tool_unlock) {
+            Identity.confirm(context, context.getString(R.string.pc_unlock_who, link.pc.name)) { model.hub.pcControl.power(link, "unlock") }
+        } else tile(R.drawable.ic_lock, R.string.tool_lock) { model.hub.pcControl.power(link, "lock") }
+        if (info.power.any { it != "unlock" }) tile(R.drawable.ic_power, R.string.pc_power) { power = true }
+        // an older PC program knows nothing about it
+        if (link.id in shells) tile(R.drawable.ic_terminal, R.string.terminal) { model.show(Screen.TERMINAL) }
+        tile(if (info.ringing) R.drawable.ic_stop else R.drawable.ic_bell, if (info.ringing) R.string.command_stop else R.string.tool_ring) { model.hub.pcStatus.ring(link, !info.ringing) }
+    }
+    if (power) PowerDialog(info, { power = false }) { model.hub.pcControl.power(link, it) }
+}
+
+/** What the PC plays, and how loudly. The rest is on the page of the remote control. */
+@Composable
+private fun Playing(model: AppModel, link: PcLink) {
+    val media = model.hub.media
+    val everywhere by media.players.collectAsStateWithLifecycle()
+    val covers by media.covers.collectAsStateWithLifecycle()
+    val sounds by media.sound.collectAsStateWithLifecycle()
+    val players = everywhere[link.id].orEmpty()
+    val player = players.find { it.playing } ?: players.firstOrNull()
+    if (player != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { model.open(Tab.REMOTE) }.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val cover = covers[player.art]
+            if (cover != null) Image(cover.asImageBitmap(), null, Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+            else Box(Modifier.size(58.dp).background(colours.pcTile, RoundedCornerShape(12.dp)), Alignment.Center) { Ic(R.drawable.ic_music, tint = colours.pcMark) }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(player.title.ifEmpty { player.name }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val who = player.artist.ifEmpty { player.album }.ifEmpty { player.name }
+                Text(who, color = colours.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(Modifier.size(52.dp).press(CircleShape) { media.control(link, player, "play-pause") }.background(colours.pcTile), Alignment.Center) {
+            Ic(if (player.playing) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (player.playing) R.string.remote_pause else R.string.remote_play), size = 26.dp, tint = colours.pcMark)
+        }
+        IconAction(R.drawable.ic_next, stringResource(R.string.remote_track_next), tint = colours.pcMark, enabled = player.canNext) { media.control(link, player, "next") }
+    }
+    val output = sounds[link.id]?.output
+    if (output != null) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(if (output.muted) R.drawable.ic_muted else R.drawable.ic_volume, stringResource(if (output.muted) R.string.remote_unmute else R.string.remote_mute),
+            tint = if (output.muted) colours.accent else colours.pcMark) { media.setVolume(link, output, muted = !output.muted) }
+        val name = stringResource(R.string.remote_volume)
+        ThinSlider(output.volume.toFloat(), { media.setVolume(link, output, volume = it.toInt()) }, Modifier.weight(1f).padding(start = 4.dp).semantics { contentDescription = name },
+            0f..maxOf(100, output.volume).toFloat(), filled = colours.pcMark)
+        Text(stringResource(R.string.percent, output.volume), Modifier.padding(start = 8.dp).widthIn(min = 44.dp), color = colours.dim, fontSize = 14.sp, maxLines = 1, style = tabular, textAlign = TextAlign.End)
+    }
+}
+
+enum class Half { PC, PHONE }
+
+/** One of the buttons on a half. Their colour says on which device something happens. */
+@Composable
+fun RowScope.Tile(icon: Int, name: String, half: Half, enabled: Boolean = true, onClick: () -> Unit) = Column(
+    Modifier.weight(1f).fillMaxHeight().heightIn(min = 70.dp).press(RoundedCornerShape(14.dp), enabled, onClick = onClick)
+        .background(if (half == Half.PC) colours.pcTile else colours.phoneTile).padding(horizontal = 4.dp, vertical = 10.dp),
+    Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+) {
+    Ic(icon, null, tint = if (half == Half.PC) colours.pcMark else colours.phoneMark)
+    Fitting(name, 13, align = TextAlign.Center)
+}
+
+private val POWER = listOf(
+    Triple("screen-off", R.string.power_screen_off, R.drawable.ic_monitor), Triple("sleep", R.string.power_sleep, R.drawable.ic_moon),
+    Triple("restart", R.string.power_restart, R.drawable.ic_refresh), Triple("shutdown", R.string.power_shutdown, R.drawable.ic_power),
+)
+
+/** What cannot be taken back asks once more. */
+@Composable
+fun PowerDialog(info: PcInfo, close: () -> Unit, act: (String) -> Unit) {
+    var sure by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    sure?.let { (action, name) ->
+        return Question(stringResource(if (action == "restart") R.string.power_restart_ask else R.string.power_shutdown_ask), stringResource(R.string.power_ask_more), stringResource(name), close) { act(action) }
+    }
+    Sheet(stringResource(R.string.pc_power), close) {
+        for (pair in POWER.filter { it.first in info.power }.chunked(2)) Row(Modifier.height(IntrinsicSize.Min).padding(bottom = 6.dp), Arrangement.spacedBy(6.dp)) {
+            for ((action, name, icon) in pair) Tile(icon, stringResource(name), Half.PC) {
+                if (action == "restart" || action == "shutdown") sure = action to name
+                else {
+                    act(action)
+                    close()
+                }
+            }
+        }
+    }
+}
+
+// --- the half of the phone ----------------------------------------------------------------------------------
+
+@Composable
+private fun PhoneHalf(model: AppModel, link: PcLink, there: Boolean) {
+    val send = rememberSending(model, link)
+    Column(Modifier.alpha(if (there) 1f else 0.5f), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+            Tile(R.drawable.ic_file, stringResource(R.string.home_files), Half.PHONE, there) { send.files() }
+            Tile(R.drawable.ic_photos, stringResource(R.string.home_photos), Half.PHONE, there) { send.photos() }
+            Tile(R.drawable.ic_camera, stringResource(R.string.home_camera), Half.PHONE, there) { send.camera() }
+        }
+        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+            val wide = @Composable { icon: Int, name: Int, act: () -> Unit ->
+                Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 50.dp).press(RoundedCornerShape(14.dp), there, onClick = act).background(colours.phoneTile).padding(horizontal = 12.dp, vertical = 8.dp),
+                    Arrangement.Center, Alignment.CenterVertically) {
+                    Ic(icon, null, size = 20.dp, tint = colours.phoneMark)
+                    Fitting(stringResource(name), 14, Modifier.padding(start = 8.dp))
+                }
+            }
+            wide(R.drawable.ic_clipboard, R.string.send_clipboard) { model.hub.clipboards.send(link) }
+            wide(R.drawable.ic_receive, R.string.get_clipboard) { model.hub.clipboards.ask(link) }
+        }
+    }
+}
+
+// --- below --------------------------------------------------------------------------------------------------
+
+/** Shown until everything is allowed or somebody does not want to see it any more. */
+@Composable
+private fun MissingPermissions(model: AppModel) {
+    val context = LocalContext.current
+    val store = model.hub.store
+    var missing by remember { mutableStateOf(0) }
+    var hidden by remember { mutableStateOf(store.getInt("permissionsLeft", 0)) }
+    LifecycleResumeEffect(Unit) {
+        missing = Permission.entries.count { !it.granted(context) }
+        onPauseOrDispose {}
+    }
+    if (missing == 0 || missing <= hidden) return
+    Row(
+        Modifier.padding(top = 10.dp).fillMaxWidth().press(RoundedCornerShape(18.dp)) { model.show(Screen.SET_PERMISSIONS) }.background(colours.card).padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Plate(R.drawable.ic_warning, Hue.AMBER)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(pluralStringResource(R.plurals.home_missing, missing, missing), fontSize = 16.sp, lineHeight = 21.sp)
+            Hint(stringResource(R.string.home_missing_more))
+        }
+        IconAction(R.drawable.ic_close, stringResource(R.string.home_missing_hide)) {
+            hidden = missing
+            store.edit { putInt("permissionsLeft", missing) }
+        }
+    }
+}
+
+@Composable
+private fun Steering(model: AppModel) {
+    Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+        TouchpadCard(Modifier.weight(1.35f).fillMaxHeight()) { model.open(Tab.TOUCHPAD) }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+            Way(R.drawable.ic_air, R.string.tab_air) { model.open(Tab.AIR) }
+            Way(R.drawable.ic_keyboard, R.string.tab_keyboard) { model.openKeyboard() }
+            Way(R.drawable.ic_remote, R.string.tab_remote) { model.open(Tab.REMOTE) }
+        }
+    }
+}
+
+@Composable
+private fun Way(icon: Int, name: Int, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).press(RoundedCornerShape(16.dp), onClick = onClick).background(colours.card).padding(horizontal = 12.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Ic(icon, null, tint = colours.hue(Hue.BLUE))
+    Fitting(stringResource(name), 15, Modifier.padding(start = 12.dp))
+}
+
+/** The way of a finger over the surface: this card is known by its picture. */
+@Composable
+private fun TouchpadCard(modifier: Modifier, onClick: () -> Unit) = Box(modifier.heightIn(min = 184.dp).press(RoundedCornerShape(20.dp), onClick = onClick).background(colours.plate(Hue.BLUE))) {
+    val mark = colours.hue(Hue.BLUE)
+    val accent = colours.accent
+    Canvas(Modifier.fillMaxSize()) { trace(mark, accent) }
+    Text(stringResource(R.string.tab_touchpad), Modifier.align(Alignment.BottomStart).padding(16.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+}
+
+/** Dots that light up along the way of a finger, and the pointer that follows it. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.trace(mark: androidx.compose.ui.graphics.Color, accent: androidx.compose.ui.graphics.Color, reach: Float = 1f) {
+    val step = 15.dp.toPx()
+    val way = Path()
+    fun x(t: Float) = size.width * (0.14f + 0.66f * t * reach + 0.02f)
+    fun y(t: Float) = size.height * (0.52f - 0.26f * t + 0.17f * kotlin.math.sin(t * 5.6f))
+    way.moveTo(x(0f), y(0f))
+    for (i in 1..40) way.lineTo(x(i / 40f), y(i / 40f))
+    var across = step
+    while (across < size.width - step / 2) {
+        var down = step
+        while (down < size.height - step / 2) {
+            var near = Float.MAX_VALUE
+            for (i in 0..20) near = minOf(near, kotlin.math.hypot(x(i / 20f) - across, y(i / 20f) - down))
+            val light = (1 - near / (step * 3.2f)).coerceIn(0f, 1f)
+            drawCircle(mark, (1.1f + light * 1.1f).dp.toPx(), Offset(across, down), alpha = 0.16f + 0.5f * light)
+            down += step
+        }
+        across += step
+    }
+    drawPath(way, mark, 0.85f, Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val end = Offset(x(1f), y(1f))
+    val s = 1.15f * density
+    val pointer = Path().apply {
+        moveTo(end.x, end.y)
+        lineTo(end.x + 17 * s, end.y + 7.6f * s)
+        lineTo(end.x + 9.9f * s, end.y + 10.5f * s)
+        lineTo(end.x + 6.9f * s, end.y + 17.5f * s)
+        close()
+    }
+    drawPath(pointer, accent)
+    drawPath(pointer, accent, style = Stroke(3 * density, join = StrokeJoin.Round))
+}
+
+@Composable
+private fun Commands(model: AppModel, link: PcLink) {
+    val all by model.hub.pcControl.commands.collectAsStateWithLifecycle()
+    val run by model.hub.pcControl.run.collectAsStateWithLifecycle()
+    val commands = all[link.id].orEmpty()
+    var asking by remember { mutableStateOf<PcCommand?>(null) }
+    fun start(command: PcCommand) {
+        model.hub.pcControl.start(link, command)
+        model.show(Screen.COMMAND)
+    }
+    // tapped on the home screen
+    val asked by model.hub.pcControl.asked.collectAsStateWithLifecycle()
+    LaunchedEffect(asked, commands) {
+        asking = commands.find { it.id == asked } ?: return@LaunchedEffect
+        model.hub.pcControl.asked.value = null
+    }
+    Section(R.string.commands)
+    if (commands.isEmpty()) Hint(stringResource(R.string.commands_none), Modifier.padding(horizontal = 4.dp))
+    BoxWithConstraints {
+        val columns = (maxWidth / 108.dp).toInt().coerceIn(2, 5)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (line in commands.chunked(columns)) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                for (command in line) Column(
+                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 96.dp).press(RoundedCornerShape(18.dp)) { if (command.ask) asking = command else start(command) }
+                        .background(colours.plate(command.hue)).padding(12.dp),
+                    Arrangement.SpaceBetween,
+                ) {
+                    val running = run?.command == command.id && run?.code == null
+                    Ic(if (running) R.drawable.ic_sync else iconOf(command.icon), null, tint = colours.hue(command.hue))
+                    Spacer(Modifier.height(10.dp))
+                    Text(if (running) stringResource(R.string.command_runs) else command.name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+    asking?.let { command ->
+        Question(stringResource(R.string.command_ask, command.name), null, stringResource(R.string.command_run), { asking = null }) { start(command) }
+    }
+}
+
+@Composable
+fun Transfers(model: AppModel) {
+    val sharing = model.hub.sharing
+    val transfers by sharing.transfers.collectAsStateWithLifecycle()
+    if (transfers.isEmpty()) return
+    var all by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Section(R.string.transfers, Modifier.weight(1f))
+        if (transfers.any { it.state != Transfer.State.RUNNING }) WordButton(stringResource(R.string.transfers_clear), Modifier.padding(top = 12.dp), onClick = sharing::clear)
+    }
+    val shown = if (all) transfers else transfers.take(3)
+    Group { for (transfer in shown) TransferRow(model, transfer) }
+    if (shown.size < transfers.size) WordButton(pluralStringResource(R.plurals.transfers_more, transfers.size - 3, transfers.size - 3)) { all = true }
+}
+
+@Composable
+private fun TransferRow(model: AppModel, transfer: Transfer) {
+    val context = LocalContext.current
+    val size = Formatter.formatShortFileSize(context, transfer.total)
+    val running = transfer.state == Transfer.State.RUNNING
+    val detail = when (transfer.state) {
+        Transfer.State.RUNNING -> stringResource(R.string.transfer_running, Formatter.formatShortFileSize(context, transfer.done), size)
+        Transfer.State.DONE -> stringResource(if (transfer.incoming) R.string.transfer_received else R.string.transfer_sent, size)
+        Transfer.State.CANCELLED -> stringResource(R.string.transfer_cancelled)
+        Transfer.State.FAILED -> transfer.error.orEmpty()
+    }
+    // several files that were moved are not in the download folder any more
+    val open = if (transfer.incoming && transfer.state == Transfer.State.DONE && (transfer.uri != null || !transfer.moved)) {
+        { runCatching { context.startActivity(model.hub.sharing.openIntent(transfer)) }.let { } }
+    } else null
+    Column(Modifier.row().then(if (open != null) Modifier.clickable(role = Role.Button, onClick = open) else Modifier).padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 6.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+            Plate(if (transfer.state == Transfer.State.FAILED) R.drawable.ic_warning else fileIcon(transfer.title), if (transfer.state == Transfer.State.FAILED) Hue.AMBER else fileHue(transfer.title))
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp), Arrangement.spacedBy(2.dp)) {
+                Text(transfer.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Hint(detail)
+            }
+            if (transfer.movable) WordButton(stringResource(R.string.save_to)) { runCatching { context.startActivity(SaveActivity.intent(context, transfer)) } }
+            if (running) IconAction(R.drawable.ic_close, stringResource(R.string.cancel)) { model.hub.sharing.cancel(transfer.id) }
+        }
+        if (running) ProgressLine(transfer.progress, Modifier.padding(top = 4.dp, end = 10.dp, bottom = 6.dp))
+    }
+}

@@ -18,7 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A command the user has set up on the PC. */
-data class PcCommand(val id: String, val name: String, val ask: Boolean)
+data class PcCommand(val id: String, val name: String, val ask: Boolean, /** Names from the PC. */ val icon: String = "command", val colour: String = "rose")
 
 /** What a command has written so far. [code] is there when it is over. */
 data class CommandRun(val command: String, val text: String = "", val code: Int? = null)
@@ -61,7 +61,7 @@ class PcControl(hub: Hub) : Feature(hub) {
     }
 
     private fun read(list: JSONArray) =
-        (0 until list.length()).map(list::getJSONObject).map { PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask")) }
+        (0 until list.length()).map(list::getJSONObject).map { PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask"), it.optString("icon", "command"), it.optString("hue", "rose")) }
 
     override fun disconnected(pc: PcLink) = commands.update { it - pc.id }
 

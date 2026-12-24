@@ -2,32 +2,26 @@ package net.devemperor.symbolon.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,22 +32,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.UiState
-import net.devemperor.symbolon.net.LinkState
+import net.devemperor.symbolon.core.Seam
 import net.devemperor.symbolon.net.FoundPc
+import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Pairing
+import net.devemperor.symbolon.net.fromHex
 
+/** The two halves lie apart: the PCs nearby are in the upper one, this phone is the lower one. */
 @Composable
 fun ConnectScreen(model: AppModel, state: UiState) {
     val pairing by model.pairing.collectAsStateWithLifecycle()
@@ -64,103 +67,128 @@ fun ConnectScreen(model: AppModel, state: UiState) {
     var manual by rememberSaveable { mutableStateOf(false) }
 
     Page(stringResource(R.string.connect_title), if (state.pcs.isEmpty()) null else model::back) {
-        Hint(stringResource(R.string.connect_help))
-        Spacer(Modifier.height(20.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (pc in found) {
-                // one that has forgotten this phone has to be paired like a new one
-                val refused = model.hub.link(pc.id)?.state?.collectAsStateWithLifecycle()?.value == LinkState.NOT_PAIRED
-                val known = state.pcs.find { it.id == pc.id }.takeUnless { refused }
-                PcRow(pc, known != null) {
-                    if (known != null) model.use(known.copy(address = pc.address, name = pc.name)) else model.startPairing(pc.addresses)
+        Joint(
+            Seam.plain, false, Modifier.fillMaxWidth(), searching = found.isEmpty() && model.network.available, firstColour = colours.pc,
+            first = {
+                Column(Modifier.heightIn(min = 170.dp).padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+                    for (pc in found) {
+                        // one that has forgotten this phone has to be paired like a new one
+                        val refused = model.hub.link(pc.id)?.state?.collectAsStateWithLifecycle()?.value == LinkState.NOT_PAIRED
+                        val known = state.pcs.find { it.id == pc.id }.takeUnless { refused }
+                        PcRow(pc, known != null) {
+                            if (known != null) model.use(known.copy(address = pc.address, name = pc.name)) else model.startPairing(pc.addresses)
+                        }
+                    }
+                    if (found.isEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Ic(if (model.network.available) R.drawable.ic_monitor else R.drawable.ic_wifi, null, size = 44.dp, tint = colours.pcMark)
+                        Text(stringResource(if (model.network.available) R.string.connect_searching else R.string.connect_no_wifi), Modifier.padding(top = 14.dp),
+                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        Hint(stringResource(R.string.connect_help), Modifier.padding(top = 5.dp), align = TextAlign.Center)
+                    }
                 }
-            }
-        }
-        if (found.isEmpty()) {
-            Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (model.network.available) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.size(14.dp))
-                }
-                Text(stringResource(if (model.network.available) R.string.connect_searching else R.string.connect_no_wifi))
-            }
-        }
+            },
+            second = { ThisPhone(model.hub.phoneName, Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 20.dp)) },
+        )
         Spacer(Modifier.height(18.dp))
-
-        if (!manual) {
-            TextButton(onClick = { manual = true }) { Text(stringResource(R.string.connect_manual)) }
-        } else {
+        if (!manual) QuietButton(stringResource(R.string.connect_manual), icon = R.drawable.ic_keyboard, ground = colours.card) { manual = true }
+        else {
             var address by rememberSaveable { mutableStateOf("") }
             val go = { if (address.isNotBlank()) model.startPairing(listOf(address.trim())) }
-            OutlinedTextField(
-                address, { address = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text(stringResource(R.string.connect_manual_hint)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { go() }),
+            Field(
+                address, { address = it }, stringResource(R.string.connect_manual_hint), icon = R.drawable.ic_globe,
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), actions = KeyboardActions(onGo = { go() }),
             )
             Spacer(Modifier.height(10.dp))
-            Button(onClick = go, enabled = address.isNotBlank()) { Text(stringResource(R.string.connect_manual_go)) }
+            MainButton(stringResource(R.string.connect_manual_go), enabled = address.isNotBlank(), onClick = go)
         }
+    }
+}
+
+@Composable
+private fun ThisPhone(name: String, modifier: Modifier) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Ic(R.drawable.ic_phone, null, size = 30.dp, tint = colours.phoneMark)
+    Column(Modifier.padding(start = 16.dp)) {
+        Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Hint(stringResource(R.string.connect_this_phone))
     }
 }
 
 @Composable
 private fun PcRow(pc: FoundPc, known: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-        .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp),
+    Modifier.fillMaxWidth().heightIn(min = 72.dp).press(RoundedCornerShape(16.dp), onClick = onClick).background(colours.pcTile).padding(horizontal = 16.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Icon(Icons.Outlined.Computer, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-    Spacer(Modifier.size(16.dp))
-    Column {
-        Text(pc.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(stringResource(if (known) R.string.connect_paired else R.string.connect_new), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+    Ic(R.drawable.ic_monitor, null, size = 30.dp, tint = colours.pcMark)
+    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+        Text(pc.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Hint(stringResource(if (known) R.string.connect_paired else R.string.connect_new))
     }
+    Ic(R.drawable.ic_forward, null, size = 20.dp, tint = colours.pcMark)
 }
 
+/** Both halves have to say yes. Then they come together, along a line only these two have. */
 @Composable
 private fun PairingSteps(model: AppModel, pairing: Pairing) {
     val step by pairing.state.collectAsState()
+    val haptics = LocalHapticFeedback.current
+    val calm = LocalCalm.current
     BackHandler { model.endPairing() }
-    LaunchedEffect(step) { (step as? Pairing.State.Done)?.let { model.use(it.pc) } }
-
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        when (val now = step) {
-            is Pairing.State.Compare -> {
-                Title(stringResource(R.string.pair_compare))
-                Spacer(Modifier.height(20.dp))
-                Text(now.code.take(3) + " " + now.code.drop(3), color = MaterialTheme.colorScheme.primary, fontSize = 56.sp, fontWeight = FontWeight.Light)
-                Spacer(Modifier.height(24.dp))
-                if (now.confirmed) {
-                    Text(stringResource(R.string.pair_wait), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                } else {
-                    Button(onClick = pairing::confirm, Modifier.height(52.dp)) { Text(stringResource(R.string.pair_yes), fontSize = 16.sp) }
-                }
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = model::endPairing) { Text(stringResource(R.string.cancel)) }
-            }
-            Pairing.State.Asking, is Pairing.State.Done -> {
-                CircularProgressIndicator()
-                Spacer(Modifier.height(18.dp))
-                Text(stringResource(R.string.pair_asking))
-            }
-            else -> {
-                Title(stringResource(when (now) {
-                    Pairing.State.Closed -> R.string.pair_closed
-                    Pairing.State.Refused -> R.string.pair_refused
-                    else -> R.string.pair_no_answer
-                }))
-                Spacer(Modifier.height(22.dp))
-                Button(onClick = model::endPairing) { Text(stringResource(R.string.back)) }
-            }
+    LaunchedEffect(step) {
+        (step as? Pairing.State.Done)?.let {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (!calm) delay(1100)
+            model.use(it.pc)
         }
     }
+    val now = step
+    val name = (now as? Pairing.State.Done)?.pc?.name ?: (now as? Pairing.State.Compare)?.pcName ?: ""
+    val seam = remember(now is Pairing.State.Done) { (now as? Pairing.State.Done)?.let { Seam.of(it.pc.key.fromHex()) } ?: Seam.plain }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        if (now is Pairing.State.Closed || now is Pairing.State.Refused || now is Pairing.State.NoAnswer) {
+            Empty(R.drawable.ic_monitor, Hue.AMBER, stringResource(when (now) {
+                Pairing.State.Closed -> R.string.pair_closed
+                Pairing.State.Refused -> R.string.pair_refused
+                else -> R.string.pair_no_answer
+            }), when (now) {
+                Pairing.State.Closed -> stringResource(R.string.pair_closed_more)
+                Pairing.State.NoAnswer -> stringResource(R.string.pair_no_answer_more)
+                else -> null
+            }) { QuietButton(stringResource(R.string.back), ground = colours.key, onClick = model::endPairing) }
+            return@Column
+        }
+        val compare = now as? Pairing.State.Compare
+        Joint(
+            seam, now is Pairing.State.Done, Modifier.widthIn(max = 520.dp), searching = compare == null || compare.confirmed, gap = if (compare?.confirmed == true) 9.dp else 20.dp, firstColour = colours.pc,
+            first = {
+                Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 24.dp, end = 22.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ic(R.drawable.ic_monitor, null, size = 32.dp, tint = colours.pcMark)
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                        Text(name.ifEmpty { stringResource(R.string.pair_your_pc) }, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Hint(stringResource(when {
+                            now is Pairing.State.Done -> R.string.status_connected
+                            compare == null -> R.string.pair_asking
+                            compare.confirmed -> R.string.pair_wait
+                            else -> R.string.pair_same
+                        }))
+                    }
+                    if (compare == null && now !is Pairing.State.Done) CircularProgressIndicator(Modifier.size(24.dp), colours.pcMark, 2.5.dp)
+                }
+            },
+            second = {
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (compare != null) Row(Modifier.semantics(true) { contentDescription = compare.code }, Arrangement.spacedBy(6.dp)) {
+                        for ((i, digit) in compare.code.withIndex()) Box(Modifier.padding(start = if (i == 3) 8.dp else 0.dp).size(42.dp, 58.dp).background(colours.phoneTile, RoundedCornerShape(12.dp)), Alignment.Center) {
+                            Text(digit.toString(), fontSize = 30.sp, fontWeight = FontWeight.SemiBold, style = tabular)
+                        }
+                    } else ThisPhone(model.hub.phoneName, Modifier)
+                }
+            },
+        )
+        if (compare != null) {
+            Text(stringResource(R.string.pair_compare), Modifier.padding(top = 26.dp, bottom = 18.dp).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 26.sp)
+            if (!compare.confirmed) MainButton(stringResource(R.string.pair_yes), icon = R.drawable.ic_check, onClick = pairing::confirm)
+            else Hint(stringResource(R.string.pair_wait), Modifier.heightIn(min = 48.dp), align = TextAlign.Center)
+        }
+        if (now !is Pairing.State.Done) WordButton(stringResource(R.string.cancel), Modifier.padding(top = 6.dp), onClick = model::endPairing)
+    }
 }
-
-@Composable
-private fun Title(text: String) = Text(text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 28.sp)

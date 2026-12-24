@@ -4,16 +4,26 @@ import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,27 +31,30 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,11 +62,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,7 +82,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,40 +100,126 @@ import net.devemperor.symbolon.R
 @Composable
 fun isLandscape() = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+/** One of the line icons that PC and phone share. */
+@Composable
+fun Ic(icon: Int, name: String? = null, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = colours.dim) =
+    Icon(painterResource(icon), name, modifier.size(size), tint)
+
+/** Can be pressed: gives way a little under the finger, whatever it looks like. */
+@Composable
+fun Modifier.press(shape: Shape, enabled: Boolean = true, role: Role = Role.Button, onLong: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
+    val touches = remember { MutableInteractionSource() }
+    val down by touches.collectIsPressedAsState()
+    val size by animateFloatAsState(if (down && !LocalCalm.current) 0.97f else 1f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMedium), label = "press")
+    return graphicsLayer {
+        scaleX = size
+        scaleY = size
+    }.clip(shape).combinedClickable(touches, ripple(), enabled, role = role, onLongClick = onLong, onClick = onClick)
+}
+
+/** A round place for a sign that does something. */
+@Composable
+fun IconAction(icon: Int, name: String, modifier: Modifier = Modifier, tint: Color = colours.dim, enabled: Boolean = true, onClick: () -> Unit) =
+    Box(modifier.size(48.dp).press(CircleShape, enabled, onClick = onClick), Alignment.Center) { Ic(icon, name, tint = if (enabled) tint else tint.copy(alpha = 0.4f)) }
+
+/** The sign of a section, on a ground in its colour. */
+@Composable
+fun Plate(icon: Int, hue: Hue, size: Dp = 40.dp, modifier: Modifier = Modifier) =
+    Box(modifier.size(size).background(colours.plate(hue), RoundedCornerShape(size * 0.3f)), Alignment.Center) { Ic(icon, null, size = size * 0.55f, tint = colours.hue(hue)) }
+
+// --- buttons ------------------------------------------------------------------------------------------------
+
+private val ButtonShape = RoundedCornerShape(13.dp)
+
+/** What a page is there for. There is one at most. */
+@Composable
+fun MainButton(text: String, modifier: Modifier = Modifier, icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) =
+    TextOnGround(text, modifier, icon, enabled, colours.fill, Color.White, onClick)
+
+@Composable
+fun QuietButton(text: String, modifier: Modifier = Modifier, icon: Int? = null, enabled: Boolean = true, ground: Color = colours.tile, onClick: () -> Unit) =
+    TextOnGround(text, modifier, icon, enabled, ground, colours.text, onClick)
+
+/** Only the words, for what is seldom wanted. */
+@Composable
+fun WordButton(text: String, modifier: Modifier = Modifier, icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) =
+    TextOnGround(text, modifier, icon, enabled, Color.Transparent, colours.accent, onClick)
+
+@Composable
+private fun TextOnGround(text: String, modifier: Modifier, icon: Int?, enabled: Boolean, ground: Color, colour: Color, onClick: () -> Unit) = Row(
+    modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.45f).press(ButtonShape, enabled, onClick = onClick).background(ground)
+        .padding(start = if (icon != null) 14.dp else 18.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
+    Arrangement.Center, Alignment.CenterVertically,
+) {
+    if (icon != null) {
+        Ic(icon, null, size = 20.dp, tint = colour)
+        Spacer(Modifier.width(9.dp))
+    }
+    Text(text, color = colour, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp, textAlign = TextAlign.Center)
+}
+
+/** A few joined buttons, of which one is chosen. */
+@Composable
+fun <T> Joined(options: List<Triple<T, String, Int?>>, chosen: T, modifier: Modifier = Modifier, ground: Color = colours.tile, onChoose: (T) -> Unit) =
+    Row(modifier.height(IntrinsicSize.Min).selectableGroup(), Arrangement.spacedBy(2.dp)) {
+        options.forEachIndexed { index, (value, name, icon) ->
+            val on = value == chosen
+            val back by animateColorAsState(if (on) colours.soft else ground, label = "chosen")
+            val first = if (index == 0 || on) 13.dp else 4.dp
+            val last = if (index == options.lastIndex || on) 13.dp else 4.dp
+            Row(
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp).clip(RoundedCornerShape(first, last, last, first)).background(back)
+                    .selectable(on, role = Role.RadioButton) { onChoose(value) }.padding(horizontal = 8.dp, vertical = 8.dp),
+                Arrangement.Center, Alignment.CenterVertically,
+            ) {
+                if (icon != null) {
+                    Ic(icon, null, size = 20.dp, tint = if (on) colours.accent else colours.dim)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(name, color = if (on) colours.accent else colours.dim, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+
+// --- pages --------------------------------------------------------------------------------------------------
+
 /**
- * A page with a title. [below] stays at the bottom of the screen, or at the side when the phone lies on its side.
- * [buttons] stay at the bottom in any case, [action] beside the title.
+ * A page with a title and perhaps a [picture] that says what it is about. [below] stays at the bottom of the screen, or at
+ * the side when the phone lies on its side. [buttons] stay at the bottom in any case, [action] beside the title.
  */
 @Composable
 fun Page(
     title: String, onBack: (() -> Unit)?, below: (@Composable (Modifier) -> Unit)? = null, buttons: (@Composable RowScope.() -> Unit)? = null,
-    action: (@Composable () -> Unit)? = null, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit,
+    action: (@Composable () -> Unit)? = null, scroll: ScrollState = rememberScrollState(), picture: (@Composable (Modifier) -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
+    // lying on its side, the picture stands beside the switches and does not push them off the screen
+    val side = isLandscape() && picture != null && below == null
     val list: @Composable (Modifier) -> Unit = { modifier ->
-        Box(modifier) {
-            Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 22.dp)) {
+        Box(modifier, Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)) {
+                if (!side) picture?.invoke(Modifier.fillMaxWidth().padding(bottom = 16.dp).height(148.dp))
                 content()
                 Spacer(Modifier.height(24.dp))
             }
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
-            Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 26.sp,
-                modifier = Modifier.weight(1f).padding(horizontal = if (onBack != null) 6.dp else 16.dp).semantics { heading() })
-            action?.invoke()
-        }
+        TitleBar(title, onBack, action)
         if (below != null && isLandscape()) {
             Row(Modifier.fillMaxSize()) {
                 list(Modifier.weight(1f))
                 below(Modifier.weight(0.8f).padding(end = 14.dp, bottom = 10.dp))
             }
+        } else if (side) {
+            Row(Modifier.fillMaxSize()) {
+                picture.invoke(Modifier.weight(0.7f).padding(start = 16.dp, bottom = 16.dp).height(190.dp))
+                list(Modifier.weight(1f))
+            }
         } else {
             list(Modifier.weight(1f).fillMaxWidth())
             below?.invoke(Modifier.fillMaxWidth().height(230.dp).padding(horizontal = 12.dp, vertical = 10.dp))
             if (buttons != null) Row(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically, buttons,
             )
         }
@@ -118,33 +227,66 @@ fun Page(
 }
 
 @Composable
-fun Section(title: Int) = Text(stringResource(title), color = MaterialTheme.colorScheme.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-    modifier = Modifier.padding(top = 22.dp, bottom = 4.dp).semantics { heading() })
+fun TitleBar(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null) =
+    Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) IconAction(R.drawable.ic_back, stringResource(R.string.back), tint = colours.text, onClick = onBack)
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 29.sp, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 14.dp, end = 12.dp).semantics { heading() })
+        action?.invoke()
+    }
+
+/** What stands above a group. */
+@Composable
+fun Section(title: Int, modifier: Modifier = Modifier) = Text(stringResource(title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp,
+    modifier = modifier.padding(start = 4.dp, top = 22.dp, bottom = 9.dp).semantics { heading() })
 
 @Composable
-fun Hint(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp)
+fun Hint(text: String, modifier: Modifier = Modifier, colour: Color = colours.dim, align: TextAlign? = null) =
+    Text(text, modifier, color = colour, fontSize = 14.sp, lineHeight = 19.sp, textAlign = align)
+
+/** A short name in a narrow field. If a word would be torn apart, the letters become smaller instead. */
+@Composable
+fun Fitting(text: String, size: Int, modifier: Modifier = Modifier, weight: FontWeight? = null, align: TextAlign? = null, lines: Int = 2) {
+    val density = LocalDensity.current
+    var part by remember(text, density) { mutableFloatStateOf(1f) }
+    Text(text, modifier, fontSize = (size * part).sp, lineHeight = (size * part * 1.27f).sp, fontWeight = weight, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { shown ->
+        val torn = (0 until shown.lineCount - 1).any { line ->
+            val end = shown.getLineEnd(line)
+            end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
+        }
+        if (torn && part > 0.66f) part *= 0.93f
+    })
+}
+
+/** Rows that belong together: they stand close to each other and share their outer corners. */
+@Composable
+fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)), Arrangement.spacedBy(2.dp), content = content)
+
+/** The ground of one row in a [Group]. */
+@Composable
+fun Modifier.row() = fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(colours.card)
 
 /** One line of a list. */
 @Composable
 fun Entry(
-    title: String, detail: String? = null, icon: ImageVector? = null, enabled: Boolean = true,
+    title: String, detail: String? = null, icon: Int? = null, enabled: Boolean = true, hue: Hue? = null,
     onClick: (() -> Unit)? = null, trailing: (@Composable RowScope.() -> Unit)? = null,
 ) = Row(
-    (if (onClick != null) Modifier.clickable(enabled, role = Role.Button, onClick = onClick) else Modifier)
-        .fillMaxWidth().heightIn(min = 58.dp).alpha(if (enabled) 1f else 0.45f).padding(vertical = 9.dp),
+    Modifier.row().then(if (onClick != null) Modifier.combinedClickable(enabled, role = Role.Button, onClick = onClick) else Modifier)
+        .heightIn(min = 62.dp).alpha(if (enabled) 1f else 0.45f).padding(horizontal = 14.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (icon != null) {
-        Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.size(18.dp))
+        if (hue != null) Plate(icon, hue) else Ic(icon)
+        Spacer(Modifier.width(14.dp))
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (!detail.isNullOrEmpty()) Hint(detail)
     }
     if (trailing != null) {
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.width(10.dp))
         trailing()
     }
 }
@@ -153,59 +295,86 @@ fun Entry(
 @Composable
 fun Question(title: String, text: String?, yes: String, close: () -> Unit, act: () -> Unit) = AlertDialog(
     onDismissRequest = close,
-    title = { Text(title, fontSize = 20.sp) },
-    text = text?.let { { Text(it) } },
-    confirmButton = { TextButton(onClick = { close(); act() }) { Text(yes) } },
-    dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+    title = { Text(title, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold) },
+    text = text?.let { { Text(it, fontSize = 15.sp, lineHeight = 21.sp) } },
+    shape = RoundedCornerShape(24.dp), containerColor = colours.top, titleContentColor = colours.text, textContentColor = colours.dim,
+    confirmButton = {
+        MainButton(yes) {
+            close()
+            act()
+        }
+    },
+    dismissButton = { WordButton(stringResource(R.string.cancel), onClick = close) },
 )
 
+// --- switches and sliders -----------------------------------------------------------------------------------
+
+/** Only the picture of a switch: the row around it is what one taps. */
 @Composable
-fun Choice(title: Int, more: Int?, value: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(value, role = Role.Switch, onValueChange = onChange).heightIn(min = 58.dp).padding(vertical = 9.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(stringResource(title), fontSize = 16.sp)
-        if (more != null) Hint(stringResource(more))
+fun Toggle(on: Boolean, modifier: Modifier = Modifier) {
+    val place by animateFloatAsState(if (on) 1f else 0f, if (LocalCalm.current) snap() else spring(0.7f, Spring.StiffnessMediumLow), label = "switch")
+    val ground by animateColorAsState(if (on) colours.fill else colours.tile, label = "switch")
+    val knob by animateColorAsState(if (on) Color.White else colours.edge, label = "switch")
+    Canvas(modifier.size(50.dp, 30.dp)) {
+        val r = size.height / 2
+        drawLine(ground, Offset(r, r), Offset(size.width - r, r), size.height, StrokeCap.Round)
+        val at = r + (size.width - 2 * r) * place
+        drawCircle(knob, (8 + 3 * place.coerceIn(0f, 1f)) * density, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - at else at, r))
     }
-    Spacer(Modifier.size(16.dp))
-    Switch(value, null)
+}
+
+@Composable
+fun Choice(title: Int, more: Int?, value: Boolean, icon: Int? = null, hue: Hue? = null, onChange: (Boolean) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Row(
+        Modifier.row().toggleable(value, role = Role.Switch) {
+            haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+            onChange(it)
+        }.heightIn(min = 62.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            if (hue != null) Plate(icon, hue) else Ic(icon)
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(title), fontSize = 16.sp, lineHeight = 21.sp)
+            if (more != null) Hint(stringResource(more))
+        }
+        Spacer(Modifier.width(14.dp))
+        Toggle(value)
+    }
 }
 
 /** One of several, of which exactly one is chosen. */
 @Composable
 fun Option(title: String, chosen: Boolean, onChoose: () -> Unit) = Row(
-    Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onChoose).heightIn(min = 50.dp),
+    Modifier.row().selectable(chosen, role = Role.RadioButton, onClick = onChoose).heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    RadioButton(chosen, null)
-    Spacer(Modifier.size(14.dp))
-    Text(title, fontSize = 16.sp)
+    Text(title, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, color = if (chosen) colours.accent else colours.text, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
+    if (chosen) Ic(R.drawable.ic_check, tint = colours.accent)
 }
 
-/** A thin line with a round handle. Without [enabled] only the line is left, as a progress bar. */
+/** A line with a round handle. Without [enabled] only the line is left, as a progress bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThinSlider(
     value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, range: ClosedFloatingPointRange<Float> = 0f..1f, enabled: Boolean = true,
-    onFinished: (() -> Unit)? = null,
-) {
-    val filled = MaterialTheme.colorScheme.primary
-    val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-    Slider(
-        value, onChange, modifier, enabled, onFinished, valueRange = range,
-        thumb = { Box(Modifier.size(20.dp).then(if (enabled) Modifier.background(filled, CircleShape) else Modifier)) },
-        track = { state ->
-            Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-                val done = (state.value - range.start) / (range.endInclusive - range.start)
-                val end = if (layoutDirection == LayoutDirection.Rtl) size.width else 0f
-                val handle = if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - done) else size.width * done
-                drawLine(rest, Offset(0f, center.y), Offset(size.width, center.y), size.height, StrokeCap.Round)
-                if (done > 0) drawLine(filled, Offset(end, center.y), Offset(handle, center.y), size.height, StrokeCap.Round)
-            }
-        },
-    )
-}
+    filled: Color = colours.accent, rest: Color = colours.text.copy(alpha = 0.16f), onFinished: (() -> Unit)? = null,
+) = Slider(
+    value, onChange, modifier, enabled, onFinished, valueRange = range,
+    thumb = { Box(Modifier.size(22.dp).then(if (enabled) Modifier.background(filled, CircleShape) else Modifier)) },
+    track = { state ->
+        Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+            val done = (state.value - range.start) / (range.endInclusive - range.start)
+            val end = if (layoutDirection == LayoutDirection.Rtl) size.width else 0f
+            val handle = if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - done) else size.width * done
+            drawLine(rest, Offset(0f, center.y), Offset(size.width, center.y), size.height, StrokeCap.Round)
+            if (done > 0) drawLine(filled, Offset(end, center.y), Offset(handle, center.y), size.height, StrokeCap.Round)
+        }
+    },
+)
 
 /** From a third to three times the normal speed; the middle of the slider is the normal one. */
 @Composable
@@ -217,10 +386,10 @@ fun Speed(title: Int, value: Float, onChange: (Float) -> Unit) = Level(
 @Composable
 fun Level(title: Int, more: Int?, value: Float, range: ClosedFloatingPointRange<Float>, shown: String?, onChange: (Float) -> Unit) {
     val name = stringResource(title)
-    Column(Modifier.padding(top = 10.dp)) {
+    Column(Modifier.row().padding(horizontal = 14.dp).padding(top = 12.dp, bottom = 2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(name, Modifier.weight(1f), fontSize = 16.sp)
-            if (shown != null) Text(shown, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            if (shown != null) Text(shown, color = colours.dim, fontSize = 14.sp, style = tabular)
         }
         if (more != null) Hint(stringResource(more), Modifier.padding(top = 2.dp))
         ThinSlider(value, onChange, Modifier.semantics {
@@ -229,6 +398,63 @@ fun Level(title: Int, more: Int?, value: Float, range: ClosedFloatingPointRange<
         }, range)
     }
 }
+
+/** How far something has come. */
+@Composable
+fun ProgressLine(part: Float, modifier: Modifier = Modifier, colour: Color = colours.accent, rest: Color = colours.text.copy(alpha = 0.14f)) =
+    Canvas(modifier.fillMaxWidth().height(5.dp)) {
+        val r = size.height / 2
+        drawLine(rest, Offset(r, r), Offset(size.width - r, r), size.height, StrokeCap.Round)
+        if (part > 0) drawLine(colour, Offset(r, r), Offset(r + (size.width - 2 * r) * part.coerceIn(0f, 1f), r), size.height, StrokeCap.Round)
+    }
+
+/** What to see where there is nothing yet: a sign, a sentence, and perhaps a way on. */
+@Composable
+fun Empty(icon: Int, hue: Hue, title: String, text: String? = null, modifier: Modifier = Modifier, button: (@Composable () -> Unit)? = null) = Column(
+    modifier.fillMaxWidth().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally,
+) {
+    Plate(icon, hue, 76.dp)
+    Spacer(Modifier.height(18.dp))
+    Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 25.sp)
+    if (text != null) Hint(text, Modifier.padding(top = 6.dp).widthIn(max = 420.dp), align = TextAlign.Center)
+    if (button != null) {
+        Spacer(Modifier.height(18.dp))
+        button()
+    }
+}
+
+/** A place to write something. */
+@Composable
+fun Field(
+    value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, icon: Int? = null, ground: Color = colours.card,
+    keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, single: Boolean = true,
+) = BasicTextField(
+    value, onChange, modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = LocalTextStyle.current.copy(color = colours.text, fontSize = 16.sp, lineHeight = 22.sp),
+    singleLine = single, keyboardOptions = keyboard, keyboardActions = actions, cursorBrush = SolidColor(colours.accent),
+) { field ->
+    Row(Modifier.background(ground, RoundedCornerShape(15.dp)).heightIn(min = 52.dp).padding(horizontal = 15.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Ic(icon, null, size = 21.dp)
+            Spacer(Modifier.width(11.dp))
+        }
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(hint, color = colours.dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            field()
+        }
+        if (value.isNotEmpty() && single) Box(Modifier.size(28.dp).press(CircleShape) { onChange("") }, Alignment.Center) { Ic(R.drawable.ic_close, stringResource(R.string.clear), size = 18.dp) }
+    }
+}
+
+/** Opens at the sign it belongs to. */
+@Composable
+fun Menu(open: Boolean, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
+    DropdownMenu(open, close, shape = RoundedCornerShape(16.dp), containerColor = colours.top, content = content)
+
+@Composable
+fun MenuItem(text: String, icon: Int? = null, chosen: Boolean = false, onClick: () -> Unit) = DropdownMenuItem(
+    { Text(text, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }, onClick,
+    leadingIcon = icon?.let { { Ic(it, null, size = 21.dp) } }, trailingIcon = if (chosen) ({ Ic(R.drawable.ic_check, stringResource(R.string.chosen), size = 20.dp, tint = colours.accent) }) else null,
+)
 
 // --- permissions --------------------------------------------------------------------------------------------
 
@@ -285,9 +511,9 @@ fun rememberPermissions(vararg permissions: Permission): PermissionState {
  * for what is missing.
  */
 @Composable
-fun PermissionChoice(title: Int, more: Int?, value: Boolean, vararg permissions: Permission, onChange: (Boolean) -> Unit) {
+fun PermissionChoice(title: Int, more: Int?, value: Boolean, vararg permissions: Permission, icon: Int? = null, hue: Hue? = null, onChange: (Boolean) -> Unit) {
     val state = rememberPermissions(*permissions)
-    Choice(title, more, value && state.granted) { on ->
+    Choice(title, more, value && state.granted, icon, hue) { on ->
         onChange(on)
         if (on && !state.granted) state.ask()
     }
