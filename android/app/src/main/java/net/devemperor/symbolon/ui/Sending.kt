@@ -76,9 +76,13 @@ fun photoFile(context: Context, name: String) = ownFile(context, name, ".jpg")
 /** A place for something that is made here and on its way to the PC. */
 fun ownFile(context: Context, name: String, ending: String): File {
     val folder = File(context.cacheDir, "photos").apply { mkdirs() }
-    // what was sent long ago is not needed any more
-    folder.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
+    clearOwnFiles(context)
     return File(folder, name + "_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date()) + ending)
+}
+
+/** What was sent long ago is not needed any more. */
+fun clearOwnFiles(context: Context) {
+    File(context.cacheDir, "photos").listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
 }
 
 /** Opens the camera app of the phone. [cancelled] if nobody has taken a photo there. */

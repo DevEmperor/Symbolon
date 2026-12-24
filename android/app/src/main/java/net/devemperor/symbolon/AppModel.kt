@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -15,6 +16,7 @@ import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Invitation
 import net.devemperor.symbolon.net.Pairing
 import net.devemperor.symbolon.net.Pc
+import net.devemperor.symbolon.ui.clearOwnFiles
 
 class SymbolonApp : Application() {
     lateinit var hub: Hub
@@ -24,6 +26,7 @@ class SymbolonApp : Application() {
         super.onCreate()
         Notes.createChannels(this)
         hub = Hub(this)
+        hub.scope.launch(Dispatchers.IO) { clearOwnFiles(this@SymbolonApp) }
     }
 }
 

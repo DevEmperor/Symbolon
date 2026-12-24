@@ -2598,7 +2598,7 @@ def mirror(pc, phone, desktop):
     film_.format(width=432, height=960, sound=False)
     film_.play(upright[:3])
     until(lambda: pc.read("mirror", "state") == "running")
-    film_.stream.socket.close()
+    film_.stream.socket.shutdown(socket.SHUT_RDWR)  # closing alone waits for the thread that reads from it
     expect(until(lambda: "interrupted" in (pc.read("mirror", "problem") or "")), "a broken connection is told")
     film_ = begin()
     film_.agree()

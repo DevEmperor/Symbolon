@@ -10,6 +10,8 @@ DevEmperor. Questions: contact@devemperor.net
 - Your data goes from your phone to the PCs you have paired, and back. It goes nowhere else.
 - There is no account, no server, no advertising, no analytics and no crash reporting.
 - The connection is encrypted. Only devices you have paired yourself can use it.
+- There is one exception: "Share with any device" shows files you choose to any device in your network that has the link. This
+  page is not encrypted. It only exists after you have started it, and ends after ten minutes or when you stop it.
 
 ## What is sent to your PC
 
@@ -24,8 +26,8 @@ Only if the feature is switched on and you have given the permission for it:
 | SMS | Shows your messages on the PC and sends the ones you write there |
 | All files | Shows the files of the phone on the PC, and saves received files where you want them |
 | Recording the screen (asked each time) | Shows the screen of the phone on the PC, with its sound if you want. Nothing is recorded on the phone |
-| Camera | Lets the PC use the phone as a webcam, and reads the QR code when you connect. The picture is only taken while you see it in the app or the notification says so |
-| Microphone | Lets the PC use the phone as a microphone, and is needed by Android for the sound of the screen |
+| Camera | Lets the PC use the phone as a webcam, takes photos and scans for the PC, and reads the QR code when you connect. The picture is only taken while you see it in the app or the notification says so |
+| Microphone | Lets the PC use the phone as a microphone, records voice memos, and is needed by Android for the sound of the screen |
 | Do not disturb, changing system settings | Lets the PC switch these on the phone: sound mode, brightness, rotation and similar |
 | Accessibility | Taps, scrolls and types on the phone while you use its screen from the PC. It only looks at the text field you are typing in, and stores nothing |
 | Display over other apps | Opens a link that you send from the PC |
@@ -35,11 +37,21 @@ Only if the feature is switched on and you have given the permission for it:
 The app also sends the name and model of the phone, its battery level, its mobile signal and the clipboard, if these are
 switched on.
 
-Nothing of this is copied to the PC in advance and kept there, apart from the files you send. The PC program keeps the
-list of the last transfers and notifications in memory and forgets it when it ends. A file of the phone that you only
-open on the PC is kept in a temporary folder until the program starts the next time. On the PC, it stores the paired
-phones, your settings and your commands. If you switch on the copy of all photos, they are saved in a folder of this PC that
-you choose, together with a list of what has been saved. This is off at first, and switching it off leaves the folder alone.
+## What is stored on the PC
+
+- The paired phones, your settings, your deck and your rules
+- The files you send there, in the folder you choose
+- What was copied on the PC or came from the clipboard of the phone, up to the number you choose. Passwords from password
+  managers are left out. You can clear it, and switch it off
+- The names, sizes and times of the last files that were sent or received
+- Files, links and texts that are still waiting for the phone, for as long as you choose
+- For synced folders, a list of what lies in them, so that the program notices changes
+- If you switch on the copy of all photos, the photos in a folder that you choose, and a list of what has been saved. This is
+  off at first, and switching it off leaves the folder alone
+
+Notifications, messages, calls and contacts are not stored. The program shows them while it runs and forgets them when it
+ends. A file of the phone that you only open on the PC is kept in a temporary folder until the program starts the next time.
+Pictures and recordings of the screen are only saved when you press the button for it.
 
 Notes that you write in Symbolon are stored on the phone and on every PC that is paired with it, and go to the other phones
 of this PC as well. A note that you delete is deleted everywhere as soon as the devices are connected again.
@@ -49,8 +61,10 @@ this in memory only, while the terminal is open. The shell itself may write a hi
 
 ## What is stored on the phone
 
-The paired PCs with their keys, your settings, and the names of your commands on the PC. This is left out of Android's
-backups. It is deleted when you remove a PC in the app or uninstall the app.
+The paired PCs with their keys, your settings, your notes, the names of the deck buttons on the PC, and files that are still
+waiting for the PC. This is left out of Android's backups. What belongs to a PC is deleted when you remove it in the app, and
+everything when you uninstall the app. A photo, scan or voice memo that you make in Symbolon goes to the PC. The phone
+deletes its own copy when it is a day old and Symbolon starts again or makes the next one.
 
 The app lock and the terminal ask for your fingerprint or the PIN of the phone. Android does the checking and only tells the
 app whether it was right. The app never sees the fingerprint or the PIN.

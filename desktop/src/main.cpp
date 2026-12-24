@@ -47,12 +47,12 @@ void notify(const QString &text)
 }
 
 struct Options {
-    QCommandLineOption phone{QStringLiteral("phone"), QStringLiteral("The phone a command is meant for, if there are several."), QStringLiteral("name")};
-    QCommandLineOption background{QStringLiteral("background"), QStringLiteral("Start in the tray without a window.")};
-    QCommandLineOption log{QStringLiteral("log"), QStringLiteral("For tests: write events to <file> instead of moving the pointer."), QStringLiteral("file")};
-    QCommandLineOption port{QStringLiteral("port"), QStringLiteral("Port for UDP and TCP (default 47820)."), QStringLiteral("port")};
-    QCommandLineOption store{QStringLiteral("store"), QStringLiteral("File with the paired phones."), QStringLiteral("file"), symbolon::Store::defaultPath()};
-    QCommandLineOption accept{QStringLiteral("accept-all"), QStringLiteral("For tests, only with --log: confirm pairings without asking.")};
+    QCommandLineOption phone{QStringLiteral("phone"), QStringLiteral("The phone a command is meant for, if there are several"), QStringLiteral("name")};
+    QCommandLineOption background{QStringLiteral("background"), QStringLiteral("Start in the tray without a window")};
+    QCommandLineOption log{QStringLiteral("log"), QStringLiteral("For tests: write events to <file> instead of moving the pointer"), QStringLiteral("file")};
+    QCommandLineOption port{QStringLiteral("port"), QStringLiteral("Port for UDP and TCP (default 47820)"), QStringLiteral("port")};
+    QCommandLineOption store{QStringLiteral("store"), QStringLiteral("File with the paired phones"), QStringLiteral("file"), symbolon::Store::defaultPath()};
+    QCommandLineOption accept{QStringLiteral("accept-all"), QStringLiteral("For tests, only with --log: confirm pairings without asking")};
 
     void addTo(QCommandLineParser &parser)
     {
@@ -60,7 +60,7 @@ struct Options {
         parser.addHelpOption();
         parser.addVersionOption();
         parser.addOptions({phone, background, log, port, store, accept});
-        parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("One of the commands above."), QStringLiteral("[command]"));
+        parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("One of the commands above"), QStringLiteral("[command]"));
     }
 };
 }  // namespace

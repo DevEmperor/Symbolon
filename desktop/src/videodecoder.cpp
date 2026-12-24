@@ -59,6 +59,8 @@ bool VideoDecoder::decode(View data)
         if (m_codec->has_b_frames == 0)
             break;
     }
+    // it passes over some kinds of damage without a word, and then there is no picture
+    m_broken |= !fresh && m_codec->has_b_frames == 0;
     return fresh;
 }
 
