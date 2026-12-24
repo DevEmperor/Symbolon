@@ -17,7 +17,7 @@ Item {
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 2.4 }
             width: Math.max(2, (parent.width - 4.8) * battery.level / 100)
             radius: 1.2
-            color: battery.charging ? Theme.good : battery.level <= 15 ? Theme.accent : Theme.textDim
+            color: battery.charging ? Theme.accent : battery.level <= 15 ? Theme.warning : Theme.textDim
         }
     }
     Rectangle {

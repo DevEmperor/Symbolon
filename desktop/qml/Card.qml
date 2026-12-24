@@ -1,11 +1,10 @@
 import QtQuick
 
-// A surface of its own with a title. `hue` colours the sign of what it is about.
+// A surface of its own with a title and the sign of what it is about.
 Rectangle {
     id: card
     property string title
     property string iconName
-    property string hue
     property alias tools: toolRow.data
     default property alias content: body.data
     property real padding: 16
@@ -28,12 +27,12 @@ Rectangle {
             width: 28
             height: 28
             radius: 9
-            color: card.hue.length > 0 ? Theme.plate(card.hue) : Theme.tile
+            color: Theme.plate
             Icon {
                 anchors.centerIn: parent
                 iconName: card.iconName
                 size: 16
-                color: card.hue.length > 0 ? Theme.hue(card.hue) : Theme.textDim
+                color: Theme.accent
             }
         }
         Text {

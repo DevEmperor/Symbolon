@@ -184,7 +184,7 @@ Item {
                             visible: row.hovered && entry.call.number.length > 0
                             anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                             IconButton { visible: page.phone.can.sms === "yes"; iconName: "message"; tip: "Write a message"; onClicked: page.write(entry.call) }
-                            IconButton { iconName: "call"; tint: Theme.good; tip: "Call " + entry.call.name; onClicked: page.calls.dial(entry.call.number, entry.call.name, page.sim) }
+                            IconButton { iconName: "call"; tint: Theme.accent; tip: "Call " + entry.call.name; onClicked: page.calls.dial(entry.call.number, entry.call.name, page.sim) }
                         }
                     }
                 }
@@ -311,7 +311,7 @@ Item {
                     hoverEnabled: true
                     Accessible.name: "Call"
                     onClicked: page.calls.dial(page.wanted, page.person, page.sim)
-                    background: Rectangle { radius: 16; color: go.hovered ? "#19673e" : "#1f7a4a"; border { width: go.visualFocus ? 2 : 0; color: Theme.text } }
+                    background: Rectangle { radius: 16; color: go.hovered ? Theme.accentOver : Theme.accentStrong; border { width: go.visualFocus ? 2 : 0; color: Theme.text } }
                     contentItem: Item { Icon { anchors.centerIn: parent; iconName: "call"; size: 21; color: "#ffffff" } }
                 }
                 IconButton {

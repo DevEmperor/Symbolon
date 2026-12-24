@@ -31,11 +31,11 @@ enum class Sign { MOVE, TAP, DRAG, TAP_TWO, TWO, PINCH, TAP_THREE, SIDE, UP, PHO
 @Composable
 fun GestureSign(sign: Sign, modifier: Modifier = Modifier) {
     val finger = colours.accent
-    val phone = colours.hue(Hue.BLUE)
+    val phone = colours.phoneMark
     // without animations, the picture stands still in the middle of the movement
     val still = remember { mutableFloatStateOf(0.3f) }
     val time by if (LocalCalm.current) still else rememberInfiniteTransition(label = "gesture").animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "gesture")
-    Canvas(modifier.background(colours.plate(Hue.BLUE), RoundedCornerShape(12.dp))) {
+    Canvas(modifier.background(colours.plate, RoundedCornerShape(12.dp))) {
         val r = 5.5f * density
         val t = time
         // there and back again, resting for a moment at both ends

@@ -24,7 +24,7 @@ AbstractButton {
 
     background: Rectangle {
         radius: 14
-        color: tile.on ? Theme.phoneMark : tile.pressed ? Theme.surfacePressed : tile.hovered ? Theme.surfaceHover : Theme.tile
+        color: tile.on ? Theme.accentStrong : tile.pressed ? Theme.surfacePressed : tile.hovered ? Theme.surfaceHover : Theme.tile
         border { width: tile.visualFocus ? 2 : 0; color: Theme.accent }
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
         SequentialAnimation on opacity {
@@ -42,12 +42,12 @@ AbstractButton {
             anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 13 }
             iconName: tile.iconName
             size: 22
-            color: tile.on ? Theme.card : Theme.text
+            color: tile.on ? "#ffffff" : Theme.text
         }
         Text {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 4; bottomMargin: 10 }
             text: tile.text
-            color: tile.on ? Theme.card : Theme.textDim
+            color: tile.on ? "#ffffff" : Theme.textDim
             font.pixelSize: 12
             font.weight: Font.Medium
             horizontalAlignment: Text.AlignHCenter

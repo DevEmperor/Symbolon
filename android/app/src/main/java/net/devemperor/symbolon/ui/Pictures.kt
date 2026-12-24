@@ -35,9 +35,7 @@ import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.fromHex
 
 /** What a page of the settings is known by, on its card and on the page itself. */
-enum class Motif(val hue: Hue) {
-    LOOK(Hue.VIOLET), TOUCHPAD(Hue.BLUE), AIR(Hue.BLUE), NOTICES(Hue.AMBER), SHARING(Hue.PETROL), RIGHTS(Hue.ROSE), CONNECTION(Hue.MOSS), LOCK(Hue.ROSE), WIDGETS(Hue.VIOLET), PERMISSIONS(Hue.AMBER)
-}
+enum class Motif { LOOK, TOUCHPAD, AIR, NOTICES, SHARING, RIGHTS, CONNECTION, LOCK, WIDGETS, PERMISSIONS }
 
 /** Draws around the middle, in units of which a page has 148 from top to bottom. */
 private class Sketch(private val scope: DrawScope, val u: Float) {
@@ -78,8 +76,8 @@ fun Picture(motif: Motif, state: UiState, modifier: Modifier = Modifier, corner:
     val c = colours
     val context = LocalContext.current
     val s = state.settings
-    val mark = c.hue(motif.hue)
-    Box(modifier.clip(RoundedCornerShape(corner)).background(c.plate(motif.hue))) {
+    val mark = c.phoneMark
+    Box(modifier.clip(RoundedCornerShape(corner)).background(c.plate)) {
         @Composable
         fun sketch(draw: Sketch.() -> Unit) = Canvas(Modifier.fillMaxSize()) { Sketch(this, minOf(size.height / 148f, size.width / 230f)).draw() }
 
@@ -88,7 +86,7 @@ fun Picture(motif: Motif, state: UiState, modifier: Modifier = Modifier, corner:
         when (motif) {
             Motif.LOOK -> {
                 val theme = remember(s.theme) { Theme.find(context, s.theme) }
-                val (light, dark) = remember(theme) { systemAccent(context).let { theme.colours(false, it) to theme.colours(true, it) } }
+                val (light, dark) = remember(theme, s.ownTint) { theme.colours(context, false, s.ownTint) to theme.colours(context, true, s.ownTint) }
                 sketch {
                     fun phone(x: Float, y: Float, c: Colours) {
                         box(x, y, 62f, 112f, 11f, c.edge)
@@ -110,7 +108,7 @@ fun Picture(motif: Motif, state: UiState, modifier: Modifier = Modifier, corner:
                 val y = 74f
                 for ((turn, alpha) in listOf(-34f to 0.25f, -10f to 0.45f, 16f to 1f)) turned(turn, x, y) {
                     box(x, y - 62, 38f, 74f, 8f, mark, alpha)
-                    box(x, y - 64, 31f, 58f, 4f, c.plate(motif.hue), alpha)
+                    box(x, y - 64, 31f, 58f, 4f, c.plate, alpha)
                 }
                 // calmer means a smoother way of the pointer
                 val shake = (1 - s.airCalm) * 5
@@ -131,11 +129,10 @@ fun Picture(motif: Motif, state: UiState, modifier: Modifier = Modifier, corner:
                     for (i in 0..2) {
                         val y = -40f + 40 * i
                         val x = -14f + 14 * i
-                        val hue = if (i == 0) Hue.AMBER else Hue.MOSS
                         val alpha = 0.35f + 0.65f * on[i]
                         box(x, y, 176f, 34f, 11f, c.card)
-                        box(x - 69, y, 23f, 23f, 7f, c.plate(hue), alpha)
-                        sign(signs[i], x - 69, y, 13f, c.hue(hue), alpha)
+                        box(x - 69, y, 23f, 23f, 7f, c.plate, alpha)
+                        sign(signs[i], x - 69, y, 13f, c.accent, alpha)
                         line(x - 48, y - 6, x - 48 + 52f - 9 * i, y - 6, c.text, 4.5f, alpha)
                         line(x - 48, y + 6, x + 40 + 12f * i, y + 6, c.dim, 4f, alpha * 0.7f)
                     }
@@ -211,16 +208,15 @@ fun Picture(motif: Motif, state: UiState, modifier: Modifier = Modifier, corner:
                 val play = painterResource(R.drawable.ic_play)
                 sketch {
                     box(-38f, -32f, 104f, 48f, 12f, c.card)
-                    box(-68f, -32f, 32f, 32f, 8f, c.plate(Hue.PETROL))
+                    box(-68f, -32f, 32f, 32f, 8f, c.pc)
                     line(-43f, -39f, -7f, -39f, c.text, 4.5f)
                     line(-43f, -27f, -18f, -27f, c.dim, 4f)
                     box(58f, -32f, 66f, 48f, 12f, c.fill)
                     sign(play, 58f, -32f, 26f, Color.White)
                     box(0f, 30f, 182f, 52f, 12f, c.card)
-                    val hues = listOf(Hue.BLUE, Hue.BLUE, Hue.ROSE, Hue.MOSS)
                     for (i in 0..3) {
-                        box(-66f + 44 * i, 30f, 34f, 34f, 10f, c.plate(hues[i]))
-                        sign(signs[i], -66f + 44 * i, 30f, 19f, c.hue(hues[i]))
+                        box(-66f + 44 * i, 30f, 34f, 34f, 10f, c.plate)
+                        sign(signs[i], -66f + 44 * i, 30f, 19f, c.accent)
                     }
                 }
             }
@@ -234,7 +230,7 @@ fun Picture(motif: Motif, state: UiState, modifier: Modifier = Modifier, corner:
                         val y = (i / columns - 1) * 40f
                         if (allowed) {
                             dot(x, y, 14f, mark)
-                            sign(check, x, y, 17f, c.plate(motif.hue))
+                            sign(check, x, y, 17f, c.plate)
                         } else ring(x, y, 12.5f, c.edge, 3f)
                     }
                 }

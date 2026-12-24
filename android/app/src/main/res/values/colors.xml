@@ -4,7 +4,7 @@
     <color name="background">#F4F2F1</color>
     <color name="card">#FEFDFD</color>
     <color name="press">#22161312</color>
-    <color name="accent">#BC1F2B</color>
+    <color name="accent">#BE222D</color>
     <color name="text">#161312</color>
     <color name="text_dim">#534F4D</color>
     <style name="Ground" parent="android:Theme.Material.Light.NoActionBar" />

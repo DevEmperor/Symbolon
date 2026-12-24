@@ -40,7 +40,7 @@ Item {
                 id: amount
                 anchors { right: parent.right; baseline: name.baseline }
                 text: row.seconds >= 0 ? row.clock(row.seconds) : row.entry.progress >= 0 ? Math.round(row.entry.progress * 100) + "%" : ""
-                color: Theme.hue("moss")
+                color: Theme.accent
                 font { pixelSize: 14; weight: Font.DemiBold; features: ({ tnum: 1 }) }
             }
         }
@@ -61,7 +61,7 @@ Item {
                 width: parent.width * (open ? 0.3 : Math.min(1, row.entry.progress))
                 height: parent.height
                 radius: 2.5
-                color: Theme.hue("moss")
+                color: Theme.accent
                 Behavior on width { NumberAnimation { duration: Theme.anim; easing.type: Easing.OutCubic } }
                 SequentialAnimation on at {
                     running: bar.open && bar.visible && !settings.lessMotion

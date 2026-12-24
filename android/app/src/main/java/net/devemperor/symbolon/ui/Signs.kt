@@ -40,19 +40,13 @@ fun iconOf(name: String) = COMMAND_ICONS[name] ?: R.drawable.ic_command
 val PcCommand.hue get() = Hue.of(colour)
 
 /** How a file is drawn, by its ending. The PC has the same list. */
-private class Kind(val icon: Int, val hue: Hue, ends: String) {
-    val ends = ends.split(' ').toSet()
-}
-
 private val KINDS = listOf(
-    Kind(R.drawable.ic_image, Hue.BLUE, "jpg jpeg png gif webp heic avif bmp svg raw dng"), Kind(R.drawable.ic_video, Hue.VIOLET, "mp4 mkv webm mov avi 3gp"),
-    Kind(R.drawable.ic_music, Hue.VIOLET, "mp3 ogg opus flac m4a wav aac mid"), Kind(R.drawable.ic_text, Hue.PETROL, "txt md doc docx odt rtf csv xls xlsx ods html epub"),
-    Kind(R.drawable.ic_file, Hue.ROSE, "pdf ps ppt pptx odp"), Kind(R.drawable.ic_archive, Hue.AMBER, "zip 7z rar tar gz xz zst iso"), Kind(R.drawable.ic_extension, Hue.MOSS, "apk apks xapk"),
-)
+    R.drawable.ic_image to "jpg jpeg png gif webp heic avif bmp svg raw dng", R.drawable.ic_video to "mp4 mkv webm mov avi 3gp",
+    R.drawable.ic_music to "mp3 ogg opus flac m4a wav aac mid", R.drawable.ic_text to "txt md doc docx odt rtf csv xls xlsx ods html epub",
+    R.drawable.ic_archive to "zip 7z rar tar gz xz zst iso", R.drawable.ic_extension to "apk apks xapk",
+).flatMap { (icon, ends) -> ends.split(' ').map { it to icon } }.toMap()
 
-private fun kindOf(name: String) = name.substringAfterLast('.', "").lowercase().let { end -> KINDS.find { end in it.ends } }
-fun fileIcon(name: String) = kindOf(name)?.icon ?: R.drawable.ic_file
-fun fileHue(name: String) = kindOf(name)?.hue ?: Hue.PETROL
+fun fileIcon(name: String) = KINDS[name.substringAfterLast('.', "").lowercase()] ?: R.drawable.ic_file
 
 private val FOLDERS = mapOf(
     "documents" to R.drawable.ic_text, "dokumente" to R.drawable.ic_text, "downloads" to R.drawable.ic_receive, "pictures" to R.drawable.ic_photos, "bilder" to R.drawable.ic_photos,

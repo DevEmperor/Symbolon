@@ -210,7 +210,7 @@ fun ScanScreen(model: AppModel, state: UiState) {
         }
         if (page == null) {
             Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-                Empty(R.drawable.ic_scan, Hue.VIOLET, stringResource(R.string.scan_empty), stringResource(R.string.scan_empty_more)) {
+                Empty(R.drawable.ic_scan, stringResource(R.string.scan_empty), stringResource(R.string.scan_empty_more)) {
                     Column(Modifier.padding(top = 10.dp).widthIn(max = 280.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                         MainButton(stringResource(R.string.scan_open_camera), Modifier.fillMaxWidth(), R.drawable.ic_camera) { instead = false; camera() }
                         WordButton(stringResource(R.string.scan_choose), icon = R.drawable.ic_photos) { instead = false; choose() }

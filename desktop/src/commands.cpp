@@ -181,7 +181,7 @@ void Commands::save(const QString &id, const QVariantMap &from)
         {QStringLiteral("id"), id.isEmpty() ? newId() : id}, {QStringLiteral("name"), from[QStringLiteral("name")].toString().trimmed()}, {QStringLiteral("kind"), kind},
         {QStringLiteral("ask"), from[QStringLiteral("ask")].toBool()}, {QStringLiteral("page"), from[QStringLiteral("page")].toString()},
         {QStringLiteral("icon"), from.value(QStringLiteral("icon"), QStringLiteral("command")).toString()},
-        {QStringLiteral("hue"), from.value(QStringLiteral("hue"), QStringLiteral("rose")).toString()},
+        {QStringLiteral("hue"), from[QStringLiteral("hue")].toString()},
     };
     if (kind == QLatin1String("several") || kind == QLatin1String("switch")) {
         QVariantList steps;
@@ -263,18 +263,18 @@ void Commands::removePage(const QString &id)
 void Commands::addUsual(const QString &page)
 {
     static constexpr struct {
-        const char *deed, *name, *icon, *hue;
+        const char *deed, *name, *icon;
     } kUsual[] = {
-        {"play-pause", "Play or pause", "play", "violet"}, {"previous", "Previous", "previous", "violet"}, {"next", "Next", "next", "violet"},
-        {"quieter", "Quieter", "minus", "petrol"}, {"louder", "Louder", "plus", "petrol"}, {"mute", "Sound off", "muted", "petrol"},
-        {"microphone", "Microphone off", "mic-off", "rose"}, {"show-desktop", "Show desktop", "monitor", "blue"}, {"overview", "All windows", "grid", "blue"},
-        {"screenshot", "Screenshot", "crop", "amber"}, {"lock", "Lock", "lock", "moss"},
+        {"play-pause", "Play or pause", "play"}, {"previous", "Previous", "previous"}, {"next", "Next", "next"},
+        {"quieter", "Quieter", "minus"}, {"louder", "Louder", "plus"}, {"mute", "Sound off", "muted"},
+        {"microphone", "Microphone off", "mic-off"}, {"show-desktop", "Show desktop", "monitor"}, {"overview", "All windows", "grid"},
+        {"screenshot", "Screenshot", "crop"}, {"lock", "Lock", "lock"},
     };
     QVariantList buttons = list();
     for (const auto &usual : kUsual) {
         buttons.append(QVariantMap{{QStringLiteral("id"), newId()}, {QStringLiteral("kind"), QStringLiteral("do")}, {QStringLiteral("command"), QString::fromLatin1(usual.deed)},
                                    {QStringLiteral("name"), QString::fromLatin1(usual.name)}, {QStringLiteral("icon"), QString::fromLatin1(usual.icon)},
-                                   {QStringLiteral("hue"), QString::fromLatin1(usual.hue)}, {QStringLiteral("ask"), false}, {QStringLiteral("page"), page}});
+                                   {QStringLiteral("hue"), QString()}, {QStringLiteral("ask"), false}, {QStringLiteral("page"), page}});
     }
     keep(buttons);
 }

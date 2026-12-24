@@ -18,6 +18,7 @@ class CommandsWidget : PcWidget(R.string.commands, R.string.widget_description) 
         views.setOnClickPendingIntent(R.id.widget_title, open(context, "HOME".takeIf { link != null }))
         views.removeAllViews(R.id.widget_rows)
         views.setTextViewText(R.id.widget_title, link?.pc?.name ?: context.getString(R.string.app_name))
+        views.colour(R.id.widget_title, context, hub)
         val commands = link?.let { hub.pcControl.remembered(it.id) }.orEmpty()
         views.setViewVisibility(R.id.widget_empty, if (commands.isEmpty()) View.VISIBLE else View.GONE)
         for (command in commands.take(((height - HEADER) / ROW).coerceIn(1, 12))) {

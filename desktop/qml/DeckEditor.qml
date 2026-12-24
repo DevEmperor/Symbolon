@@ -9,12 +9,11 @@ Item {
     property string kind: "command"
     property string value
     property string icon: "command"
-    property string hue: "rose"
+    property string hue
     property bool ownName: false  // typed in by the user, so nothing else changes it
     property bool ownIcon: false
     signal closed
 
-    readonly property var hues: ["rose", "amber", "moss", "petrol", "blue", "violet"]
     readonly property var signs: ["terminal", "search", "play", "previous", "next", "music", "volume", "muted", "mic", "mic-off", "headphones", "video", "camera", "record", "plus", "minus",
                                   "power", "lock", "moon", "sun", "torch", "bolt", "monitor", "grid", "home", "folder", "file", "archive", "photos", "crop", "copy", "text",
                                   "globe", "wifi", "bluetooth", "sync", "calendar", "clock", "alarm", "message", "call", "bell", "game", "keyboard", "pen", "star", "wand", "location"]
@@ -34,7 +33,7 @@ Item {
         kind = entry && entry.kind ? entry.kind : "command"
         value = entry && entry.command ? entry.command : ""
         icon = entry && entry.icon ? entry.icon : "terminal"
-        hue = entry && entry.hue ? entry.hue : hues[settings.commands.length % hues.length]
+        hue = entry && entry.hue ? entry.hue : ""
         nameField.text = entry && entry.name ? entry.name : ""
         askField.checked = entry && entry.ask ? true : false
         steps.clear()
@@ -85,7 +84,7 @@ Item {
         Accessible.checked: on
         background: Rectangle {
             radius: kindKey.small ? 10 : 14
-            color: kindKey.on ? Theme.plate(page.hue) : kindKey.pressed ? Theme.surfacePressed : kindKey.hovered ? Theme.surfaceHover : Theme.surface
+            color: kindKey.on ? Theme.penPlate(page.hue) : kindKey.pressed ? Theme.surfacePressed : kindKey.hovered ? Theme.surfaceHover : Theme.surface
             border { width: kindKey.visualFocus ? 2 : 0; color: Theme.accent }
             Behavior on color { ColorAnimation { duration: Theme.animFast } }
         }
@@ -94,7 +93,7 @@ Item {
                 anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: kindKey.small ? 0 : -10 }
                 iconName: kindKey.entry.icon
                 size: kindKey.small ? 17 : 20
-                color: kindKey.on ? Theme.hue(page.hue) : Theme.textDim
+                color: kindKey.on ? Theme.pen(page.hue) : Theme.textDim
             }
             Text {
                 visible: !kindKey.small
@@ -132,9 +131,9 @@ Item {
                     width: page.narrow ? 180 : parent.width
                     height: page.narrow ? 124 : 164
                     radius: 22
-                    color: Theme.plate(page.hue)
+                    color: Theme.penPlate(page.hue)
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                    Icon { x: 22; y: 22; iconName: page.icon; size: page.narrow ? 32 : 44; color: Theme.hue(page.hue) }
+                    Icon { x: 22; y: 22; iconName: page.icon; size: page.narrow ? 32 : 44; color: Theme.pen(page.hue) }
                     Text {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 20 }
                         text: nameField.text.trim() || "Name"
@@ -149,17 +148,17 @@ Item {
                 Row {
                     spacing: 9
                     Repeater {
-                        model: page.hues
+                        model: Theme.pens
                         AbstractButton {
                             id: colour
                             required property string modelData
                             width: 36
                             height: 36
-                            Accessible.name: modelData
+                            Accessible.name: modelData || "Colour of the theme"
                             onClicked: page.hue = modelData
                             background: Rectangle {
                                 radius: 12
-                                color: Theme.hue(colour.modelData)
+                                color: Theme.pen(colour.modelData)
                                 border { width: page.hue === colour.modelData || colour.visualFocus ? 3 : 0; color: Theme.text }
                             }
                         }
@@ -179,8 +178,8 @@ Item {
                             hoverEnabled: true
                             Accessible.name: modelData
                             onClicked: { page.icon = modelData; page.ownIcon = true }
-                            background: Rectangle { anchors { fill: parent; margins: 1 } radius: 11; color: sign.on ? Theme.plate(page.hue) : sign.hovered || sign.visualFocus ? Theme.surfaceHover : "transparent" }
-                            contentItem: Item { Icon { anchors.centerIn: parent; iconName: sign.modelData; size: 19; color: sign.on ? Theme.hue(page.hue) : Theme.textDim } }
+                            background: Rectangle { anchors { fill: parent; margins: 1 } radius: 11; color: sign.on ? Theme.penPlate(page.hue) : sign.hovered || sign.visualFocus ? Theme.surfaceHover : "transparent" }
+                            contentItem: Item { Icon { anchors.centerIn: parent; iconName: sign.modelData; size: 19; color: sign.on ? Theme.pen(page.hue) : Theme.textDim } }
                         }
                     }
                 }

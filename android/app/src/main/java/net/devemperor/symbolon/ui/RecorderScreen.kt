@@ -82,7 +82,7 @@ fun RecorderScreen(model: AppModel, state: UiState) {
     }
 
     val wave = @Composable { modifier: Modifier ->
-        Column(modifier.clip(RoundedCornerShape(24.dp)).background(colours.plate(Hue.ROSE)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier.clip(RoundedCornerShape(24.dp)).background(colours.plate).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Wave(recorder, now, Modifier.weight(1f).fillMaxWidth())
             Text(DateUtils.formatElapsedTime((if (now.playing) now.position else now.length) / 1000), Modifier.padding(top = 12.dp), fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.SemiBold, style = tabular)
             Hint(
@@ -145,7 +145,7 @@ private fun Round(icon: Int, name: String, size: Dp, main: Boolean = false, onCl
 /** While it is recorded, the last words, coming from the right. Afterwards all of it, and how far one has listened. */
 @Composable
 private fun Wave(recorder: Recorder, now: Recorder.State, modifier: Modifier) {
-    val mark = colours.hue(Hue.ROSE)
+    val mark = colours.accent
     Canvas(modifier) {
         val step = 7.dp.toPx()
         val count = (size.width / step).toInt().coerceAtLeast(1)

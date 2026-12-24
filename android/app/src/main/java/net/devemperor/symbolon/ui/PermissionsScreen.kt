@@ -19,19 +19,19 @@ import net.devemperor.symbolon.R
 import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.UiState
 
-private val Permission.sign: Pair<Int, Hue>
+private val Permission.sign
     get() = when (this) {
-        Permission.NOTIFY -> R.drawable.ic_bell to Hue.AMBER
-        Permission.BATTERY -> R.drawable.ic_wifi to Hue.MOSS
-        Permission.CALLS -> R.drawable.ic_call to Hue.MOSS
-        Permission.CONTACTS -> R.drawable.ic_person to Hue.MOSS
-        Permission.SMS -> R.drawable.ic_message to Hue.MOSS
-        Permission.NOTIFICATIONS -> R.drawable.ic_eye to Hue.AMBER
-        Permission.FILES -> R.drawable.ic_folder to Hue.PETROL
-        Permission.OVERLAY -> R.drawable.ic_open to Hue.PETROL
-        Permission.CONTROL -> R.drawable.ic_pointer to Hue.BLUE
-        Permission.QUIET -> R.drawable.ic_moon to Hue.ROSE
-        Permission.SETTINGS -> R.drawable.ic_sliders to Hue.ROSE
+        Permission.NOTIFY -> R.drawable.ic_bell
+        Permission.BATTERY -> R.drawable.ic_wifi
+        Permission.CALLS -> R.drawable.ic_call
+        Permission.CONTACTS -> R.drawable.ic_person
+        Permission.SMS -> R.drawable.ic_message
+        Permission.NOTIFICATIONS -> R.drawable.ic_eye
+        Permission.FILES -> R.drawable.ic_folder
+        Permission.OVERLAY -> R.drawable.ic_open
+        Permission.CONTROL -> R.drawable.ic_pointer
+        Permission.QUIET -> R.drawable.ic_moon
+        Permission.SETTINGS -> R.drawable.ic_sliders
     }
 
 /** After pairing, and in the settings: every permission with the reason for it. Each can be left out. */
@@ -117,8 +117,8 @@ fun PermissionsScreen(model: AppModel, state: UiState) {
     ) {
         Hint(stringResource(R.string.permissions_help), Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp))
         Group {
-            for (permission in Permission.entries) Entry(stringResource(permission.title), stringResource(permission.reason), permission.sign.first, hue = permission.sign.second) {
-                if (permission in granted) Ic(R.drawable.ic_check, stringResource(R.string.allowed), Modifier.padding(horizontal = 16.dp), tint = colours.good)
+            for (permission in Permission.entries) Entry(stringResource(permission.title), stringResource(permission.reason), permission.sign) {
+                if (permission in granted) Ic(R.drawable.ic_check, stringResource(R.string.allowed), Modifier.padding(horizontal = 16.dp), tint = colours.accent)
                 else QuietButton(stringResource(R.string.allow)) {
                     queue = emptyList()
                     if (permission.asks.isNotEmpty()) launcher(permission.asks) else open(permission)

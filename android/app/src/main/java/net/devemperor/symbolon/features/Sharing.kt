@@ -28,7 +28,6 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
@@ -43,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import net.devemperor.symbolon.AppIcon
 import net.devemperor.symbolon.Feature
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.MainActivity
@@ -118,11 +118,13 @@ class Sharing(hub: Hub) : Feature(hub) {
 
     // --- links ----------------------------------------------------------------------------------------------
 
-    override fun connected(pc: PcLink) {
-        // offers the PC directly in the share sheet
+    override fun connected(pc: PcLink) = offer(pc)
+
+    /** Offers the PC directly in the share sheet. */
+    fun offer(pc: PcLink) {
         val shortcut = ShortcutInfoCompat.Builder(context, pc.id)
             .setShortLabel(pc.pc.name)
-            .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_shortcut_pc))
+            .setIcon(AppIcon.pc(hub))
             .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
             .setCategories(setOf("net.devemperor.symbolon.PC"))
             .setLongLived(true)

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="54" android:viewportHeight="54">
-    <group android:translateX="-30" android:translateY="-29">
-        <path android:fillColor="#FFFFFF" android:pathData="M36.6,34.2 L71.2,49.4 Q73.4,50.5 71,51.6 L57.3,57 L51.6,70.6 Q50.5,73 49.5,70.7 L34.4,36.4 Q33.6,33 36.6,34.2 Z" />
-        <path android:strokeColor="#FFFFFF" android:strokeWidth="4.6" android:strokeLineCap="round" android:pathData="M62.6,71.4 A13.5,13.5 0 0,0 72.2,61.6" />
-        <path android:strokeColor="#FFFFFF" android:strokeWidth="4.6" android:strokeLineCap="round" android:pathData="M66.4,79.4 A23,23 0 0,0 80.2,65.2" />
-    </group>
+<!-- Written by design/make_icon.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:pathData="M12.6,2 L11.83,4 Q11.68,4.4 11.85,4.79 L13.53,8.73 Q13.7,9.12 13.34,9.37 L9.15,12.2 Q8.8,12.44 9,12.82 L11.1,16.91 Q11.3,17.29 10.98,17.58 L8.54,19.84 Q8.22,20.13 8.16,20.55 L7.93,22 L7.6,22 A5.6,5.6 0 0,1 2,16.4 L2,7.6 A5.6,5.6 0 0,1 7.6,2 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M14.4,2 L13.48,4.41 Q13.33,4.81 13.5,5.2 L15.18,9.14 Q15.35,9.54 14.99,9.78 L10.8,12.61 Q10.45,12.85 10.65,13.23 L12.75,17.32 Q12.95,17.7 12.63,17.99 L10.19,20.25 Q9.87,20.54 9.81,20.96 L9.65,22 L16.4,22 A5.6,5.6 0 0,0 22,16.4 L22,7.6 A5.6,5.6 0 0,0 16.4,2 Z" />
 </vector>

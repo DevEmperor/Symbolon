@@ -66,18 +66,18 @@ fun MorePage(model: AppModel, state: UiState) {
                 val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
                 val folder = rememberFolderSending(model, links.find { it.id == state.pc?.id })
                 Cells(listOf(
-                    Tool(R.drawable.ic_deck, Hue.PETROL, R.string.commands, R.string.deck_more, Screen.DECK),
+                    Tool(R.drawable.ic_deck, R.string.commands, R.string.deck_more, Screen.DECK),
                     // an older PC program knows nothing about it
-                    Tool(R.drawable.ic_terminal, Hue.ROSE, R.string.terminal, R.string.terminal_more, Screen.TERMINAL).takeIf { state.pc?.id in shells || !connected },
-                    Tool(R.drawable.ic_pen, Hue.BLUE, R.string.tablet, R.string.tablet_more, Screen.TABLET),
-                    Tool(R.drawable.ic_game, Hue.MOSS, R.string.gamepad, R.string.gamepad_more, Screen.GAMEPAD),
-                    Tool(R.drawable.ic_webcam, Hue.AMBER, R.string.pc_camera, R.string.pc_camera_more, Screen.PC_CAMERA).takeIf { infos[state.pc?.id]?.camera == true },
-                    Tool(R.drawable.ic_scan, Hue.VIOLET, R.string.scan, R.string.scan_more, Screen.SCAN),
-                    Tool(R.drawable.ic_mic, Hue.ROSE, R.string.recorder, R.string.recorder_more, Screen.RECORDER, alone = patient.waitFor != 0),
-                    Tool(R.drawable.ic_folder, Hue.PETROL, R.string.send_folder, R.string.send_folder_more, null, alone = patient.waitFor != 0),
-                    Tool(R.drawable.ic_note, Hue.AMBER, R.string.notes, R.string.notes_more, Screen.NOTES, alone = true),
-                    Tool(R.drawable.ic_clock, Hue.BLUE, R.string.desk, R.string.desk_more, Screen.DESK, alone = true),
-                ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool.icon, tool.hue, tool.title, tool.more, connected || tool.alone, modifier) { if (tool.screen != null) model.show(tool.screen) else folder() } }
+                    Tool(R.drawable.ic_terminal, R.string.terminal, R.string.terminal_more, Screen.TERMINAL).takeIf { state.pc?.id in shells || !connected },
+                    Tool(R.drawable.ic_pen, R.string.tablet, R.string.tablet_more, Screen.TABLET),
+                    Tool(R.drawable.ic_game, R.string.gamepad, R.string.gamepad_more, Screen.GAMEPAD),
+                    Tool(R.drawable.ic_webcam, R.string.pc_camera, R.string.pc_camera_more, Screen.PC_CAMERA).takeIf { infos[state.pc?.id]?.camera == true },
+                    Tool(R.drawable.ic_scan, R.string.scan, R.string.scan_more, Screen.SCAN),
+                    Tool(R.drawable.ic_mic, R.string.recorder, R.string.recorder_more, Screen.RECORDER, alone = patient.waitFor != 0),
+                    Tool(R.drawable.ic_folder, R.string.send_folder, R.string.send_folder_more, null, alone = patient.waitFor != 0),
+                    Tool(R.drawable.ic_note, R.string.notes, R.string.notes_more, Screen.NOTES, alone = true),
+                    Tool(R.drawable.ic_clock, R.string.desk, R.string.desk_more, Screen.DESK, alone = true),
+                ).filterNotNull(), columns) { tool, modifier -> ToolCard(tool.icon, tool.title, tool.more, connected || tool.alone, modifier) { if (tool.screen != null) model.show(tool.screen) else folder() } }
                 Section(R.string.settings)
                 val s = state.settings
                 val switch = @Composable { on: Boolean -> stringResource(if (on) R.string.set_lock_on else R.string.set_lock_off) }
@@ -109,7 +109,7 @@ fun MorePage(model: AppModel, state: UiState) {
 }
 
 /** One that works [alone] needs no PC at the moment. The one without a screen sends a folder. */
-private class Tool(val icon: Int, val hue: Hue, val title: Int, val more: Int, val screen: Screen?, val alone: Boolean = false)
+private class Tool(val icon: Int, val title: Int, val more: Int, val screen: Screen?, val alone: Boolean = false)
 private class Card(val motif: Motif, val title: Int, val screen: Screen, val state: @Composable () -> String?)
 
 /** Rows of equally wide cells, each row as high as its highest one. */
@@ -122,11 +122,11 @@ fun <T> Cells(items: List<T>, columns: Int, cell: @Composable (T, Modifier) -> U
 }
 
 @Composable
-fun ToolCard(icon: Int, hue: Hue, title: Int, more: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.heightIn(min = 128.dp).alpha(if (enabled) 1f else 0.5f).press(RoundedCornerShape(20.dp), enabled, onClick = onClick).background(colours.plate(hue)).padding(14.dp),
+fun ToolCard(icon: Int, title: Int, more: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.heightIn(min = 128.dp).alpha(if (enabled) 1f else 0.5f).press(RoundedCornerShape(20.dp), enabled, onClick = onClick).background(colours.card).padding(14.dp),
     Arrangement.SpaceBetween,
 ) {
-    Ic(icon, null, size = 32.dp, tint = colours.hue(hue))
+    Plate(icon, 46.dp)
     Column(Modifier.padding(top = 14.dp)) {
         Text(stringResource(title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
         Hint(stringResource(more), Modifier.padding(top = 2.dp))

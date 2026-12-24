@@ -97,10 +97,10 @@ Item {
             width: parent.width
             spacing: 2
             readonly property var actions: [
-                { text: "Files", icon: "send", hue: "petrol", away: settings.waitFor != 0, run: () => panel.phone.transfers.chooseFiles() },
-                { text: "Clipboard", icon: "clipboard", hue: "violet", away: settings.waitFor != 0, run: () => share.sendClipboard(panel.phone) },
-                { text: "Screen", icon: "phone", hue: "blue", run: () => app.openMirror() },
-                { text: panel.there && panel.phone.ringing ? "Stop" : "Ring", icon: "bell", hue: "amber", stay: true, run: () => panel.phone.ring(!panel.phone.ringing) }
+                { text: "Files", icon: "send", away: settings.waitFor != 0, run: () => panel.phone.transfers.chooseFiles() },
+                { text: "Clipboard", icon: "clipboard", away: settings.waitFor != 0, run: () => share.sendClipboard(panel.phone) },
+                { text: "Screen", icon: "phone", run: () => app.openMirror() },
+                { text: panel.there && panel.phone.ringing ? "Stop" : "Ring", icon: "bell", stay: true, run: () => panel.phone.ring(!panel.phone.ringing) }
             ]
             Repeater {
                 model: quick.actions.length
@@ -112,7 +112,6 @@ Item {
                     width: (quick.width - 2 * (quick.actions.length - 1)) / quick.actions.length
                     text: what.text
                     iconName: what.icon
-                    hue: what.hue
                     first: index === 0
                     last: index === quick.actions.length - 1
                     onClicked: {
@@ -141,8 +140,8 @@ Item {
                 ground: Theme.card
                 cache: false
                 source: panel.media ? panel.media.cover : ""
-                placeholder: Theme.plate("violet")
-                Icon { visible: !cover.ready; anchors.centerIn: parent; iconName: "music"; size: 22; color: Theme.hue("violet") }
+                placeholder: Theme.plate
+                Icon { visible: !cover.ready; anchors.centerIn: parent; iconName: "music"; size: 22; color: Theme.accent }
             }
             Column {
                 anchors { left: cover.right; leftMargin: 12; right: play.left; rightMargin: 4; verticalCenter: parent.verticalCenter }

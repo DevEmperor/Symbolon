@@ -306,7 +306,7 @@ private fun MissingPermissions(model: AppModel) {
         Modifier.padding(top = 10.dp).fillMaxWidth().press(RoundedCornerShape(18.dp)) { model.show(Screen.SET_PERMISSIONS) }.background(colours.card).padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Plate(R.drawable.ic_warning, Hue.AMBER)
+        Plate(R.drawable.ic_warning, tint = colours.warn)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(pluralStringResource(R.plurals.home_missing, missing, missing), fontSize = 16.sp, lineHeight = 21.sp)
             Hint(stringResource(R.string.home_missing_more))
@@ -340,7 +340,7 @@ private fun ForEachOther(model: AppModel, state: UiState, link: PcLink) {
     val on = sound != null && sound.phase != PcView.Phase.OVER
     if (infos[link.id]?.screen == true) Pair {
         Way(R.drawable.ic_monitor, R.string.pc_screen, Modifier.weight(1f).fillMaxHeight()) { model.show(Screen.PC_SCREEN) }
-        Way(R.drawable.ic_headphones, if (sound?.phase == PcView.Phase.ASKING) R.string.pc_sound_asks else if (on) R.string.pc_sound_stop else R.string.pc_sound, Modifier.weight(1f).fillMaxHeight(), Hue.VIOLET, on) {
+        Way(R.drawable.ic_headphones, if (sound?.phase == PcView.Phase.ASKING) R.string.pc_sound_asks else if (on) R.string.pc_sound_stop else R.string.pc_sound, Modifier.weight(1f).fillMaxHeight(), on) {
             if (on) screen.silence() else screen.listen(link)
         }
     }
@@ -352,7 +352,7 @@ private fun ForEachOther(model: AppModel, state: UiState, link: PcLink) {
         Pair {
             Way(R.drawable.ic_webcam, R.string.camera_title, Modifier.weight(1f).fillMaxHeight(), on = runs(Cast.Source.CAMERA)) { model.show(Screen.CAMERA) }
             val talks = runs(Cast.Source.MICROPHONE)
-            Way(if (talks) R.drawable.ic_mic else R.drawable.ic_mic_off, if (talks) R.string.microphone_stop else R.string.microphone, Modifier.weight(1f).fillMaxHeight(), Hue.VIOLET, talks) {
+            Way(if (talks) R.drawable.ic_mic else R.drawable.ic_mic_off, if (talks) R.string.microphone_stop else R.string.microphone, Modifier.weight(1f).fillMaxHeight(), talks) {
                 if (talks) casts.stop(Cast.Source.MICROPHONE) else offer(Cast.Source.MICROPHONE)
             }
         }
@@ -364,18 +364,18 @@ private fun ForEachOther(model: AppModel, state: UiState, link: PcLink) {
 private fun Pair(content: @Composable RowScope.() -> Unit) = Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp), content = content)
 
 @Composable
-private fun Way(icon: Int, name: Int, modifier: Modifier = Modifier.fillMaxWidth(), hue: Hue = Hue.BLUE, on: Boolean = false, onClick: () -> Unit) = Row(
-    modifier.heightIn(min = 56.dp).press(RoundedCornerShape(16.dp), onClick = onClick).background(if (on) colours.plate(hue) else colours.card).padding(horizontal = 12.dp, vertical = 8.dp),
+private fun Way(icon: Int, name: Int, modifier: Modifier = Modifier.fillMaxWidth(), on: Boolean = false, onClick: () -> Unit) = Row(
+    modifier.heightIn(min = 56.dp).press(RoundedCornerShape(16.dp), onClick = onClick).background(if (on) colours.soft else colours.card).padding(horizontal = 12.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Ic(icon, null, tint = colours.hue(hue))
+    Ic(icon, null, tint = colours.accent)
     Fitting(stringResource(name), 15, Modifier.padding(start = 12.dp))
 }
 
 /** The way of a finger over the surface: this card is known by its picture. */
 @Composable
-private fun TouchpadCard(modifier: Modifier, onClick: () -> Unit) = Box(modifier.heightIn(min = 184.dp).press(RoundedCornerShape(20.dp), onClick = onClick).background(colours.plate(Hue.BLUE))) {
-    val mark = colours.hue(Hue.BLUE)
+private fun TouchpadCard(modifier: Modifier, onClick: () -> Unit) = Box(modifier.heightIn(min = 184.dp).press(RoundedCornerShape(20.dp), onClick = onClick).background(colours.plate)) {
+    val mark = colours.phoneMark
     val accent = colours.accent
     Canvas(Modifier.fillMaxSize()) { trace(mark, accent) }
     Text(stringResource(R.string.tab_touchpad), Modifier.align(Alignment.BottomStart).padding(16.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -432,9 +432,9 @@ private fun LatestNotes(model: AppModel) {
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
         val name = stringResource(R.string.notes_write)
-        Box(Modifier.width(56.dp).fillMaxHeight().press(RoundedCornerShape(18.dp)) { write(null) }.background(colours.card), Alignment.Center) { Ic(R.drawable.ic_plus, name, tint = colours.hue(Hue.AMBER)) }
+        Box(Modifier.width(56.dp).fillMaxHeight().press(RoundedCornerShape(18.dp)) { write(null) }.background(colours.card), Alignment.Center) { Ic(R.drawable.ic_plus, name, tint = colours.accent) }
         for (note in latest) Column(
-            Modifier.width(if (latest.size == 1) 250.dp else 164.dp).fillMaxHeight().heightIn(min = 96.dp).press(RoundedCornerShape(18.dp)) { write(note.id) }.background(colours.plate(Hue.of(note.hue))).padding(14.dp),
+            Modifier.width(if (latest.size == 1) 250.dp else 164.dp).fillMaxHeight().heightIn(min = 96.dp).press(RoundedCornerShape(18.dp)) { write(note.id) }.background(colours.penPlate(Hue.of(note.hue))).padding(14.dp),
             Arrangement.spacedBy(2.dp),
         ) {
             val lines = note.lines.filter { it.text.isNotBlank() }
@@ -457,18 +457,18 @@ fun HomeCards(model: AppModel, state: UiState) {
         Group {
             order.forEachIndexed { index, card ->
                 key(card) {
-                    val (icon, hue, title) = when (card) {
-                        HomeCard.STEERING -> Triple(R.drawable.ic_touchpad, Hue.BLUE, R.string.home_steering)
-                        HomeCard.FOR_EACH_OTHER -> Triple(R.drawable.ic_monitor, Hue.VIOLET, R.string.home_each_other)
-                        HomeCard.NOTES -> Triple(R.drawable.ic_note, Hue.AMBER, R.string.notes)
-                        HomeCard.TRANSFERS -> Triple(R.drawable.ic_swap, Hue.PETROL, R.string.transfers)
-                        HomeCard.COMMANDS -> Triple(R.drawable.ic_deck, Hue.ROSE, R.string.commands)
+                    val (icon, title) = when (card) {
+                        HomeCard.STEERING -> R.drawable.ic_touchpad to R.string.home_steering
+                        HomeCard.FOR_EACH_OTHER -> R.drawable.ic_monitor to R.string.home_each_other
+                        HomeCard.NOTES -> R.drawable.ic_note to R.string.notes
+                        HomeCard.TRANSFERS -> R.drawable.ic_swap to R.string.transfers
+                        HomeCard.COMMANDS -> R.drawable.ic_deck to R.string.commands
                     }
                     val shown = card !in hidden
                     val name = stringResource(title)
                     Row(Modifier.row().padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 6.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).alpha(if (shown) 1f else 0.5f), verticalAlignment = Alignment.CenterVertically) {
-                            Plate(icon, hue)
+                            Plate(icon)
                             Text(name, Modifier.padding(horizontal = 14.dp), fontSize = 16.sp, lineHeight = 21.sp)
                         }
                         IconAction(R.drawable.ic_up, stringResource(R.string.home_card_up, name), enabled = index > 0) { swap(index, index - 1) }
@@ -516,7 +516,7 @@ private fun Waits(model: AppModel, link: PcLink) {
     Section(R.string.waiting, Modifier.fillMaxWidth())
     Group {
         for (item in items) Row(Modifier.row().padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 6.dp).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-            Plate(if (item.message == null) fileIcon(item.title) else if (item.message.has("url")) R.drawable.ic_link else R.drawable.ic_text, Hue.PETROL)
+            Plate(if (item.message == null) fileIcon(item.title) else if (item.message.has("url")) R.drawable.ic_link else R.drawable.ic_text)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp), Arrangement.spacedBy(2.dp)) {
                 Text(item.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 Hint(if (item.message == null) Formatter.formatShortFileSize(context, item.size) else stringResource(if (item.message.has("url")) R.string.waiting_link else R.string.waiting_text))
@@ -559,7 +559,7 @@ private fun TransferRow(model: AppModel, transfer: Transfer) {
     val time = if (running || transfer.time == 0L) "" else ", " + DateUtils.formatSameDayTime(transfer.time, System.currentTimeMillis(), DateFormat.MEDIUM, DateFormat.SHORT)
     Column(Modifier.row().then(if (open != null) Modifier.clickable(role = Role.Button, onClick = open) else Modifier).padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-            Plate(if (transfer.state == Transfer.State.FAILED) R.drawable.ic_warning else fileIcon(transfer.title), if (transfer.state == Transfer.State.FAILED) Hue.AMBER else fileHue(transfer.title))
+            if (transfer.state == Transfer.State.FAILED) Plate(R.drawable.ic_warning, tint = colours.warn) else Plate(fileIcon(transfer.title))
             Column(Modifier.weight(1f).padding(horizontal = 14.dp), Arrangement.spacedBy(2.dp)) {
                 Text(transfer.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 Hint(detail + time)

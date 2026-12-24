@@ -5,7 +5,6 @@ import Symbolon
 // Sheets of paper on a desk. The same ones lie on the phone
 Item {
     id: page
-    readonly property var hues: ["amber", "rose", "moss", "petrol", "blue", "violet"]
     readonly property var list: {
         const words = field.text.toLowerCase()
         return notes.list.filter(n => words.length === 0 || n.text.toLowerCase().indexOf(words) >= 0)
@@ -13,7 +12,7 @@ Item {
     readonly property bool writes: edited.length > 0 || draft.activeFocus
     property string edited      // the sheet that is being written on
     property string removed     // for a moment, it can be taken back
-    property string hue: hues[0]
+    property string hue         // of the next one
     property int most: 40       // so many sheets lie there, more of them once the end comes near
 
     function put() {
@@ -21,7 +20,7 @@ Item {
             return
         notes.add(draft.text, hue)
         draft.clear()
-        hue = hues[(hues.indexOf(hue) + 1) % hues.length]
+        hue = ""
         wall.contentY = 0
     }
 
@@ -43,7 +42,7 @@ Item {
         property string chosen
         signal picked(string hue)
         Repeater {
-            model: page.hues
+            model: Theme.pens
             AbstractButton {
                 id: dot
                 required property string modelData
@@ -51,7 +50,7 @@ Item {
                 height: 32
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
-                Accessible.name: "Colour " + modelData
+                Accessible.name: modelData ? "Colour " + modelData : "Colour of the theme"
                 onClicked: dots.picked(modelData)
                 background: null
                 contentItem: Item {
@@ -61,7 +60,7 @@ Item {
                         width: on ? 18 : dot.hovered ? 16 : 13
                         height: width
                         radius: width / 2
-                        color: Theme.hue(dot.modelData)
+                        color: Theme.pen(dot.modelData)
                         border { width: on || dot.visualFocus ? 2 : 0; color: Theme.text }
                         Behavior on width { NumberAnimation { duration: Theme.animFast } }
                     }
@@ -97,7 +96,7 @@ Item {
             width: Math.min(parent.width - 46, 620)
             height: area.height + (open ? 48 : 0)
             radius: Theme.radiusCard
-            color: Theme.plate(page.hue)
+            color: Theme.penPlate(page.hue)
             readonly property bool open: draft.activeFocus || draft.text.length > 0
             Behavior on height { enabled: !Theme.calm; NumberAnimation { duration: Theme.animFast } }
             Behavior on color { ColorAnimation { duration: Theme.anim } }
@@ -202,8 +201,8 @@ Item {
                         width: parent.width - 12
                         height: (sheet.edited ? writing.implicitHeight : text.height + 28) + 38
                         radius: Theme.radiusCard
-                        color: Theme.plate(sheet.modelData.hue || "amber")
-                        border { width: sheet.edited || paper.activeFocus ? 2 : 0; color: Theme.hue(sheet.modelData.hue || "amber") }
+                        color: Theme.penPlate(sheet.modelData.hue)
+                        border { width: sheet.edited || paper.activeFocus ? 2 : 0; color: Theme.pen(sheet.modelData.hue) }
                         Behavior on color { ColorAnimation { duration: Theme.anim } }
                         activeFocusOnTab: true
                         Accessible.role: Accessible.Note
@@ -247,9 +246,9 @@ Item {
                                                 width: 18
                                                 height: 18
                                                 radius: 6
-                                                color: line.modelData.done ? Theme.hue(sheet.modelData.hue || "amber") : box.hovered ? Theme.surface : "transparent"
-                                                border { width: line.modelData.done ? 0 : 1.6; color: Theme.hue(sheet.modelData.hue || "amber") }
-                                                Icon { visible: line.modelData.done; anchors.centerIn: parent; iconName: "check"; size: 12; color: Theme.plate(sheet.modelData.hue || "amber") }
+                                                color: line.modelData.done ? Theme.pen(sheet.modelData.hue) : box.hovered ? Theme.surface : "transparent"
+                                                border { width: line.modelData.done ? 0 : 1.6; color: Theme.pen(sheet.modelData.hue) }
+                                                Icon { visible: line.modelData.done; anchors.centerIn: parent; iconName: "check"; size: 12; color: Theme.penPlate(sheet.modelData.hue) }
                                             }
                                         }
                                     }
@@ -296,7 +295,7 @@ Item {
                             height: 34
                             readonly property bool awake: over.hovered || sheet.edited || paper.activeFocus
                             Text { visible: !parent.awake; x: 2; anchors.verticalCenter: parent.verticalCenter; text: sheet.modelData.when; color: Theme.textDim; font.pixelSize: 12 }
-                            Dots { visible: parent.awake; x: -5; anchors.verticalCenter: parent.verticalCenter; chosen: sheet.modelData.hue || "amber"; onPicked: hue => notes.paint(sheet.modelData.id, hue) }
+                            Dots { visible: parent.awake; x: -5; anchors.verticalCenter: parent.verticalCenter; chosen: sheet.modelData.hue; onPicked: hue => notes.paint(sheet.modelData.id, hue) }
                             Row {
                                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                                 IconButton { visible: parent.parent.awake; width: 32; iconName: "trash"; iconSize: 16; tip: "Delete"; onClicked: { page.removed = sheet.modelData.id; notes.remove(sheet.modelData.id); back.restart() } }

@@ -122,10 +122,10 @@ fun Modifier.press(shape: Shape, enabled: Boolean = true, role: Role = Role.Butt
 fun IconAction(icon: Int, name: String, modifier: Modifier = Modifier, tint: Color = colours.dim, enabled: Boolean = true, onClick: () -> Unit) =
     Box(modifier.size(48.dp).press(CircleShape, enabled, onClick = onClick), Alignment.Center) { Ic(icon, name, tint = if (enabled) tint else tint.copy(alpha = 0.4f)) }
 
-/** The sign of a section, on a ground in its colour. */
+/** A sign on a small ground of its own. */
 @Composable
-fun Plate(icon: Int, hue: Hue, size: Dp = 40.dp, modifier: Modifier = Modifier) =
-    Box(modifier.size(size).background(colours.plate(hue), RoundedCornerShape(size * 0.3f)), Alignment.Center) { Ic(icon, null, size = size * 0.55f, tint = colours.hue(hue)) }
+fun Plate(icon: Int, size: Dp = 40.dp, modifier: Modifier = Modifier, tint: Color = colours.accent) =
+    Box(modifier.size(size).background(colours.plate, RoundedCornerShape(size * 0.3f)), Alignment.Center) { Ic(icon, null, size = size * 0.55f, tint = tint) }
 
 // --- buttons ------------------------------------------------------------------------------------------------
 
@@ -167,16 +167,19 @@ fun <T> Joined(options: List<Triple<T, String, Int?>>, chosen: T, modifier: Modi
             val back by animateColorAsState(if (on) colours.soft else ground, label = "chosen")
             val first = if (index == 0 || on) 13.dp else 4.dp
             val last = if (index == options.lastIndex || on) 13.dp else 4.dp
-            Row(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp).clip(RoundedCornerShape(first, last, last, first)).background(back)
-                    .selectable(on, role = Role.RadioButton) { onChoose(value) }.padding(horizontal = 8.dp, vertical = 8.dp),
-                Arrangement.Center, Alignment.CenterVertically,
-            ) {
-                if (icon != null) {
-                    Ic(icon, null, size = 20.dp, tint = if (on) colours.accent else colours.dim)
-                    Spacer(Modifier.width(8.dp))
-                }
+            val part = Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp).clip(RoundedCornerShape(first, last, last, first)).background(back)
+                .selectable(on, role = Role.RadioButton) { onChoose(value) }.padding(8.dp)
+            val sign = @Composable { if (icon != null) Ic(icon, null, size = 20.dp, tint = if (on) colours.accent else colours.dim) }
+            val label = @Composable {
                 Text(name, color = if (on) colours.accent else colours.dim, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            // large letters need the whole width
+            if (LocalDensity.current.fontScale > 1.15f) Column(part, Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                sign()
+                label()
+            } else Row(part, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                sign()
+                label()
             }
         }
     }
@@ -273,7 +276,7 @@ fun Modifier.row() = fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(co
 /** One line of a list. */
 @Composable
 fun Entry(
-    title: String, detail: String? = null, icon: Int? = null, enabled: Boolean = true, hue: Hue? = null,
+    title: String, detail: String? = null, icon: Int? = null, enabled: Boolean = true,
     onClick: (() -> Unit)? = null, trailing: (@Composable RowScope.() -> Unit)? = null,
 ) = Row(
     Modifier.row().then(if (onClick != null) Modifier.combinedClickable(enabled, role = Role.Button, onClick = onClick) else Modifier)
@@ -281,7 +284,7 @@ fun Entry(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (icon != null) {
-        if (hue != null) Plate(icon, hue) else Ic(icon)
+        Plate(icon)
         Spacer(Modifier.width(14.dp))
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -327,7 +330,7 @@ fun Toggle(on: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Choice(title: Int, more: Int?, value: Boolean, icon: Int? = null, hue: Hue? = null, onChange: (Boolean) -> Unit) {
+fun Choice(title: Int, more: Int?, value: Boolean, icon: Int? = null, onChange: (Boolean) -> Unit) {
     val haptics = LocalHapticFeedback.current
     Row(
         Modifier.row().toggleable(value, role = Role.Switch) {
@@ -337,7 +340,7 @@ fun Choice(title: Int, more: Int?, value: Boolean, icon: Int? = null, hue: Hue? 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            if (hue != null) Plate(icon, hue) else Ic(icon)
+            Plate(icon)
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -413,10 +416,10 @@ fun ProgressLine(part: Float, modifier: Modifier = Modifier, colour: Color = col
 
 /** What to see where there is nothing yet: a sign, a sentence, and perhaps a way on. */
 @Composable
-fun Empty(icon: Int, hue: Hue, title: String, text: String? = null, modifier: Modifier = Modifier, button: (@Composable () -> Unit)? = null) = Column(
+fun Empty(icon: Int, title: String, text: String? = null, modifier: Modifier = Modifier, button: (@Composable () -> Unit)? = null) = Column(
     modifier.fillMaxWidth().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally,
 ) {
-    Plate(icon, hue, 76.dp)
+    Plate(icon, 76.dp)
     Spacer(Modifier.height(18.dp))
     Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 25.sp)
     if (text != null) Hint(text, Modifier.padding(top = 6.dp).widthIn(max = 420.dp), align = TextAlign.Center)
@@ -514,9 +517,9 @@ fun rememberPermissions(vararg permissions: Permission): PermissionState {
  * for what is missing.
  */
 @Composable
-fun PermissionChoice(title: Int, more: Int?, value: Boolean, vararg permissions: Permission, icon: Int? = null, hue: Hue? = null, onChange: (Boolean) -> Unit) {
+fun PermissionChoice(title: Int, more: Int?, value: Boolean, vararg permissions: Permission, icon: Int? = null, onChange: (Boolean) -> Unit) {
     val state = rememberPermissions(*permissions)
-    Choice(title, more, value && state.granted, icon, hue) { on ->
+    Choice(title, more, value && state.granted, icon) { on ->
         onChange(on)
         if (on && !state.granted) state.ask()
     }

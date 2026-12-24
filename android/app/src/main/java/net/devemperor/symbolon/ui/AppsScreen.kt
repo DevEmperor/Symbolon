@@ -82,7 +82,7 @@ fun AppsScreen(model: AppModel) {
         Field(search, { search = it }, stringResource(R.string.apps_search), Modifier.widthIn(max = 640.dp).padding(horizontal = 16.dp), R.drawable.ic_search)
         LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val shown = apps.orEmpty().filter { it.name.contains(search.trim(), ignoreCase = true) }.sortedByDescending { it.id in changed }
-            if (apps != null && shown.isEmpty()) item { Empty(R.drawable.ic_search, Hue.AMBER, stringResource(R.string.apps_nothing)) }
+            if (apps != null && shown.isEmpty()) item { Empty(R.drawable.ic_search, stringResource(R.string.apps_nothing)) }
             itemsIndexed(shown, { _, app -> app.id }) { index, app -> AppRow(app, limited[app.id] ?: Share.ALL, index == 0, index == shown.lastIndex) { notifications.limit(app.id, it) } }
         }
     }

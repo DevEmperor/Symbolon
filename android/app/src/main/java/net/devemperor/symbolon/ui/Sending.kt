@@ -121,5 +121,5 @@ fun PhotoScreen(model: AppModel, state: UiState) {
         if (!begun) camera()
         begun = true
     }
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Alignment.Center) { Empty(R.drawable.ic_camera, Hue.VIOLET, stringResource(R.string.photo_for, link.pc.name)) }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Alignment.Center) { Empty(R.drawable.ic_camera, stringResource(R.string.photo_for, link.pc.name)) }
 }

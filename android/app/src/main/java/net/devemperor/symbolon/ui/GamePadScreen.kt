@@ -308,7 +308,6 @@ class GamePadView(context: Context, private val link: Link, private val colours:
     private val raised = colours.phoneTile.toArgb()
     private val mark = colours.phoneMark.toArgb()
     private val lit = colours.fill.toArgb()
-    private val hues = mapOf(PadState.A to Hue.MOSS, PadState.B to Hue.ROSE, PadState.X to Hue.BLUE, PadState.Y to Hue.AMBER).mapValues { colours.hue(it.value).toArgb() }
 
     override fun onDraw(canvas: Canvas) {
         if (!drawn) return
@@ -327,16 +326,15 @@ class GamePadView(context: Context, private val link: Link, private val colours:
         drawCross(canvas, pressed, u)
         for (key in layout.keys) {
             val down = pressed and key.button != 0
-            val hue = hues[key.button]
-            fill.color = if (down) hue ?: lit else ground
+            fill.color = if (down) lit else ground
             if (key.round) canvas.drawCircle(key.x, key.y, key.halfWidth * if (down) 0.95f else 1f, fill)
             else canvas.drawRoundRect(key.x - key.halfWidth, key.y - key.halfHeight, key.x + key.halfWidth, key.y + key.halfHeight, 17 * u, 17 * u, fill)
-            val ink = if (down) (if (hue != null && colours.dark) ground else WHITE) else hue ?: mark
+            val ink = if (down) WHITE else mark
             when (key.button) {
                 PadState.BACK, PadState.START, PadState.GUIDE -> drawSign(canvas, key, ink, u)
                 else -> {
                     words.color = ink
-                    words.textSize = (if (hue != null) 25 else 16) * u
+                    words.textSize = (if (key.button in LETTERS) 25 else 16) * u
                     canvas.drawText(NAMES.getValue(key.button), key.x, key.y - (words.descent() + words.ascent()) / 2, words)
                 }
             }
@@ -403,6 +401,8 @@ class GamePadView(context: Context, private val link: Link, private val colours:
 
     private companion object {
         const val WHITE = android.graphics.Color.WHITE
+        /** The four that are read at a glance. */
+        val LETTERS = setOf(PadState.A, PadState.B, PadState.X, PadState.Y)
         val TRIGGERS = listOf(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_GAS)
         val NAMES = mapOf(
             PadState.A to "A", PadState.B to "B", PadState.X to "X", PadState.Y to "Y", PadState.LEFT_SHOULDER to "LB", PadState.RIGHT_SHOULDER to "RB",

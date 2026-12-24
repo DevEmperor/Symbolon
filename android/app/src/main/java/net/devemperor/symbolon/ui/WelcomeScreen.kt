@@ -65,7 +65,7 @@ fun HelloScreen(model: AppModel, state: UiState) {
             ), state.settings.appearance, Modifier.fillMaxWidth(), colours.card,
         ) { value -> model.change { it.copy(appearance = value) } }
         Spacer(Modifier.height(14.dp))
-        ThemeChoice(state.settings.theme) { id -> model.change { it.copy(theme = id) } }
+        ThemeChoice(state.settings, model::change)
     }
 }
 
@@ -88,16 +88,16 @@ fun TryScreen(model: AppModel, state: UiState) {
             val columns = (maxWidth / 165.dp).toInt().coerceIn(2, 3)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Cells(listOf(
-                    First(R.drawable.ic_touchpad, Hue.BLUE, R.string.try_touchpad, R.string.try_touchpad_more) { model.open(Tab.TOUCHPAD) },
-                    First(R.drawable.ic_monitor, Hue.VIOLET, R.string.try_screen, R.string.try_screen_more) { model.show(Screen.PC_SCREEN) },
-                    First(R.drawable.ic_music, Hue.ROSE, R.string.try_music, R.string.try_music_more) { model.open(Tab.REMOTE) },
-                    First(R.drawable.ic_folder, Hue.PETROL, R.string.try_files, R.string.try_files_more) { model.open(Tab.FILES) },
-                    First(R.drawable.ic_scan, Hue.AMBER, R.string.scan, R.string.scan_more) { model.show(Screen.SCAN) },
-                    First(R.drawable.ic_grid, Hue.MOSS, R.string.try_all, R.string.try_all_more) { model.open(Tab.MORE) },
-                ), columns) { thing, modifier -> ToolCard(thing.icon, thing.hue, thing.title, thing.more, true, modifier, thing.go) }
+                    First(R.drawable.ic_touchpad, R.string.try_touchpad, R.string.try_touchpad_more) { model.open(Tab.TOUCHPAD) },
+                    First(R.drawable.ic_monitor, R.string.try_screen, R.string.try_screen_more) { model.show(Screen.PC_SCREEN) },
+                    First(R.drawable.ic_music, R.string.try_music, R.string.try_music_more) { model.open(Tab.REMOTE) },
+                    First(R.drawable.ic_folder, R.string.try_files, R.string.try_files_more) { model.open(Tab.FILES) },
+                    First(R.drawable.ic_scan, R.string.scan, R.string.scan_more) { model.show(Screen.SCAN) },
+                    First(R.drawable.ic_grid, R.string.try_all, R.string.try_all_more) { model.open(Tab.MORE) },
+                ), columns) { thing, modifier -> ToolCard(thing.icon, thing.title, thing.more, true, modifier, thing.go) }
             }
         }
     }
 }
 
-private class First(val icon: Int, val hue: Hue, val title: Int, val more: Int, val go: () -> Unit)
+private class First(val icon: Int, val title: Int, val more: Int, val go: () -> Unit)

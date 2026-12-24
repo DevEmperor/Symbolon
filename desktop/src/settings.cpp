@@ -51,6 +51,7 @@ const QVariantHash kDefaults = {
     {QStringLiteral("rules"), QVariantList()},                 // see rules.h
     // how it looks
     {QStringLiteral("theme"), QStringLiteral("clay")},         // an id from design/themes.json
+    {QStringLiteral("ownTint"), QStringLiteral("204")},        // the colour of the theme "own", from the same file
     {QStringLiteral("appearance"), QStringLiteral("system")},  // or "light", "dark"
     {QStringLiteral("introduced"), false},                     // the page after the first phone has been shown
     {QStringLiteral("trayPanel"), true},                      // a click on the symbol in the tray opens the small panel, not the window

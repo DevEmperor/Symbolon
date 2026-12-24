@@ -13,18 +13,21 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.MainActivity
 import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.R
+import net.devemperor.symbolon.ui.Theme
 
 /** What this app offers for the home screen. A widget always belongs to the PC that is used first. */
 abstract class PcWidget(val title: Int, val description: Int) : AppWidgetProvider() {
@@ -44,6 +47,14 @@ abstract class PcWidget(val title: Int, val description: Int) : AppWidgetProvide
     override fun onDeleted(context: Context, ids: IntArray) = Hub.of(context).store.edit { for (id in ids) remove(Widgets.key(id)) }
 
     protected fun views(context: Context, layout: Int) = RemoteViews(context.packageName, layout)
+
+    /** Words in the colour of the theme, whether the home screen is light or dark at the moment. */
+    protected fun RemoteViews.colour(view: Int, context: Context, hub: Hub) {
+        val settings = hub.settings.value
+        val (light, dark) = listOf(false, true).map { Theme.find(context, settings.theme).colours(context, it, settings.ownTint).accent.toArgb() }
+        if (Build.VERSION.SDK_INT >= 31) setColorInt(view, "setTextColor", light, dark)
+        else setTextColor(view, if (context.resources.configuration.isNightModeActive) dark else light)
+    }
 
     /** Opens the app. */
     protected fun open(context: Context, tab: String?): PendingIntent = PendingIntent.getActivity(
@@ -140,6 +151,7 @@ class PcStateWidget : PcWidget(R.string.tab_pc, R.string.widget_pc_more) {
         val link = hub.links.value.firstOrNull()
         val views = views(context, R.layout.widget_pc)
         views.setTextViewText(R.id.widget_title, link?.pc?.name ?: context.getString(R.string.app_name))
+        views.colour(R.id.widget_title, context, hub)
         views.setTextViewText(R.id.widget_state, state(context, hub, link))
         views.setOnClickPendingIntent(R.id.widget_head, open(context, "HOME".takeIf { link != null }))
         views.removeAllViews(R.id.widget_rows)

@@ -1,6 +1,6 @@
 import QtQuick
 
-// A person: the picture from the contacts, or the first letters of the name on a colour that stays the same
+// A person: the picture from the contacts, or the first letters of the name
 Item {
     id: face
     property string name
@@ -16,12 +16,6 @@ Item {
         const words = name.trim().split(/\s+/).filter(w => /^[^\d(+]/.test(w))
         return words.length === 0 ? "" : (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase()
     }
-    readonly property string hue: {
-        let sum = 0
-        for (let i = 0; i < name.length; ++i)
-            sum = (sum * 31 + name.charCodeAt(i)) % 9973
-        return ["amber", "moss", "petrol", "blue", "violet", "rose"][sum % 6]
-    }
 
     Picture {
         id: picture
@@ -35,13 +29,13 @@ Item {
         visible: !picture.visible
         anchors.fill: parent
         radius: width / 2
-        color: face.named ? Theme.plate(face.hue) : Theme.tile
+        color: face.named ? Theme.plate : Theme.tile
         Text {
             visible: face.letters.length > 0
             anchors.centerIn: parent
             text: face.letters
             textFormat: Text.PlainText
-            color: Theme.hue(face.hue)
+            color: Theme.accent
             font.pixelSize: Math.round(face.width * 0.36)
             font.weight: Font.DemiBold
         }

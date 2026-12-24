@@ -100,9 +100,9 @@ fun NotesScreen(model: AppModel) {
         Column(Modifier.fillMaxSize()) {
             TitleBar(stringResource(R.string.notes), model::back)
             if (list.size > 5) Field(search, { search = it }, stringResource(R.string.notes_search), Modifier.widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 10.dp), R.drawable.ic_search)
-            if (list.isEmpty()) Empty(R.drawable.ic_note, Hue.AMBER, stringResource(R.string.notes_none), stringResource(R.string.notes_none_more), Modifier.weight(1f)) {
+            if (list.isEmpty()) Empty(R.drawable.ic_note, stringResource(R.string.notes_none), stringResource(R.string.notes_none_more), Modifier.weight(1f)) {
                 MainButton(stringResource(R.string.notes_write), icon = R.drawable.ic_plus) { write(null) }
-            } else if (shown.isEmpty()) Empty(R.drawable.ic_search, Hue.AMBER, stringResource(R.string.notes_nothing), modifier = Modifier.weight(1f))
+            } else if (shown.isEmpty()) Empty(R.drawable.ic_search, stringResource(R.string.notes_nothing), modifier = Modifier.weight(1f))
             else LazyVerticalStaggeredGrid(
                 StaggeredGridCells.Adaptive(155.dp), Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
                 verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -129,7 +129,7 @@ fun NotesScreen(model: AppModel) {
 private fun Sheet(note: Note, modifier: Modifier, tick: (Int) -> Unit, onClick: () -> Unit) {
     val hue = Hue.of(note.hue)
     val lines = remember(note.text) { note.lines }
-    Column(modifier.fillMaxWidth().press(RoundedCornerShape(18.dp), onClick = onClick).background(colours.plate(hue)).padding(14.dp), Arrangement.spacedBy(3.dp)) {
+    Column(modifier.fillMaxWidth().press(RoundedCornerShape(18.dp), onClick = onClick).background(colours.penPlate(hue)).padding(14.dp), Arrangement.spacedBy(3.dp)) {
         lines.take(10).forEachIndexed { index, line ->
             if (line.check) Row(
                 Modifier.fillMaxWidth().press(RoundedCornerShape(10.dp), role = Role.Checkbox) { tick(index) }.heightIn(min = 40.dp).semantics { toggleableState = ToggleableState(line.done) },
@@ -161,8 +161,8 @@ private fun Sheet(note: Note, modifier: Modifier, tick: (Int) -> Unit, onClick: 
 
 @Composable
 private fun Tick(on: Boolean, hue: Hue) = Box(
-    Modifier.size(21.dp).then(if (on) Modifier.background(colours.hue(hue), RoundedCornerShape(7.dp)) else Modifier.border(1.8.dp, colours.hue(hue), RoundedCornerShape(7.dp))), Alignment.Center,
-) { if (on) Ic(R.drawable.ic_check, null, size = 15.dp, tint = colours.plate(hue)) }
+    Modifier.size(21.dp).then(if (on) Modifier.background(colours.pen(hue), RoundedCornerShape(7.dp)) else Modifier.border(1.8.dp, colours.pen(hue), RoundedCornerShape(7.dp))), Alignment.Center,
+) { if (on) Ic(R.drawable.ic_check, null, size = 15.dp, tint = colours.penPlate(hue)) }
 
 /** One note, as large as the screen. */
 @Composable
@@ -173,7 +173,7 @@ fun NoteScreen(model: AppModel) {
     // it gets an id with the first letter
     var id by rememberSaveable { mutableStateOf(notes.open) }
     val note = id?.let(all::get)
-    var colour by rememberSaveable { mutableStateOf(note?.hue ?: Hue.entries[all.values.count { !it.gone } % Hue.entries.size].name.lowercase()) }
+    var colour by rememberSaveable { mutableStateOf(note?.hue.orEmpty()) }
     var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(note?.text.orEmpty(), TextRange(note?.text?.length ?: 0))) }
     val place = remember { FocusRequester() }
     fun keep() {
@@ -196,7 +196,7 @@ fun NoteScreen(model: AppModel) {
     LaunchedEffect(Unit) { if (id == null) place.requestFocus() }
 
     val hue = Hue.of(colour)
-    val ground by animateColorAsState(colours.plate(hue), label = "ground")
+    val ground by animateColorAsState(colours.penPlate(hue), label = "ground")
     Column(Modifier.fillMaxSize().background(ground).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_back, stringResource(R.string.back), tint = colours.text, onClick = model::back)
@@ -221,7 +221,7 @@ fun NoteScreen(model: AppModel) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             BasicTextField(
                 value, { value = continued(value, it) }, Modifier.widthIn(max = 720.dp).fillMaxWidth().heightIn(min = 160.dp).padding(horizontal = 20.dp, vertical = 8.dp).focusRequester(place).semantics { contentDescription = hint },
-                textStyle = LocalTextStyle.current.copy(color = colours.text, fontSize = 18.sp, lineHeight = 27.sp), cursorBrush = SolidColor(colours.hue(hue)),
+                textStyle = LocalTextStyle.current.copy(color = colours.text, fontSize = 18.sp, lineHeight = 27.sp), cursorBrush = SolidColor(colours.pen(hue)),
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), visualTransformation = Boxes,
             ) { field ->
                 Box {
@@ -235,10 +235,10 @@ fun NoteScreen(model: AppModel) {
                 val chosen = choice == hue
                 val name = stringResource(R.string.note_colour, stringResource(choice.label))
                 Box(Modifier.weight(1f, fill = false).widthIn(max = 44.dp).heightIn(min = 48.dp).press(CircleShape, role = Role.RadioButton) {
-                    colour = choice.name.lowercase()
+                    colour = if (choice == Hue.THEME) "" else choice.name.lowercase()
                     id?.let { now -> notes.change(now) { it.copy(hue = colour) } }
                 }.padding(horizontal = 3.dp).semantics { contentDescription = name }, Alignment.Center) {
-                    Box(Modifier.size(if (chosen) 28.dp else 20.dp).background(colours.hue(choice), CircleShape).then(if (chosen) Modifier.border(3.dp, colours.text, CircleShape) else Modifier))
+                    Box(Modifier.size(if (chosen) 28.dp else 20.dp).background(colours.pen(choice), CircleShape).then(if (chosen) Modifier.border(3.dp, colours.text, CircleShape) else Modifier))
                 }
             } }
             WordButton(stringResource(R.string.note_tick), icon = R.drawable.ic_check) {
@@ -251,6 +251,7 @@ fun NoteScreen(model: AppModel) {
 
 private val Hue.label
     get() = when (this) {
+        Hue.THEME -> R.string.hue_theme
         Hue.AMBER -> R.string.hue_amber
         Hue.MOSS -> R.string.hue_moss
         Hue.PETROL -> R.string.hue_petrol

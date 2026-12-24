@@ -207,7 +207,7 @@ Item {
                 width: parent.width
                 height: 84
                 radius: 20
-                color: page.talking ? Theme.plate("violet") : Theme.card
+                color: page.talking ? Theme.plate : Theme.card
                 Behavior on color { ColorAnimation { duration: Theme.anim } }
                 Rectangle {
                     id: plate
@@ -216,8 +216,8 @@ Item {
                     width: 44
                     height: 44
                     radius: 14
-                    color: page.talking ? Theme.hue("violet") : Theme.plate("violet")
-                    Icon { anchors.centerIn: parent; iconName: page.talking && page.voice.muted ? "mic-off" : "mic"; size: 21; color: page.talking ? Theme.card : Theme.hue("violet") }
+                    color: page.talking ? Theme.accent : Theme.plate
+                    Icon { anchors.centerIn: parent; iconName: page.talking && page.voice.muted ? "mic-off" : "mic"; size: 21; color: page.talking ? Theme.card : Theme.accent }
                 }
                 Column {
                     id: words
@@ -243,7 +243,7 @@ Item {
                     height: 48
                     visible: page.talking && width > 60
                     property var heights: []
-                    readonly property color ink: Theme.hue("violet")
+                    readonly property color ink: Theme.accent
                     onInkChanged: requestPaint()
                     Connections {
                         target: page.voice
@@ -290,7 +290,6 @@ Item {
                     width: pair.part
                     title: "Picture"
                     iconName: "sliders"
-                    hue: "blue"
                     Choice {
                         chosen: settings.cameraQuality
                         options: [{ id: "hd", text: "720p" }, { id: "fhd", text: "1080p" }, { id: "uhd", text: "4K" }]
@@ -305,7 +304,6 @@ Item {
                     width: pair.part
                     title: "In other programs"
                     iconName: "grid"
-                    hue: "moss"
                     Note {
                         width: parent.width
                         text: page.cast.everywhere === "ready" ? "Choose “Phone (Symbolon)” as the camera in any program"

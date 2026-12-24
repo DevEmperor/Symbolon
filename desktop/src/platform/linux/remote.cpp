@@ -233,7 +233,7 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
 
     if (name == QLatin1String("note") && !rest.isEmpty()) {
         // also without a phone
-        m_app->notes()->add(rest.join(u' '), QStringLiteral("amber"));
+        m_app->notes()->add(rest.join(u' '), QString());
         return 0;
     }
 

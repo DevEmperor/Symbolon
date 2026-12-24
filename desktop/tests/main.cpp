@@ -1,6 +1,7 @@
 // Tests without a desktop: typing, encryption and the even playback of movement. Run: ./build.sh test
 #include "crypto.h"
 #include "keymap.h"
+#include "menuicon.h"
 #include "playback.h"
 #include "seam.h"
 #include "syncedlist.h"
@@ -13,6 +14,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 
 #include <cstdio>
 #include <random>
@@ -34,6 +36,21 @@ Bytes bytesOf(const char *hex)
 {
     const QByteArray b = QByteArray::fromHex(hex);
     return {b.begin(), b.end()};
+}
+
+void testMenuIcon()
+{
+    const QTemporaryDir home;
+    const QString path = home.path() + QStringLiteral("/icons/hicolor/scalable/apps/net.devemperor.Symbolon.svg");
+    const auto content = [&path] {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+    expect(!setMenuIcon({}, home.path()) && !QFile::exists(home.path() + QStringLiteral("/icons")), QStringLiteral("menu icon: the installed one needs no file"));
+    expect(setMenuIcon("<svg/>", home.path()) && content() == "<svg/>", QStringLiteral("menu icon: a coloured one is written"));
+    expect(!setMenuIcon("<svg/>", home.path()), QStringLiteral("menu icon: the same one is not written again"));
+    expect(setMenuIcon("<svg>2</svg>", home.path()) && content() == "<svg>2</svg>", QStringLiteral("menu icon: another colour takes its place"));
+    expect(setMenuIcon({}, home.path()) && !QFile::exists(path), QStringLiteral("menu icon: it makes way for the installed one"));
 }
 
 // The phone is tested with the same file: both have to draw the same line.
@@ -254,6 +271,7 @@ int main()
     testClickPlace();
     testCodes();
     testSyncedList();
+    testMenuIcon();
     std::printf("%s\n", failures ? "THERE ARE FAILURES" : "all fine");
     return failures ? 1 : 0;
 }

@@ -211,7 +211,7 @@ Item {
                             visible: page.phone.charging
                             anchors { left: level.right; leftMargin: 8; baseline: level.baseline; right: parent.right }
                             text: "Charging"
-                            color: Theme.good
+                            color: Theme.phoneMark
                             font.pixelSize: 13
                             font.weight: Font.Medium
                             elide: Text.ElideRight
@@ -226,7 +226,7 @@ Item {
                                 width: Math.max(8, parent.width * page.phone.battery / 100)
                                 height: parent.height
                                 radius: 4
-                                color: page.phone.charging ? Theme.good : page.phone.battery <= 15 ? Theme.warning : Theme.phoneMark
+                                color: page.phone.battery <= 15 && !page.phone.charging ? Theme.warning : Theme.phoneMark
                                 Behavior on width { NumberAnimation { duration: Theme.anim } }
                             }
                         }
@@ -255,10 +255,10 @@ Item {
                 width: parent.width
                 spacing: 2
                 readonly property var actions: [
-                    { text: "Send files", icon: "send", hue: "petrol", away: settings.waitFor != 0, run: () => page.phone.transfers.chooseFiles() },
-                    { text: "Show screen", icon: "phone", hue: "blue", run: () => app.page = "control" },
-                    { text: "Photos", icon: "photos", hue: "violet", run: () => app.page = "photos" },
-                    { text: page.phone.ringing ? "Stop ringing" : "Ring phone", icon: "bell", hue: "amber", run: () => page.phone.ring(!page.phone.ringing) }
+                    { text: "Send files", icon: "send", away: settings.waitFor != 0, run: () => page.phone.transfers.chooseFiles() },
+                    { text: "Show screen", icon: "phone", run: () => app.page = "control" },
+                    { text: "Photos", icon: "photos", run: () => app.page = "photos" },
+                    { text: page.phone.ringing ? "Stop ringing" : "Ring phone", icon: "bell", run: () => page.phone.ring(!page.phone.ringing) }
                 ]
                 Repeater {
                     model: quick.actions.length
@@ -270,7 +270,6 @@ Item {
                         width: (quick.width - 2 * (quick.actions.length - 1)) / quick.actions.length
                         text: what.text
                         iconName: what.icon
-                        hue: what.hue
                         first: index === 0
                         last: index === quick.actions.length - 1
                         onClicked: what.run()
@@ -451,7 +450,6 @@ Item {
             readonly property bool worth: page.there && settings.showLive && page.phone.notifications.live.length > 0
             title: "Running on the phone"
             iconName: "play"
-            hue: "moss"
             Repeater {
                 model: SyncedList { list: page.phone.notifications.live; key: "key" }
                 LiveRow { required property var modelData; entry: modelData; width: card.width - 32 }
@@ -467,7 +465,6 @@ Item {
             readonly property bool worth: page.there && (page.phone.can.notifications ?? "yes") === "yes" && list.length > 0
             title: "Notifications"
             iconName: "bell"
-            hue: "amber"
             tools: TextButton { implicitHeight: 32; flat: true; text: card.list.length > 4 ? "All " + card.list.length : "Open"; onClicked: app.page = "notifications" }
             Repeater {
                 model: card.list.slice(0, 4)
@@ -486,7 +483,6 @@ Item {
             readonly property bool worth: page.there && can.music !== undefined
             title: "Phone controls"
             iconName: "sliders"
-            hue: "rose"
             SwitchGrid { width: card.width - 32; phone: page.phone }
             Slide {
                 width: parent.width
@@ -532,8 +528,8 @@ Item {
                     ground: Theme.card
                     source: card.media.cover
                     cache: false
-                    placeholder: Theme.plate("violet")
-                    Icon { visible: !cover.ready; anchors.centerIn: parent; iconName: "music"; size: 34; color: Theme.hue("violet") }
+                    placeholder: Theme.plate
+                    Icon { visible: !cover.ready; anchors.centerIn: parent; iconName: "music"; size: 34; color: Theme.accent }
                 }
                 Column {
                     anchors { left: cover.right; leftMargin: 16; right: parent.right; top: parent.top; topMargin: 2 }
@@ -561,7 +557,7 @@ Item {
                     width: parent.width * Math.min(1, now)
                     height: parent.height
                     radius: parent.radius
-                    color: Theme.hue("violet")
+                    color: Theme.accent
                     Timer {
                         interval: 500
                         repeat: true
@@ -582,7 +578,6 @@ Item {
             readonly property bool worth: page.there && (page.phone.can.files ?? "yes") === "yes" && latest.length > 0
             title: "Newest photos"
             iconName: "photos"
-            hue: "blue"
             tools: TextButton { implicitHeight: 32; flat: true; text: "All"; onClicked: app.page = "photos" }
             Grid {
                 id: wall
@@ -625,7 +620,6 @@ Item {
             readonly property bool worth: list.length > 1
             title: "Clipboard"
             iconName: "clipboard"
-            hue: "petrol"
             tools: TextButton { implicitHeight: 32; flat: true; text: "All"; onClicked: app.page = "clipboard" }
             Column {
                 width: parent.width
@@ -647,7 +641,6 @@ Item {
             property bool all: false
             title: "Transfers"
             iconName: "send"
-            hue: "petrol"
             tools: Row {
                 TextButton { visible: card.list.length > 5; implicitHeight: 32; flat: true; text: card.all ? "Show less" : "Show all"; onClicked: card.all = !card.all }
                 TextButton { implicitHeight: 32; flat: true; text: "Clear"; onClicked: page.phone.transfers.clear() }
@@ -667,7 +660,6 @@ Item {
             readonly property bool worth: list.length > 0
             title: "Deck"
             iconName: "deck"
-            hue: "rose"
             tools: TextButton { implicitHeight: 32; flat: true; text: "All"; onClicked: app.page = "commands" }
             Grid {
                 id: deckKeys
@@ -679,7 +671,7 @@ Item {
                     AbstractButton {
                         id: deckKey
                         required property var modelData
-                        readonly property string hue: modelData.hue ?? "rose"
+                        readonly property string hue: modelData.hue ?? ""
                         readonly property bool lit: commands.lit.indexOf(modelData.id) >= 0
                         width: (deckKeys.width - (deckKeys.columns - 1) * deckKeys.spacing) / deckKeys.columns
                         height: 66
@@ -691,17 +683,17 @@ Item {
                         Behavior on scale { NumberAnimation { duration: 90 } }
                         background: Rectangle {
                             radius: 13
-                            color: deckKey.lit ? Theme.hue(deckKey.hue) : Theme.plate(deckKey.hue)
+                            color: deckKey.lit ? Theme.pen(deckKey.hue) : Theme.penPlate(deckKey.hue)
                             border { width: deckKey.visualFocus ? 2 : 0; color: Theme.accent }
                             Rectangle { anchors.fill: parent; radius: parent.radius; color: deckKey.pressed ? Theme.surfacePressed : deckKey.hovered ? Theme.surface : "transparent" }
                         }
                         contentItem: Item {
-                            Icon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 12 } iconName: deckKey.modelData.icon ?? "command"; size: 21; color: deckKey.lit ? Theme.plate(deckKey.hue) : Theme.hue(deckKey.hue) }
+                            Icon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 12 } iconName: deckKey.modelData.icon ?? "command"; size: 21; color: deckKey.lit ? Theme.penPlate(deckKey.hue) : Theme.pen(deckKey.hue) }
                             Text {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 6; bottomMargin: 9 }
                                 text: deckKey.modelData.name
                                 textFormat: Text.PlainText
-                                color: deckKey.lit ? Theme.plate(deckKey.hue) : Theme.text
+                                color: deckKey.lit ? Theme.penPlate(deckKey.hue) : Theme.text
                                 font.pixelSize: 12
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
@@ -721,7 +713,6 @@ Item {
             readonly property bool worth: shells.length > 0
             title: "Terminals on the phone"
             iconName: "terminal"
-            hue: "rose"
             Repeater {
                 model: card.shells
                 Line {

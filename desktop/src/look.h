@@ -1,11 +1,12 @@
 // How the program looks: the chosen theme, light or dark, and whether things move. The colours are the ones of
-// design/themes.json, which the phone uses as well.
+// design/themes.json, which the phone uses as well: every theme has its greys and one tint.
 #pragma once
 
 #include "settings.h"
 
 #include <QColor>
 #include <QFont>
+#include <QJsonArray>
 #include <QObject>
 #include <QVariantMap>
 
@@ -17,6 +18,8 @@ class Look : public QObject {
     Q_PROPERTY(bool dark READ dark NOTIFY changed)
     // Maps with id, name, and the colours ground, pc, phone and fill
     Q_PROPERTY(QVariantList themes READ themes NOTIFY changed)
+    // Maps with id and fill, once around the circle and then grey
+    Q_PROPERTY(QVariantList tints READ tints NOTIFY changed)
     Q_PROPERTY(bool calm READ calm NOTIFY changed)
 
 public:
@@ -24,16 +27,21 @@ public:
 
     QVariantMap colors() const { return m_colors; }
     bool dark() const { return m_dark; }
-    QVariantList themes() const { return m_list; }
+    QVariantList themes() const { return m_themes; }
+    QVariantList tints() const { return m_tints; }
     // No movement, because the user or the desktop wants it so
     bool calm() const { return m_calm; }
 
-    // The nearest colour of this hue that can be read on all of these grounds.
-    static QColor readable(QColor color, const QList<QColor> &grounds, double least);
-    static double contrast(const QColor &a, const QColor &b);
+    // The icon of the program in the colour of the theme, and whether it is just the installed one
+    QByteArray icon() const { return m_icon; }
+    bool iconIsUsual() const { return m_iconIsUsual; }
+
+    // The id of the tint that comes closest to a colour, out of the "tints" of design/themes.json
+    static QString nearestTint(const QColor &color, const QVariantList &tints);
 
 signals:
     void changed();
+    void iconChanged();
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -41,13 +49,18 @@ protected:
 private:
     void update();
     void applyFont();
+    void paintIcon(const QString &tint);
 
     Settings *const m_settings;
+    QByteArray m_icon;
+    bool m_iconIsUsual = true;
     QFont m_systemFont;
     QFont m_ownFont;
-    QVariantList m_themes;
+    QVariantList m_allThemes;
+    QVariantList m_allTints;
     QVariantMap m_colors;
-    QVariantList m_list;
+    QVariantList m_themes;
+    QVariantList m_tints;
     bool m_dark = false;
     bool m_calm = false;
 };

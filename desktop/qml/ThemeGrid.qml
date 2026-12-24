@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic
 // The themes to choose from, each with its two halves
 Grid {
     id: themes
-    columns: width < 460 ? 2 : 3
+    columns: width < 520 ? 2 : 4
     spacing: 10
     readonly property real cell: (width - spacing * (columns - 1)) / columns
     Repeater {

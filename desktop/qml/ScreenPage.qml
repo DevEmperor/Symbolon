@@ -126,8 +126,8 @@ Item {
                                 width: 36
                                 height: 36
                                 radius: 11
-                                color: Theme.plate("blue")
-                                Icon { id: sign; anchors.centerIn: parent; size: 18; color: Theme.hue("blue") }
+                                color: Theme.plate
+                                Icon { id: sign; anchors.centerIn: parent; size: 18; color: Theme.accent }
                             }
                             Column {
                                 id: words

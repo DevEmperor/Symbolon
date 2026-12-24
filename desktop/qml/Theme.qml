@@ -28,10 +28,13 @@ QtObject {
     readonly property color accentStrong: colors.fill
     readonly property color accentOver: colors.fillOver
     readonly property color accentSoft: colors.soft
-    readonly property color good: colors.good
+    // the only colour that no theme changes, for what went wrong
     readonly property color warning: colors.warn
 
-    // --- where something is: this PC, or the phone -----------------------------------------------------------
+    // under a sign in the colour of the accent
+    readonly property color plate: colors.plate
+
+    // --- the two halves of the token, the same colour twice: this PC the stronger one, the phone the softer one -
     readonly property color pc: colors.pc
     readonly property color pcTile: colors.pcTile
     readonly property color pcMark: colors.pcMark
@@ -39,12 +42,13 @@ QtObject {
     readonly property color phoneTile: colors.phoneTile
     readonly property color phoneMark: colors.phoneMark
 
-    // The six hues that tell sections apart: "amber", "moss", "petrol", "blue", "violet", "rose"
-    function hue(name) {
-        return colors[name] ?? text
+    // Colours that the user gives to a note or a key of the deck. Without one it takes the colour of the theme.
+    readonly property var pens: ["", "amber", "moss", "petrol", "blue", "violet", "rose"]
+    function pen(name) {
+        return colors[name] ?? accent
     }
-    function plate(name) {
-        return colors[name + "Plate"] ?? tile
+    function penPlate(name) {
+        return colors[name + "Plate"] ?? plate
     }
 
     // --- sizes and motion ------------------------------------------------------------------------------------

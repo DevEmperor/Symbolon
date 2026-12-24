@@ -164,7 +164,7 @@ fun connectionWord(state: UiState) = when {
 @Composable
 private fun StatusBar(model: AppModel, state: UiState, height: Int) {
     Row(Modifier.fillMaxWidth().height(height.dp).padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        val colour by animateColorAsState(if (state.link != LinkState.CONNECTED) colours.edge else if (state.paused) colours.warn else colours.good, label = "status")
+        val colour by animateColorAsState(if (state.link != LinkState.CONNECTED) colours.edge else if (state.paused) colours.warn else colours.accent, label = "status")
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).background(colour, CircleShape))
             Spacer(Modifier.size(10.dp))

@@ -202,7 +202,7 @@ private fun PairingSteps(model: AppModel, pairing: Pairing) {
     val seam = remember(now is Pairing.State.Done) { (now as? Pairing.State.Done)?.let { Seam.of(it.pc.key.fromHex()) } ?: Seam.plain }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         if (now is Pairing.State.Closed || now is Pairing.State.Refused || now is Pairing.State.Expired || now is Pairing.State.NoAnswer) {
-            Empty(R.drawable.ic_monitor, Hue.AMBER, stringResource(when (now) {
+            Empty(R.drawable.ic_monitor, stringResource(when (now) {
                 Pairing.State.Closed -> R.string.pair_closed
                 Pairing.State.Refused -> R.string.pair_refused
                 Pairing.State.Expired -> R.string.pair_expired

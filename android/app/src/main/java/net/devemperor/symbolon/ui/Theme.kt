@@ -20,8 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -36,19 +34,20 @@ import androidx.core.view.WindowCompat
 import net.devemperor.symbolon.Appearance
 import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.R
-import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 
-/** Every section has its own colour, the same on the PC and here: the eye finds the page before the words are read. */
-enum class Hue { AMBER, MOSS, PETROL, BLUE, VIOLET, ROSE;
+/** What a note or a button can be coloured with. Whatever has not been given a colour has the one of the theme. */
+enum class Hue { THEME, AMBER, MOSS, PETROL, BLUE, VIOLET, ROSE;
     companion object {
-        fun of(name: String) = entries.find { it.name.equals(name, ignoreCase = true) } ?: ROSE
+        fun of(name: String) = entries.find { it.name.equals(name, ignoreCase = true) } ?: THEME
     }
 }
 
-/** The colours of one theme, dark or light, out of `design/themes.json`. */
+/** The colours of one theme, dark or light: its greys and the one tint it has. */
 @Immutable
-class Colours(val dark: Boolean, private val from: JSONObject, accent: Color? = null) {
+class Colours(val dark: Boolean, greys: JSONObject, tint: JSONObject) {
+    private val from = JSONObject(greys, greys.keys().asSequence().toList().toTypedArray()).apply { for (name in tint.keys()) put(name, tint.get(name)) }
     private fun get(name: String) = Color(android.graphics.Color.parseColor(from.getString(name)))
 
     val ground = get("ground")
@@ -72,74 +71,83 @@ class Colours(val dark: Boolean, private val from: JSONObject, accent: Color? = 
     val text = get("text")
     val dim = get("dim")
     val faint = get("faint")
+    /** The only colour that no theme changes, for what went wrong. */
     val warn = get("warn")
-    val good = get("good")
 
     /** For words and signs. */
-    val accent: Color
+    val accent = get("accent")
     /** Behind white words. */
-    val fill: Color
-    /** Behind [accent]. */
-    val soft: Color
+    val fill = get("fill")
+    /** Behind [accent] where something is chosen. */
+    val soft = get("soft")
+    /** Behind a sign in the colour of the [accent]. */
+    val plate = get("plate")
 
-    init {
-        if (from.has("fill")) {
-            this.accent = get("accent")
-            fill = get("fill")
-            soft = get("soft")
-        } else {
-            // the accent of the phone, made readable
-            val own = accent ?: Color(0xffe5484d)
-            soft = lerp(card, own, if (dark) 0.26f else 0.14f)
-            this.accent = readable(own, listOf(card, tile, ground, soft, pcTile, phoneTile))
-            fill = readable(own, listOf(Color.White))
-        }
-    }
+    private val pens = Hue.entries.associateWith { if (it == Hue.THEME) accent else get(it.name.lowercase()) }
+    private val penPlates = Hue.entries.associateWith { if (it == Hue.THEME) plate else get(it.name.lowercase() + "Plate") }
 
-    private val plates = Hue.entries.associateWith { get(it.name.lowercase() + "Plate") }
-    private val hues = Hue.entries.associateWith { get(it.name.lowercase()) }
+    fun pen(hue: Hue) = pens.getValue(hue)
+    fun penPlate(hue: Hue) = penPlates.getValue(hue)
+}
 
-    /** The ground on which a sign in the colour of a section stands. */
-    fun plate(hue: Hue) = plates.getValue(hue)
-    fun hue(hue: Hue) = hues.getValue(hue)
-
-    private fun contrast(a: Color, b: Color): Float {
-        val x = a.luminance()
-        val y = b.luminance()
-        return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
-    }
-
-    private fun readable(colour: Color, grounds: List<Color>): Color {
-        val to = if (grounds.first().luminance() < 0.2f) Color.White else Color.Black
-        for (step in 0..50) lerp(colour, to, step / 50f).let { now -> if (grounds.all { contrast(now, it) >= 4.6f }) return now }
-        return to
-    }
+/** A colour in all the strengths that a page needs. */
+class Tint(from: JSONObject) {
+    val id: String = from.getString("id")
+    val dark: JSONObject = from.getJSONObject("dark")
+    val light: JSONObject = from.getJSONObject("light")
+    val fill = Color(android.graphics.Color.parseColor(light.getString("fill")))
+    /** What the left half of the app's icon is painted with. */
+    val icon = android.graphics.Color.parseColor(from.getJSONArray("icon").getString(0))
 }
 
 /** One of the themes to choose from. */
-class Theme(from: JSONObject) {
+class Theme(from: JSONObject, private val tints: List<Tint>) {
     val id: String = from.getString("id")
     val name: String = from.getString("name")
+    private val tint = from.getString("tint")
     private val dark = from.getJSONObject("dark")
     private val light = from.getJSONObject("light")
-    /** Has no accent of its own but takes the one of the phone. */
-    val follows = !dark.has("fill")
 
-    fun colours(dark: Boolean, accent: Color?) = Colours(dark, if (dark) this.dark else light, accent)
+    /** [own] is the tint for the theme that has none of its own. */
+    fun tint(context: Context, own: String): Tint {
+        val id = when (tint) {
+            "system" -> systemTint(context, tints)
+            "own" -> own
+            else -> tint
+        }
+        return tints.find { it.id == id } ?: tints.last()
+    }
+
+    fun colours(context: Context, dark: Boolean, own: String) =
+        tint(context, own).let { if (dark) Colours(true, this.dark, it.dark) else Colours(false, light, it.light) }
+
+    /** All of them, out of `design/themes.json`. */
+    class Book(val themes: List<Theme>, val tints: List<Tint>)
 
     companion object {
-        @Volatile private var all: List<Theme>? = null
+        /** The theme whose tint the user picks. */
+        const val OWN = "own"
+        @Volatile private var book: Book? = null
 
-        fun all(context: Context): List<Theme> = all ?: context.assets.open("themes.json").use { it.readBytes().decodeToString() }
-            .let(::JSONArray).let { list -> List(list.length()) { Theme(list.getJSONObject(it)) } }.also { all = it }
+        fun book(context: Context): Book = book ?: JSONObject(context.assets.open("themes.json").use { it.readBytes().decodeToString() }).let { json ->
+            val tints = json.getJSONArray("tints").let { list -> List(list.length()) { Tint(list.getJSONObject(it)) } }
+            Book(json.getJSONArray("themes").let { list -> List(list.length()) { Theme(list.getJSONObject(it), tints) } }, tints)
+        }.also { book = it }
 
-        fun find(context: Context, id: String) = all(context).let { all -> all.find { it.id == id } ?: all.first() }
+        fun find(context: Context, id: String) = book(context).themes.let { all -> all.find { it.id == id } ?: all.first() }
     }
 }
 
-/** What the wallpaper of the phone has given it. */
-fun systemAccent(context: Context): Color? =
-    if (Build.VERSION.SDK_INT >= 31) Color(context.getColor(android.R.color.system_accent1_500)) else null
+/** The tint that comes closest to what the wallpaper has given to the phone. */
+private fun systemTint(context: Context, tints: List<Tint>): String {
+    if (Build.VERSION.SDK_INT < 31) return tints.last().id
+    fun hsv(colour: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(colour, it) }
+    val wanted = hsv(context.getColor(android.R.color.system_accent1_500))
+    // too pale to have a hue
+    if (wanted[1] < 0.12f) return "grey"
+    return tints.map { it.id to hsv(it.fill.toArgb()) }.filter { it.second[1] >= 0.12f }
+        .minBy { (_, hsv) -> abs(hsv[0] - wanted[0]).let { minOf(it, 360 - it) } }.first
+}
 
 val LocalColours = staticCompositionLocalOf<Colours> { error("Outside of the theme") }
 /** Somebody has switched the animations off, here or in Android. */
@@ -163,7 +171,7 @@ object Palette {
         if (now != null) return
         val settings = Hub.of(context).settings.value
         val theme = Theme.find(context, settings.theme)
-        set(theme.colours(true, systemAccent(context)), theme.colours(true, systemAccent(context)))
+        theme.colours(context, true, settings.ownTint).let { set(it, it) }
     }
 
     fun set(now: Colours, terminal: Colours) {
@@ -185,10 +193,9 @@ fun SymbolonTheme(content: @Composable () -> Unit) {
         Appearance.DARK -> true
         Appearance.LIGHT -> false
     }
-    val c = remember(settings.theme, dark) {
+    val c = remember(settings.theme, settings.ownTint, dark) {
         val theme = Theme.find(context, settings.theme)
-        val accent = systemAccent(context)
-        theme.colours(dark, accent).also { Palette.set(it, theme.colours(true, accent)) }
+        theme.colours(context, dark, settings.ownTint).also { Palette.set(it, theme.colours(context, true, settings.ownTint)) }
     }
     val calm = settings.calm || remember { SystemSettings.Global.getFloat(context.contentResolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     SymbolonTheme(c, calm, content)

@@ -300,6 +300,7 @@
     <string name="note_pinned">Pinned</string>
     <string name="note_tick">Tick box</string>
     <string name="note_colour">Colour: %1$s</string>
+    <string name="hue_theme">Theme</string>
     <string name="hue_amber">Yellow</string>
     <string name="hue_moss">Green</string>
     <string name="hue_petrol">Teal</string>
@@ -604,6 +605,7 @@
     <string name="look_light_short">light</string>
     <string name="look_dark">Dark</string>
     <string name="look_dark_short">dark</string>
+    <string name="look_own">Colour of your own theme</string>
     <string name="look_start">Symbolon opens with</string>
     <string name="look_start_last">Last page</string>
     <string name="look_calm">Less movement</string>

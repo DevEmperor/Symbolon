@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Calculates design/themes.json, the colours that the PC and the phone share.
 
-A theme is a handful of hues. Lightness and strength are the same for all of them, so every theme is equally easy to
-read. The script refuses to write a theme whose texts are too pale.
+A theme has greys and one single colour, its tint. The two halves of the token, the signs, the switches and the buttons are
+that one colour in different strengths, so nothing on a page can clash. Lightness and strength follow the same rules for every
+tint, so all of them are equally easy to read. The script refuses to write anything whose texts are too pale.
 
     ./design/make_themes.py
 """
@@ -11,16 +12,22 @@ import json
 import math
 import os
 
-# hue and strength of the greys, hues of this PC, of the phone and of the accent
+# hue and strength of the greys, and the tint: a hue out of TINTS, "grey", or where it comes from
 THEMES = [
-    ("clay", "Clay", (40, 0.006), 245, 47, 24, 0.19),
-    ("aegean", "Aegean", (258, 0.026), 235, 75, 250, 0.15),
-    ("olive", "Olive", (125, 0.012), 200, 90, 128, 0.13),
-    ("murex", "Murex", (320, 0.026), 285, 355, 335, 0.17),
-    ("amber", "Amber", (70, 0.012), 225, 45, 68, 0.13),
-    ("marble", "Marble", (0, 0.0), 250, 60, None, 0.15),  # the accent of the system
+    ("clay", "Clay", (40, 0.006), 24),
+    ("aegean", "Aegean", (258, 0.020), 249),
+    ("olive", "Olive", (125, 0.010), 129),
+    ("murex", "Murex", (330, 0.016), 339),
+    ("amber", "Amber", (70, 0.012), 69),
+    ("obsidian", "Obsidian", (0, 0.0), "grey"),
+    ("marble", "Marble", (0, 0.0), "system"),   # the accent of the system
+    ("own", "Your colour", (0, 0.0), "own"),    # picked by the user
 ]
-SECTIONS = {"amber": 72, "moss": 145, "petrol": 205, "blue": 252, "violet": 300, "rose": 5}
+TINTS = [(9 + 15 * i) % 360 for i in range(24)]
+# how strong a hue may be before it hurts, between these it is interpolated
+STRENGTHS = [(0, 0.19), (24, 0.19), (69, 0.13), (129, 0.13), (189, 0.11), (249, 0.15), (294, 0.17), (339, 0.18), (360, 0.19)]
+# what the user can give to a note or a key of the deck, whatever the theme
+PENS = {"amber": 72, "moss": 145, "petrol": 205, "blue": 252, "violet": 300, "rose": 5}
 
 
 def linear(l, c, h):
@@ -59,53 +66,82 @@ def readable(l, c, h, grounds, least, step):
     return colour(l, c, h)
 
 
-def mode(dark, grey, pc, phone, accent, strength):
-    hue, c = grey
-    k = lambda l, more=1.0: colour(l, c * more, hue)
+def strength(hue):
+    for (a, x), (b, y) in zip(STRENGTHS, STRENGTHS[1:]):
+        if a <= hue <= b:
+            return x + (y - x) * (hue - a) / (b - a)
+
+
+GROUNDS = ("ground", "rail", "card", "tile", "top")
+HALVES = ("pc", "pcTile", "phone", "phoneTile", "plate", "soft")
+
+
+def surfaces(dark, grey):
+    k = lambda l, more=1.0: colour(l, grey[1] * more, grey[0])
     if dark:
-        t = {"ground": k(0.178), "rail": k(0.205), "card": k(0.232), "tile": k(0.282), "top": k(0.310), "line": k(0.350), "edge": k(0.62)}
-        t |= {"pc": colour(0.290, 0.042, pc), "pcTile": colour(0.350, 0.050, pc), "phone": colour(0.290, 0.050, phone), "phoneTile": colour(0.350, 0.060, phone)}
-        step, tint, plate = 0.005, 0.79, (0.30, 0.045)
-    else:
-        t = {"ground": k(0.962, 0.4), "rail": k(0.938, 0.5), "card": k(0.995, 0.2), "tile": k(0.950, 0.5), "top": k(1.0, 0), "line": k(0.880), "edge": k(0.61)}
-        t |= {"pc": colour(0.900, 0.027, pc), "pcTile": colour(0.955, 0.013, pc), "phone": colour(0.905, 0.044, phone), "phoneTile": colour(0.955, 0.020, phone)}
-        step, tint, plate = -0.005, 0.45, (0.93, 0.035)
-    everywhere = list(t[n] for n in ("ground", "rail", "card", "tile", "pc", "pcTile", "phone", "phoneTile", "top"))
-    t["text"] = k(0.95 if dark else 0.19)
-    t["dim"] = readable(0.76 if dark else 0.43, c, hue, everywhere, 6.0, step)
-    t["faint"] = readable(0.66 if dark else 0.52, c, hue, everywhere, 4.55, step)
-    t["pcMark"] = readable(tint, 0.075, pc, [t["pc"], t["pcTile"], t["card"], t["tile"]], 4.6, step)
-    t["phoneMark"] = readable(tint, 0.085, phone, [t["phone"], t["phoneTile"], t["card"], t["tile"]], 4.6, step)
-    if accent is not None:
-        t["soft"] = colour(0.30, strength * 0.42, accent) if dark else colour(0.935, strength * 0.24, accent)
-        t["accent"] = readable(0.70 if dark else 0.52, strength, accent, everywhere + [t["soft"]], 4.6, step)
-        t["fill"] = readable(0.60, strength, accent, ["#ffffff"], 4.6, -0.005)
-        t["fillOver"] = readable(0.55, strength, accent, ["#ffffff"], 5.6, -0.005)
-    t["warn"] = readable(0.79 if dark else 0.47, 0.115, 75, everywhere, 4.6, step)
-    t["good"] = readable(0.78 if dark else 0.47, 0.13, 152, everywhere, 4.6, step)
-    for name, h in SECTIONS.items():
-        t[name + "Plate"] = colour(plate[0], plate[1], h)
-        t[name] = readable(tint, 0.115, h, [t[name + "Plate"], t["card"], t["tile"], t["ground"]], 4.6, step)
-    for name in ("text", "dim", "faint", "warn", "good"):
-        for ground in everywhere:
-            assert contrast(t[name], ground) >= 4.5, (name, ground)
-    for ground in everywhere:
-        assert contrast(t["edge"], ground) >= 2.6, ("edge", ground, contrast(t["edge"], ground))
+        return {"ground": k(0.178), "rail": k(0.205), "card": k(0.232), "tile": k(0.282), "top": k(0.310), "line": k(0.350), "edge": k(0.62)}
+    return {"ground": k(0.962, 0.4), "rail": k(0.938, 0.5), "card": k(0.995, 0.2), "tile": k(0.950, 0.5), "top": k(1.0, 0), "line": k(0.880), "edge": k(0.61)}
+
+
+def halves(dark, hue, s):
+    """The colour as a ground. The PC has the stronger half of the token, the phone the softer one."""
+    k = lambda l, part: colour(l, s * part, hue)
+    if dark:
+        return {"pc": k(0.345, 0.32), "pcTile": k(0.405, 0.34), "phone": k(0.268, 0.12), "phoneTile": k(0.325, 0.15), "plate": k(0.300, 0.20), "soft": k(0.325, 0.36)}
+    return {"pc": k(0.865, 0.17), "pcTile": k(0.930, 0.09), "phone": k(0.925, 0.06), "phoneTile": k(0.970, 0.025), "plate": k(0.940, 0.09), "soft": k(0.910, 0.17)}
+
+
+def tint(dark, hue, s, greys):
+    t = halves(dark, hue, s)
+    step = 0.005 if dark else -0.005
+    # half as strong for the signs on the token, which has colour enough of its own
+    t["pcMark"] = readable(0.84 if dark else 0.42, s * 0.5, hue, [t["pc"], t["pcTile"]], 4.6, step)
+    t["phoneMark"] = readable(0.79 if dark else 0.47, s * 0.6, hue, [t["phone"], t["phoneTile"], *greys], 4.6, step)
+    t["accent"] = readable(0.70 if dark else 0.52, s, hue, greys + [t[n] for n in HALVES if n != "pc"], 4.6, step)
+    t["fill"] = readable(0.60, s, hue, ["#ffffff"], 4.6, -0.005)
+    t["fillOver"] = readable(0.55, s, hue, ["#ffffff"], 5.6, -0.005)
+    return t
+
+
+def theme(dark, grey, everywhere):
+    t = surfaces(dark, grey)
+    step = 0.005 if dark else -0.005
+    hue, c = grey
+    grounds = [t[n] for n in GROUNDS] + everywhere
+    t["text"] = colour(0.95 if dark else 0.19, c, hue)
+    t["dim"] = readable(0.76 if dark else 0.43, c, hue, grounds, 5.2, step)
+    t["faint"] = readable(0.66 if dark else 0.52, c, hue, grounds, 4.55, step)
+    t["warn"] = readable(0.79 if dark else 0.47, 0.115, 75, grounds, 4.6, step)
+    for name, h in PENS.items():
+        t[name + "Plate"] = colour(0.30 if dark else 0.93, 0.045 if dark else 0.035, h)
+        t[name] = readable(0.79 if dark else 0.45, 0.115, h, [t[name + "Plate"], t["card"], t["tile"], t["ground"]], 4.6, step)
+    for ground in grounds:
+        assert contrast(t["text"], ground) >= 7, ground
     return t
 
 
 def main():
-    themes = [{"id": i, "name": n, "dark": mode(True, g, pc, phone, a, s), "light": mode(False, g, pc, phone, a, s)} for i, n, g, pc, phone, a, s in THEMES]
+    hues = [(str(h), h, strength(h)) for h in TINTS] + [("grey", 0, 0.0)]
+    modes = {}
+    for name, dark in (("dark", True), ("light", False)):
+        greys = [surfaces(dark, t[2])[n] for t in THEMES for n in GROUNDS]
+        everywhere = [value for _, h, s in hues for value in halves(dark, h, s).values()]
+        modes[name] = ([theme(dark, t[2], everywhere) for t in THEMES], [tint(dark, h, s, greys) for _, h, s in hues])
+    data = {
+        "themes": [{"id": t[0], "name": t[1], "tint": str(t[3]), "dark": modes["dark"][0][i], "light": modes["light"][0][i]} for i, t in enumerate(THEMES)],
+        "tints": [{"id": id, "icon": [modes["light"][1][i]["fillOver"], colour(0.805, s * 0.42, h)], "dark": modes["dark"][1][i], "light": modes["light"][1][i]}
+                  for i, (id, h, s) in enumerate(hues)],
+    }
+    known = {t["id"] for t in data["tints"]} | {"system", "own"}
+    assert all(t["tint"] in known for t in data["themes"])
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "themes.json"), "w") as file:
-        json.dump(themes, file, indent=1)
+        json.dump(data, file, indent=1)
         file.write("\n")
     # the phone reads the same file
-    assets = os.path.join(here, "../android/app/src/main/assets")
-    os.makedirs(assets, exist_ok=True)
-    with open(os.path.join(assets, "themes.json"), "w") as file:
-        json.dump(themes, file, separators=(",", ":"))
-    print(len(themes), "themes,", len(themes[0]["dark"]), "colours each")
+    with open(os.path.join(here, "../android/app/src/main/assets/themes.json"), "w") as file:
+        json.dump(data, file, separators=(",", ":"))
+    print(len(data["themes"]), "themes,", len(data["tints"]), "tints")
 
 
 if __name__ == "__main__":

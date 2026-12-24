@@ -24,16 +24,15 @@ Item {
     }
     // how a file is drawn, by its ending
     readonly property var kinds: ({
-        image: { icon: "image", hue: "blue", ends: "jpg jpeg png gif webp heic avif bmp svg raw dng" }, video: { icon: "video", hue: "violet", ends: "mp4 mkv webm mov avi 3gp" },
-        sound: { icon: "music", hue: "violet", ends: "mp3 ogg opus flac m4a wav aac mid" }, text: { icon: "text", hue: "petrol", ends: "txt md doc docx odt rtf csv xls xlsx ods html epub" },
-        pdf: { icon: "file", hue: "rose", ends: "pdf ps ppt pptx odp" }, pack: { icon: "archive", hue: "amber", ends: "zip 7z rar tar gz xz zst iso" }, app: { icon: "extension", hue: "moss", ends: "apk apks xapk" }
+        image: "jpg jpeg png gif webp heic avif bmp svg raw dng", video: "mp4 mkv webm mov avi 3gp", music: "mp3 ogg opus flac m4a wav aac mid", text: "txt md doc docx odt rtf csv xls xlsx ods html epub",
+        archive: "zip 7z rar tar gz xz zst iso", extension: "apk apks xapk"
     })
-    function kindOf(file) {
+    function signOf(file) {
         const end = file.lastIndexOf(".") > 0 ? file.split(".").pop().toLowerCase() : ""
-        for (const kind in kinds)
-            if (end.length > 0 && kinds[kind].ends.split(" ").indexOf(end) >= 0)
-                return kinds[kind]
-        return { icon: "file", hue: "" }
+        for (const sign in kinds)
+            if (end.length > 0 && kinds[sign].split(" ").indexOf(end) >= 0)
+                return sign
+        return "file"
     }
     // the folders of a place stand above its files, unless there are very many of them
     readonly property var folders: files.entries.filter(e => e.folder)
@@ -228,13 +227,12 @@ Item {
                 x: 26
                 width: list.width - 52
                 active: entry.marked
-                readonly property var kind: entry.modelData.folder ? { icon: "folder", hue: "" } : page.kindOf(entry.modelData.name)
-                plate: entry.modelData.folder ? Theme.phone : kind.hue.length > 0 ? Theme.plate(kind.hue) : Theme.tile
+                plate: entry.modelData.folder ? Theme.plate : Theme.tile
                 text: entry.modelData.name
                 detail: entry.modelData.folder ? entry.modelData.time : entry.modelData.size + ", " + entry.modelData.time
-                iconName: kind.icon
+                iconName: entry.modelData.folder ? "folder" : page.signOf(entry.modelData.name)
                 picture: entry.modelData.thumb
-                iconColor: entry.modelData.folder ? Theme.phoneMark : kind.hue.length > 0 ? Theme.hue(kind.hue) : Theme.textDim
+                iconColor: Theme.accent
                 onClicked: {
                     if (page.chosen.length > 0)
                         page.choose(entry.modelData.path)

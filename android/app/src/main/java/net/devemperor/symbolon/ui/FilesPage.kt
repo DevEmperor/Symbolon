@@ -112,7 +112,7 @@ private fun PcFolders(model: AppModel, state: UiState) {
     LaunchedEffect(link?.id) { show("") }
     DisposableEffect(Unit) { onDispose { model.hub.scope.launch(Dispatchers.IO) { files.close() } } }
     if (channel == LinkState.CONNECTED && infos[link.id]?.files == false) {
-        return Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(R.drawable.ic_folder, Hue.PETROL, stringResource(R.string.files_off), stringResource(R.string.files_off_more)) }
+        return Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(R.drawable.ic_folder, stringResource(R.string.files_off), stringResource(R.string.files_off_more)) }
     }
 
     // the PC answers with a path below the folder where it begins
@@ -127,9 +127,9 @@ private fun PcFolders(model: AppModel, state: UiState) {
     val problem = folder.error
     when {
         problem != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-            Empty(R.drawable.ic_warning, Hue.AMBER, problem) { QuietButton(stringResource(R.string.try_again), ground = colours.key) { show(folder.path) } }
+            Empty(R.drawable.ic_warning, problem) { QuietButton(stringResource(R.string.try_again), ground = colours.key) { show(folder.path) } }
         }
-        folder.entries.isEmpty() && !folder.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(R.drawable.ic_folder, Hue.PETROL, stringResource(R.string.pc_files_empty)) }
+        folder.entries.isEmpty() && !folder.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(R.drawable.ic_folder, stringResource(R.string.pc_files_empty)) }
         else -> {
             val (folders, documents) = folder.entries.partition { it.folder }
             val grid = rememberLazyGridState()
@@ -140,10 +140,10 @@ private fun PcFolders(model: AppModel, state: UiState) {
             ) {
                 items(folders, { it.path }, contentType = { "folder" }) { entry ->
                     Row(
-                        Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 62.dp).press(RoundedCornerShape(16.dp)) { show(entry.path) }.background(colours.pc).padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 62.dp).press(RoundedCornerShape(16.dp)) { show(entry.path) }.background(colours.plate).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Ic(folderIcon(entry.name), null, tint = colours.pcMark)
+                        Ic(folderIcon(entry.name), null, tint = colours.accent)
                         Fitting(entry.name, 14, Modifier.padding(start = 11.dp), FontWeight.Medium)
                     }
                 }
@@ -169,7 +169,7 @@ private fun FileRow(name: String, size: String, time: Long, first: Boolean, last
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (picture != null) Image(picture.asImageBitmap(), null, Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-        else Plate(fileIcon(name), fileHue(name))
+        else Plate(fileIcon(name))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp), Arrangement.spacedBy(2.dp)) {
             Text(name, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
             Hint(size + ", " + DateUtils.formatDateTime(context, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR))
@@ -192,7 +192,7 @@ private fun Received(model: AppModel) {
     }
     val files by produceState<List<ReceivedFile>?>(null, finished, round) { value = withContext(Dispatchers.IO) { ReceivedFile.all(context) } }
     val all = files ?: return
-    if (all.isEmpty()) return Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(R.drawable.ic_receive, Hue.PETROL, stringResource(R.string.files_none), stringResource(R.string.files_none_more)) }
+    if (all.isEmpty()) return Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(R.drawable.ic_receive, stringResource(R.string.files_none), stringResource(R.string.files_none_more)) }
     val pictures = all.filter { it.picture }.take(30)
     val others = all.filterNot { it.picture }
     fun open(file: ReceivedFile) {

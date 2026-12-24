@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A pointer, and the trace of the movement it follows -->
+<!-- Written by design/make_icon.py -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#F4F1F4" android:pathData="M36.6,34.2 L71.2,49.4 Q73.4,50.5 71,51.6 L57.3,57 L51.6,70.6 Q50.5,73 49.5,70.7 L34.4,36.4 Q33.6,33 36.6,34.2 Z" />
-    <path android:strokeColor="#E5484D" android:strokeWidth="4.2" android:strokeLineCap="round" android:pathData="M62.6,71.4 A13.5,13.5 0 0,0 72.2,61.6" />
-    <path android:strokeColor="#E5484D" android:strokeWidth="4.2" android:strokeLineCap="round" android:strokeAlpha="0.55" android:pathData="M66.4,79.4 A23,23 0 0,0 80.2,65.2" />
+    <path android:fillColor="#c32831" android:pathData="@string/icon_left" />
+    <path android:fillColor="#efaca6" android:pathData="@string/icon_right" />
 </vector>

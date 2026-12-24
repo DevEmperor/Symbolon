@@ -95,7 +95,7 @@ fun Deck(model: AppModel, state: UiState, link: PcLink, modifier: Modifier = Mod
         HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), beyondViewportPageCount = 1, key = { pages[it].id }) { index ->
             // what belongs to no page is on the first one
             val mine = buttons.filter { it.page == pages[index].id || index == 0 && pages.none { page -> page.id == it.page } }
-            if (mine.isEmpty()) Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) { Empty(R.drawable.ic_deck, Hue.ROSE, stringResource(R.string.deck_none), stringResource(R.string.commands_none)) }
+            if (mine.isEmpty()) Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) { Empty(R.drawable.ic_deck, stringResource(R.string.deck_none), stringResource(R.string.commands_none)) }
             else BoxWithConstraints(Modifier.fillMaxSize()) {
                 val columns = ((maxWidth - 24.dp) / 112.dp).toInt().coerceIn(3, 9)
                 val lines = (mine.size + columns - 1) / columns
@@ -128,8 +128,8 @@ fun DeckKey(model: AppModel, link: PcLink, button: PcCommand, enabled: Boolean, 
         delay(4000)
         fresh = 0
     }
-    val hue = colours.hue(button.hue)
-    val plate = colours.plate(button.hue)
+    val hue = colours.pen(button.hue)
+    val plate = colours.penPlate(button.hue)
     val ground by animateColorAsState(if (on) hue else plate, label = "deck")
     val sign = if (mine != null && mine.code == null) R.drawable.ic_sync else if (mine != null && fresh > 0) (if (mine.code == 0) R.drawable.ic_check else R.drawable.ic_warning) else iconOf(button.icon)
     Column(

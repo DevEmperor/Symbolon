@@ -128,7 +128,7 @@ object Notes {
 
     fun builder(context: Context, channel: String): NotificationCompat.Builder = NotificationCompat.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_notification)
-        .setColor(0xffb3282f.toInt())
+        .setColor(AppIcon.colour(Hub.of(context)))
 
     fun show(context: Context, tag: String, note: Notification) =
         context.getSystemService(NotificationManager::class.java).notify(tag, 2, note)

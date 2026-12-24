@@ -23,6 +23,8 @@ enum class HomeCard {
 data class Settings(
     // look
     val theme: String = "clay",
+    /** The colour of the theme for which the user picks one, an id from `design/themes.json`. */
+    val ownTint: String = "204",
     val appearance: Appearance = Appearance.SYSTEM,
     /** No animations, even if the phone itself has them. */
     val calm: Boolean = false,
@@ -86,6 +88,7 @@ data class Settings(
 ) {
     fun save(store: SharedPreferences) = store.edit {
         putString("theme", theme)
+        putString("ownTint", ownTint)
         putString("appearance", appearance.name)
         putBoolean("calm", calm)
         putString("startWith", startWith.name)
@@ -130,6 +133,7 @@ data class Settings(
         fun load(store: SharedPreferences) = Settings().run {
             copy(
                 theme = store.getString("theme", theme)!!,
+                ownTint = store.getString("ownTint", ownTint)!!,
                 appearance = Appearance.entries.find { it.name == store.getString("appearance", null) } ?: appearance,
                 calm = store.getBoolean("calm", calm),
                 startWith = StartWith.entries.find { it.name == store.getString("startWith", null) } ?: startWith,

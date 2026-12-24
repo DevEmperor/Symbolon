@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import net.devemperor.symbolon.features.Apps
 import net.devemperor.symbolon.features.CallLog
 import net.devemperor.symbolon.features.Calls
@@ -146,7 +147,11 @@ class Hub(val app: Application) {
 
     fun disappeared(screen: Any) {
         val last = synchronized(screens) { screens.remove(screen) && screens.isEmpty() }
-        if (last) lock.left()
+        if (last) {
+            lock.left()
+            // the ways into the share sheet belong to the way into the app
+            scope.launch { if (AppIcon.fit(this@Hub)) links.value.forEach(sharing::offer) }
+        }
         update()
     }
 
@@ -310,10 +315,8 @@ class Hub(val app: Application) {
         if (before.background != settings.background) if (settings.background) LinkService.start(app) else LinkService.stop(app)
         // the PC must not go on showing what has just been switched off
         tellPermissions()
-        if (before.lock != settings.lock) {
-            lock.switched()
-            Widgets.refresh(app)
-        }
+        if (before.lock != settings.lock) lock.switched()
+        if (before.lock != settings.lock || before.theme != settings.theme || before.ownTint != settings.ownTint) Widgets.refresh(app)
         if (before.battery != settings.battery) status.switched()
         if (before.switches != settings.switches) controls.switched()
         if (before.casts && !settings.casts) casts.stopAll()

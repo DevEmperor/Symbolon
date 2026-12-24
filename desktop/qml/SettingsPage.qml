@@ -5,14 +5,14 @@ import QtQuick.Controls.Basic
 Item {
     id: page
     readonly property var sections: [
-        { id: "look", title: "Appearance", icon: "palette", hue: "violet", part: lookPart },
-        { id: "sharing", title: "Files and clipboard", icon: "folder", hue: "petrol", part: sharingPart },
-        { id: "copies", title: "Copies of the phone", icon: "archive", hue: "blue", part: copiesPart },
-        { id: "notices", title: "Notifications and calls", icon: "bell", hue: "amber", part: noticesPart },
-        { id: "rights", title: "What the phone may do", icon: "unlock", hue: "rose", part: rightsPart },
-        { id: "phones", title: "Paired phones", icon: "phone", hue: "moss", part: phonesPart },
-        { id: "connection", title: "Connection", icon: "wifi", hue: "petrol", part: connectionPart },
-        { id: "program", title: "This program", icon: "info", hue: "blue", part: programPart }
+        { id: "look", title: "Appearance", icon: "palette", part: lookPart },
+        { id: "sharing", title: "Files and clipboard", icon: "folder", part: sharingPart },
+        { id: "copies", title: "Copies of the phone", icon: "archive", part: copiesPart },
+        { id: "notices", title: "Notifications and calls", icon: "bell", part: noticesPart },
+        { id: "rights", title: "What the phone may do", icon: "unlock", part: rightsPart },
+        { id: "phones", title: "Paired phones", icon: "phone", part: phonesPart },
+        { id: "connection", title: "Connection", icon: "wifi", part: connectionPart },
+        { id: "program", title: "This program", icon: "info", part: programPart }
     ]
     // "settings" or "settings/look"
     readonly property var section: sections.find(s => app.page === "settings/" + s.id) ?? sections[0]
@@ -33,11 +33,10 @@ Item {
         Column { id: rows; x: 18; y: 8; width: parent.width - 36 }
     }
     component Band: Rectangle {
-        property string hue
         width: parent.width
         height: 164
         radius: Theme.radiusCard + 2
-        color: Theme.plate(hue)
+        color: Theme.plate
         clip: true
     }
     // Names in a row, each with a button that takes it off the list
@@ -102,8 +101,8 @@ Item {
                         width: 30
                         height: 30
                         radius: 10
-                        color: Theme.plate(entry.modelData.hue)
-                        Icon { anchors.centerIn: parent; iconName: entry.modelData.icon; size: 17; color: Theme.hue(entry.modelData.hue) }
+                        color: Theme.plate
+                        Icon { anchors.centerIn: parent; iconName: entry.modelData.icon; size: 17; color: Theme.accent }
                     }
                     Text {
                         visible: !page.narrow
@@ -161,7 +160,8 @@ Item {
                 }
             }
             ThemeGrid { width: parent.width }
-            Note { width: parent.width; text: "Marble takes the accent colour of your desktop" }
+            TintStrip { visible: settings.theme === "own"; width: parent.width }
+            Note { visible: settings.theme === "marble"; width: parent.width; text: "Marble takes the accent colour of your desktop" }
             Choice {
                 options: [{ id: "system", text: "As the desktop", icon: "monitor" }, { id: "light", text: "Light", icon: "sun" }, { id: "dark", text: "Dark", icon: "moon" }]
                 chosen: settings.appearance
@@ -180,7 +180,6 @@ Item {
         Column {
             spacing: 14
             Band {
-                hue: "petrol"
                 // what is copied goes across, in the directions that are switched on
                 Row {
                     anchors.centerIn: parent
@@ -270,13 +269,12 @@ Item {
             id: copies
             readonly property var phone: app.current
             readonly property var kinds: [
-                { what: "contacts", title: "Contacts", icon: "person", hue: "petrol", need: "contacts", more: "One file that any address book can read" },
-                { what: "messages", title: "Messages", icon: "message", hue: "moss", need: "sms", more: "All text messages, without pictures" },
-                { what: "calls", title: "Calls", icon: "call", hue: "rose", need: "calls", more: "The whole list, with names and times" }
+                { what: "contacts", title: "Contacts", icon: "person", need: "contacts", more: "One file that any address book can read" },
+                { what: "messages", title: "Messages", icon: "message", need: "sms", more: "All text messages, without pictures" },
+                { what: "calls", title: "Calls", icon: "call", need: "calls", more: "The whole list, with names and times" }
             ]
             spacing: 14
             Band {
-                hue: "blue"
                 // what lies on this PC already stands in full colour
                 Row {
                     anchors.centerIn: parent
@@ -286,7 +284,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 10
                         Repeater {
-                            model: [{ what: "photos", icon: "photos", hue: "violet" }].concat(copies.kinds)
+                            model: [{ what: "photos", icon: "photos" }].concat(copies.kinds)
                             Rectangle {
                                 id: sheet
                                 required property var modelData
@@ -297,14 +295,14 @@ Item {
                                 color: Theme.card
                                 opacity: saved ? 1 : 0.45
                                 Behavior on opacity { NumberAnimation { duration: Theme.anim } }
-                                Icon { anchors.centerIn: parent; iconName: sheet.modelData.icon; size: 24; color: Theme.hue(sheet.modelData.hue) }
+                                Icon { anchors.centerIn: parent; iconName: sheet.modelData.icon; size: 24; color: Theme.accent }
                                 Rectangle {
                                     visible: sheet.saved
                                     anchors { right: parent.right; bottom: parent.bottom; margins: -5 }
                                     width: 22
                                     height: 22
                                     radius: 11
-                                    color: Theme.good
+                                    color: Theme.accent
                                     Icon { anchors.centerIn: parent; iconName: "check"; size: 14; color: Theme.card }
                                 }
                             }
@@ -316,8 +314,8 @@ Item {
                 visible: copies.phone !== null
                 Line {
                     iconName: "photos"
-                    iconColor: Theme.hue("violet")
-                    plate: Theme.plate("violet")
+                    iconColor: Theme.accent
+                    plate: Theme.plate
                     text: "Photos and videos"
                     detail: copies.phone && copies.phone.photos.backup.on ? copies.phone.photos.backup.text : "New ones can be copied to this PC by themselves"
                     clickable: false
@@ -332,8 +330,8 @@ Item {
                         readonly property bool making: maker.making === modelData.what
                         readonly property string can: copies.phone.can[modelData.need] ?? "yes"
                         iconName: modelData.icon
-                        iconColor: Theme.hue(modelData.hue)
-                        plate: Theme.plate(modelData.hue)
+                        iconColor: Theme.accent
+                        plate: Theme.plate
                         text: modelData.title
                         detail: maker.state[modelData.what] || modelData.more
                         clickable: false
@@ -356,7 +354,6 @@ Item {
         Column {
             spacing: 14
             Band {
-                hue: "amber"
                 // how something from the phone appears here
                 Rectangle {
                     anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 26 }
@@ -383,7 +380,7 @@ Item {
                         property bool on
                         spacing: 7
                         opacity: on ? 1 : 0.35
-                        Icon { id: symbol; size: 17; color: Theme.hue("amber") }
+                        Icon { id: symbol; size: 17; color: Theme.accent }
                         Text { id: word; color: Theme.text; font.pixelSize: 13 }
                     }
                     Sign { icon: "call"; text: "Calls"; on: settings.showCalls }
@@ -441,7 +438,6 @@ Item {
             spacing: 14
             Band {
                 id: rights
-                hue: "rose"
                 readonly property bool terminal: app.phones.some(p => p.terminal.allowed)
                 // this PC, and the doors that are open
                 Row {
@@ -459,10 +455,10 @@ Item {
                             height: 100
                             radius: 14
                             color: modelData.on ? Theme.card : "transparent"
-                            border { width: modelData.on ? 0 : 1.5; color: Theme.hue("rose") }
+                            border { width: modelData.on ? 0 : 1.5; color: Theme.accent }
                             opacity: modelData.on ? 1 : 0.45
                             Behavior on opacity { NumberAnimation { duration: Theme.anim } }
-                            Icon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 24 } iconName: door.modelData.on || door.modelData.icon === "terminal" ? door.modelData.icon : door.modelData.icon === "unlock" ? "lock" : door.modelData.icon; size: 24; color: Theme.hue("rose") }
+                            Icon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 24 } iconName: door.modelData.on || door.modelData.icon === "terminal" ? door.modelData.icon : door.modelData.icon === "unlock" ? "lock" : door.modelData.icon; size: 24; color: Theme.accent }
                             Text { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 16 } text: door.modelData.text; color: Theme.text; font.pixelSize: 12; font.weight: Font.Medium }
                         }
                     }
@@ -637,7 +633,7 @@ Item {
                         required property var modelData
                         width: parent.width
                         height: Math.max(58, texts.height + 22)
-                        readonly property color tone: modelData.state === "good" ? Theme.good : modelData.state === "warning" ? Theme.warning : Theme.accent
+                        readonly property color tone: modelData.state === "good" ? Theme.accent : Theme.warning
                         Rectangle {
                             id: sign
                             y: 13
@@ -674,7 +670,6 @@ Item {
         Column {
             spacing: 14
             Band {
-                hue: "blue"
                 Row {
                     anchors.centerIn: parent
                     spacing: 20

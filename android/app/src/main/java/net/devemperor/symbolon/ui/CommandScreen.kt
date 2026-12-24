@@ -55,10 +55,10 @@ fun CommandScreen(model: AppModel, state: UiState) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             when (code) {
                 null -> Box(Modifier.size(40.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(30.dp), colours.accent, 3.dp, colours.tile) }
-                0 -> Plate(R.drawable.ic_check, Hue.MOSS)
+                0 -> Plate(R.drawable.ic_check)
                 // a signal has ended it
-                -1 -> Plate(R.drawable.ic_stop, Hue.AMBER)
-                else -> Plate(R.drawable.ic_warning, Hue.ROSE)
+                -1 -> Plate(R.drawable.ic_stop, tint = colours.warn)
+                else -> Plate(R.drawable.ic_warning, tint = colours.warn)
             }
             Text(
                 when (code) {

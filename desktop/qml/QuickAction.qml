@@ -5,7 +5,6 @@ import QtQuick.Controls.Basic
 AbstractButton {
     id: button
     property string iconName
-    property string hue
     property bool first: false
     property bool last: false
     readonly property bool tight: width < 150
@@ -31,10 +30,10 @@ AbstractButton {
             width: button.tight ? 30 : 38
             height: width
             radius: width * 0.32
-            color: Theme.plate(button.hue)
+            color: Theme.plate
             scale: button.hovered && !Theme.calm ? 1.06 : 1
             Behavior on scale { NumberAnimation { duration: Theme.anim; easing.type: Easing.OutBack } }
-            Icon { anchors.centerIn: parent; iconName: button.iconName; size: button.tight ? 17 : 20; color: Theme.hue(button.hue) }
+            Icon { anchors.centerIn: parent; iconName: button.iconName; size: button.tight ? 17 : 20; color: Theme.accent }
         }
         Text {
             x: button.tight ? 4 : plate.x + plate.width + 12

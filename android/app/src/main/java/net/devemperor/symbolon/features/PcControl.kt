@@ -77,7 +77,7 @@ class PcControl(hub: Hub) : Feature(hub) {
 
     private fun read(list: JSONArray) =
         (0 until list.length()).map(list::getJSONObject).map {
-            PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask"), it.optString("icon", "command"), it.optString("hue", "rose"), it.optString("page"), it.optString("kind", "command") == "command")
+            PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask"), it.optString("icon", "command"), it.optString("hue"), it.optString("page"), it.optString("kind", "command") == "command")
         }
 
     override fun disconnected(pc: PcLink) = commands.update { it - pc.id }

@@ -55,7 +55,7 @@ fun LockScreen(model: AppModel) {
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Plate(R.drawable.ic_lock, Hue.ROSE, 92.dp)
+        Plate(R.drawable.ic_lock, 92.dp)
         Text(stringResource(R.string.lock_locked), Modifier.padding(top = 24.dp).semantics { heading() }, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         if (!possible) Hint(stringResource(R.string.lock_impossible), Modifier.padding(top = 10.dp).widthIn(max = 420.dp), align = TextAlign.Center)
         Spacer(Modifier.height(28.dp))

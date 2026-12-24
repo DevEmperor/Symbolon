@@ -166,6 +166,7 @@ private:
     void perform(const QString &kind, const QString &value);  // see Commands::Deed
     void createTray();
     void updateTray();
+    void updateIcon();
     std::unique_ptr<QQmlApplicationEngine> load(const QString &name);
     void saveDevices();
 

@@ -1,12 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <!-- A pointer, and the trace of the movement it follows; the same drawing as the app's icon -->
-  <rect x="8" y="8" width="112" height="112" rx="26" fill="#17131a"/>
-  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" fill="none" stroke="#ffffff" stroke-opacity=".09" stroke-width="1.5"/>
-  <g transform="translate(-22 -21.4) scale(1.56)">
-    <path fill="#f4f1f4" d="M36.6 34.2 71.2 49.4Q73.4 50.5 71 51.6L57.3 57 51.6 70.6Q50.5 73 49.5 70.7L34.4 36.4Q33.6 33 36.6 34.2Z"/>
-    <g fill="none" stroke="#e5484d" stroke-width="4.2" stroke-linecap="round">
-      <path d="M62.6 71.4A13.5 13.5 0 0 0 72.2 61.6"/>
-      <path stroke-opacity=".55" d="M66.4 79.4A23 23 0 0 0 80.2 65.2"/>
-    </g>
-  </g>
+  <!-- A token in two halves that belong together. Written by design/make_icon.py -->
+  <path fill="#c32831" d="M70.27,8 L65.75,19.84 Q64.89,22.09 65.83,24.3 L75.23,46.35 Q76.18,48.57 74.18,49.92 L50.75,65.77 Q48.75,67.12 49.86,69.26 L61.65,92.14 Q62.76,94.28 60.99,95.91 L47.29,108.55 Q45.52,110.18 45.15,112.56 L44.01,120 L39,120 A31,31 0 0,1 8,89 L8,39 A31,31 0 0,1 39,8 Z"/>
+  <path fill="#efaca6" d="M74.52,8 L69.63,20.81 Q68.77,23.06 69.71,25.27 L79.11,47.32 Q80.06,49.53 78.06,50.88 L54.63,66.74 Q52.63,68.09 53.74,70.23 L65.54,93.11 Q66.64,95.25 64.87,96.88 L51.17,109.52 Q49.4,111.15 49.03,113.53 L48.04,120 L89,120 A31,31 0 0,0 120,89 L120,39 A31,31 0 0,0 89,8 Z"/>
 </svg>

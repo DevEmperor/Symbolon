@@ -116,7 +116,7 @@ private fun CameraUpright(model: AppModel, state: UiState, link: PcLink, view: P
         Picture(model, state, link, view, false, again, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black))
         if (view.phase == PcView.Phase.RUNNING && view.monitors.size > 1) Column(Modifier.padding(start = 10.dp, top = 8.dp, end = 10.dp)) { Group {
             view.monitors.forEachIndexed { index, one ->
-                Entry(one.name, icon = R.drawable.ic_webcam, hue = Hue.AMBER, onClick = { model.hub.pcScreen.choose(index) },
+                Entry(one.name, icon = R.drawable.ic_webcam, onClick = { model.hub.pcScreen.choose(index) },
                     trailing = if (index == view.monitor) ({ Ic(R.drawable.ic_check, stringResource(R.string.chosen), size = 20.dp, tint = colours.accent) }) else null)
             }
         } }

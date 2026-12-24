@@ -78,10 +78,6 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- what the QR code of a PC contains, for those who scan it with the camera app -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -89,8 +85,309 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="symbolon" />
             </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
         </activity>
+        <!-- the icon in every colour, written by design/make_icon.py -->
+        <activity-alias
+            android:name=".Icon9"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_9"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon24"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon39"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_39"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon54"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_54"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon69"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_69"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon84"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_84"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon99"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_99"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon114"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_114"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon129"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_129"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon144"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_144"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon159"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_159"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon174"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_174"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon189"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_189"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon204"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_204"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon219"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_219"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon234"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_234"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon249"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_249"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon264"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_264"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon279"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_279"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon294"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_294"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon309"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_309"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon324"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_324"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon339"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_339"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon354"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_354"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconGrey"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_grey"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/share_targets" />
+        </activity-alias>
+        <!-- end of the icons -->
 
         <activity
             android:name=".SendActivity"

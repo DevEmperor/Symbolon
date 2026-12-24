@@ -2,6 +2,7 @@ package net.devemperor.symbolon.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +20,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +56,7 @@ import net.devemperor.symbolon.features.Widgets
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Pc
 import net.devemperor.symbolon.net.fromHex
+import kotlin.math.roundToInt
 
 // --- look ---------------------------------------------------------------------------------------------------
 
@@ -65,7 +72,7 @@ fun LookSettings(model: AppModel, state: UiState) {
             ), s.appearance, Modifier.fillMaxWidth(), colours.card,
         ) { value -> change { it.copy(appearance = value) } }
         Spacer(Modifier.height(14.dp))
-        ThemeChoice(s.theme) { id -> change { it.copy(theme = id) } }
+        ThemeChoice(s, change)
         Section(R.string.look_start)
         Joined(
             listOf(
@@ -79,24 +86,46 @@ fun LookSettings(model: AppModel, state: UiState) {
 }
 
 @Composable
-fun ThemeChoice(chosen: String, onChoose: (String) -> Unit) = BoxWithConstraints(Modifier.selectableGroup()) {
+fun ThemeChoice(settings: Settings, change: ((Settings) -> Settings) -> Unit) = Column {
     val context = LocalContext.current
-    // six themes, so that no line stays half empty
-    val columns = if (maxWidth < 336.dp) 2 else if (maxWidth < 560.dp) 3 else 6
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (line in Theme.all(context).chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (theme in line) ThemeCard(theme, theme.id == chosen, Modifier.weight(1f)) { onChoose(theme.id) }
-            repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+    BoxWithConstraints(Modifier.selectableGroup()) {
+        // eight themes, so that no line stays half empty
+        val columns = if (maxWidth < 336.dp) 2 else if (maxWidth < 720.dp) 4 else 8
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (line in Theme.book(context).themes.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (theme in line) ThemeCard(theme, settings.ownTint, theme.id == settings.theme, Modifier.weight(1f)) { change { it.copy(theme = theme.id) } }
+            }
         }
     }
+    AnimatedVisibility(settings.theme == Theme.OWN) { TintStrip(settings.ownTint) { id -> change { it.copy(ownTint = id) } } }
+}
+
+/** The colours for a theme of one's own, once around the circle, with grey at the end. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TintStrip(chosen: String, onChoose: (String) -> Unit) {
+    val context = LocalContext.current
+    val tints = Theme.book(context).tints
+    val at = tints.indexOfFirst { it.id == chosen }.coerceAtLeast(0)
+    val name = stringResource(R.string.look_own)
+    val ring = colours.text
+    val gap = colours.ground
+    Slider(
+        at.toFloat(), { value -> tints[value.roundToInt().coerceIn(tints.indices)].id.let { if (it != chosen) onChoose(it) } },
+        Modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = name }, valueRange = 0f..tints.lastIndex.toFloat(), steps = tints.size - 2,
+        thumb = { Box(Modifier.size(34.dp).background(ring, CircleShape).padding(2.5.dp).background(gap, CircleShape).padding(2.5.dp).background(tints[at].fill, CircleShape)) },
+        track = {
+            Row(Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(12.dp))) { for (tint in tints) Box(Modifier.weight(1f).fillMaxHeight().background(tint.fill)) }
+        },
+    )
 }
 
 /** The start page in small, in the colours of a theme. */
 @Composable
-private fun ThemeCard(theme: Theme, chosen: Boolean, modifier: Modifier, onChoose: () -> Unit) {
+private fun ThemeCard(theme: Theme, own: String, chosen: Boolean, modifier: Modifier, onChoose: () -> Unit) {
     val context = LocalContext.current
     val dark = colours.dark
-    val c = remember(theme, dark) { theme.colours(dark, systemAccent(context)) }
+    val c = remember(theme, own, dark) { theme.colours(context, dark, own) }
     val accent = colours.accent
     Column(modifier.clip(RoundedCornerShape(18.dp)).selectable(chosen, role = Role.RadioButton, onClick = onChoose), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
@@ -134,7 +163,7 @@ fun TouchpadSettings(model: AppModel, state: UiState) {
         }
         Reset(s, { it.copy(pointerSpeed = 1f, scrollSpeed = 1f, scrollNatural = true, tapToClick = true, haptics = true, volumeKeys = true) }, change)
         Spacer(Modifier.height(10.dp))
-        Group { Entry(stringResource(R.string.set_gestures), stringResource(R.string.set_gestures_more), R.drawable.ic_finger, hue = Hue.BLUE, onClick = { model.show(Screen.GESTURES) }) { Ic(R.drawable.ic_forward, size = 20.dp) } }
+        Group { Entry(stringResource(R.string.set_gestures), stringResource(R.string.set_gestures_more), R.drawable.ic_finger, onClick = { model.show(Screen.GESTURES) }) { Ic(R.drawable.ic_forward, size = 20.dp) } }
     }
 }
 
@@ -207,10 +236,10 @@ fun NoticesSettings(model: AppModel, state: UiState) {
     val change = model::change
     Page(stringResource(R.string.set_notices), model::back, picture = { Picture(Motif.NOTICES, state, it) }) {
         Group {
-            PermissionChoice(R.string.feature_notifications, null, s.notifications, Permission.NOTIFICATIONS, icon = R.drawable.ic_bell, hue = Hue.AMBER) { on -> change { it.copy(notifications = on) } }
-            if (s.notifications) Entry(stringResource(R.string.apps_title), stringResource(R.string.apps_more), R.drawable.ic_grid, hue = Hue.AMBER, onClick = { model.show(Screen.SET_APPS) }) { Ic(R.drawable.ic_forward, size = 20.dp) }
-            PermissionChoice(R.string.feature_sms, R.string.feature_sms_more, s.messages, Permission.SMS, icon = R.drawable.ic_message, hue = Hue.MOSS) { on -> change { it.copy(messages = on) } }
-            PermissionChoice(R.string.feature_calls, R.string.feature_calls_more, s.calls, Permission.CALLS, icon = R.drawable.ic_call, hue = Hue.MOSS) { on -> change { it.copy(calls = on) } }
+            PermissionChoice(R.string.feature_notifications, null, s.notifications, Permission.NOTIFICATIONS, icon = R.drawable.ic_bell) { on -> change { it.copy(notifications = on) } }
+            if (s.notifications) Entry(stringResource(R.string.apps_title), stringResource(R.string.apps_more), R.drawable.ic_grid, onClick = { model.show(Screen.SET_APPS) }) { Ic(R.drawable.ic_forward, size = 20.dp) }
+            PermissionChoice(R.string.feature_sms, R.string.feature_sms_more, s.messages, Permission.SMS, icon = R.drawable.ic_message) { on -> change { it.copy(messages = on) } }
+            PermissionChoice(R.string.feature_calls, R.string.feature_calls_more, s.calls, Permission.CALLS, icon = R.drawable.ic_call) { on -> change { it.copy(calls = on) } }
         }
     }
 }
@@ -221,9 +250,9 @@ fun SharingSettings(model: AppModel, state: UiState) {
     val change = model::change
     Page(stringResource(R.string.set_sharing), model::back, picture = { Picture(Motif.SHARING, state, it) }) {
         Group {
-            Choice(R.string.feature_clipboard_from, null, s.clipboardFromPc, R.drawable.ic_receive, Hue.PETROL) { on -> change { it.copy(clipboardFromPc = on) } }
-            Choice(R.string.feature_clipboard_open, R.string.feature_clipboard_open_more, s.clipboardOnOpen, R.drawable.ic_clipboard, Hue.PETROL) { on -> change { it.copy(clipboardOnOpen = on) } }
-            PermissionChoice(R.string.feature_links, R.string.feature_links_more, s.openLinks, Permission.OVERLAY, icon = R.drawable.ic_link, hue = Hue.PETROL) { on -> change { it.copy(openLinks = on) } }
+            Choice(R.string.feature_clipboard_from, null, s.clipboardFromPc, R.drawable.ic_receive) { on -> change { it.copy(clipboardFromPc = on) } }
+            Choice(R.string.feature_clipboard_open, R.string.feature_clipboard_open_more, s.clipboardOnOpen, R.drawable.ic_clipboard) { on -> change { it.copy(clipboardOnOpen = on) } }
+            PermissionChoice(R.string.feature_links, R.string.feature_links_more, s.openLinks, Permission.OVERLAY, icon = R.drawable.ic_link) { on -> change { it.copy(openLinks = on) } }
         }
         Section(R.string.waiting_for)
         Joined(
@@ -232,7 +261,7 @@ fun SharingSettings(model: AppModel, state: UiState) {
         ) { hours -> change { it.copy(waitFor = hours) } }
         Hint(stringResource(if (s.waitFor == 0) R.string.waiting_for_never else R.string.waiting_for_more), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
         Spacer(Modifier.height(4.dp))
-        Group { Choice(R.string.feature_pc_media, R.string.feature_pc_media_more, s.mediaNotification, R.drawable.ic_music, Hue.VIOLET) { on -> change { it.copy(mediaNotification = on) } } }
+        Group { Choice(R.string.feature_pc_media, R.string.feature_pc_media_more, s.mediaNotification, R.drawable.ic_music) { on -> change { it.copy(mediaNotification = on) } } }
     }
 }
 
@@ -243,13 +272,13 @@ fun RightsSettings(model: AppModel, state: UiState) {
     val change = model::change
     Page(stringResource(R.string.set_rights), model::back, picture = { Picture(Motif.RIGHTS, state, it) }) {
         Group {
-            PermissionChoice(R.string.feature_files, R.string.feature_files_more, s.browsing, Permission.FILES, icon = R.drawable.ic_folder, hue = Hue.PETROL) { on -> change { it.copy(browsing = on) } }
-            PermissionChoice(R.string.feature_control, R.string.feature_control_more, s.control, Permission.CONTROL, icon = R.drawable.ic_pointer, hue = Hue.BLUE) { on -> change { it.copy(control = on) } }
-            Choice(R.string.feature_casts, R.string.feature_casts_more, s.casts, R.drawable.ic_cast, Hue.BLUE) { on -> change { it.copy(casts = on) } }
-            PermissionChoice(R.string.feature_apps, R.string.feature_apps_more, s.apps, Permission.OVERLAY, icon = R.drawable.ic_grid, hue = Hue.BLUE) { on -> change { it.copy(apps = on) } }
-            Choice(R.string.feature_switches, R.string.feature_switches_more, s.switches, R.drawable.ic_sliders, Hue.ROSE) { on -> change { it.copy(switches = on) } }
-            PermissionChoice(R.string.feature_phone_media, null, s.phoneMedia, Permission.NOTIFICATIONS, icon = R.drawable.ic_music, hue = Hue.VIOLET) { on -> change { it.copy(phoneMedia = on) } }
-            Choice(R.string.feature_battery, null, s.battery, R.drawable.ic_bolt, Hue.MOSS) { on -> change { it.copy(battery = on) } }
+            PermissionChoice(R.string.feature_files, R.string.feature_files_more, s.browsing, Permission.FILES, icon = R.drawable.ic_folder) { on -> change { it.copy(browsing = on) } }
+            PermissionChoice(R.string.feature_control, R.string.feature_control_more, s.control, Permission.CONTROL, icon = R.drawable.ic_pointer) { on -> change { it.copy(control = on) } }
+            Choice(R.string.feature_casts, R.string.feature_casts_more, s.casts, R.drawable.ic_cast) { on -> change { it.copy(casts = on) } }
+            PermissionChoice(R.string.feature_apps, R.string.feature_apps_more, s.apps, Permission.OVERLAY, icon = R.drawable.ic_grid) { on -> change { it.copy(apps = on) } }
+            Choice(R.string.feature_switches, R.string.feature_switches_more, s.switches, R.drawable.ic_sliders) { on -> change { it.copy(switches = on) } }
+            PermissionChoice(R.string.feature_phone_media, null, s.phoneMedia, Permission.NOTIFICATIONS, icon = R.drawable.ic_music) { on -> change { it.copy(phoneMedia = on) } }
+            Choice(R.string.feature_battery, null, s.battery, R.drawable.ic_bolt) { on -> change { it.copy(battery = on) } }
         }
     }
 }
@@ -327,7 +356,7 @@ private fun verdict(result: SpeedTest.Result): Int {
 
 @Composable
 private fun Finding(fine: Boolean, title: String, text: String) = Entry(title, text) {
-    Ic(if (fine) R.drawable.ic_check else R.drawable.ic_warning, tint = if (fine) colours.good else colours.warn)
+    Ic(if (fine) R.drawable.ic_check else R.drawable.ic_warning, tint = if (fine) colours.accent else colours.warn)
 }
 
 @Composable

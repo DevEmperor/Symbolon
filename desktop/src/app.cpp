@@ -9,6 +9,7 @@
 #include "laser.h"
 #include "localsend.h"
 #include "look.h"
+#include "menuicon.h"
 #include "notes.h"
 #include "notifier.h"
 #include "pcfiles.h"
@@ -80,38 +81,33 @@ QString ownProgram()
     return image.isEmpty() ? QCoreApplication::applicationFilePath() : image;
 }
 
-// The line icon in the colour of the panel's text, with a dot while a phone is connected.
-QIcon trayIcon(bool connected, bool paused, const QColor &line, const QColor &accent)
+QIcon painted(const QByteArray &svg, std::initializer_list<int> sizes, double opacity = 1)
+{
+    QSvgRenderer renderer(svg);
+    QIcon icon;
+    for (const int size : sizes) {
+        QPixmap pixmap(size, size);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setOpacity(opacity);
+        renderer.render(&painter);
+        icon.addPixmap(pixmap);
+    }
+    return icon;
+}
+
+// The token in the colour of the panel's text. The half of the phone is only hinted at while none is connected.
+QIcon trayIcon(bool connected, bool paused, const QColor &line)
 {
     QFile file(QStringLiteral(":/icons/tray.svg"));
     if (!file.open(QIODevice::ReadOnly))
         return {};
     QByteArray svg = file.readAll();
     svg.replace("#000000", line.name().toLatin1());
-    QSvgRenderer renderer(svg);
-    QIcon icon;
-    for (const int size : {22, 32, 44, 64}) {
-        QPixmap pixmap(size, size);
-        pixmap.fill(Qt::transparent);
-        QPainter painter(&pixmap);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setOpacity(paused ? 0.45 : 1);
-        renderer.render(&painter);
-        painter.setOpacity(1);
-        if (connected && !paused) {
-            const double r = size * 0.15;
-            const QPointF centre(size - r - size * 0.04, size - r - size * 0.04);
-            painter.setCompositionMode(QPainter::CompositionMode_Clear);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(Qt::black);
-            painter.drawEllipse(centre, r * 1.5, r * 1.5);
-            painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-            painter.setBrush(accent);
-            painter.drawEllipse(centre, r, r);
-        }
-        icon.addPixmap(pixmap);
-    }
-    return icon;
+    if (!connected)
+        svg.replace("fill-opacity=\"0.65\"", "fill-opacity=\"0.25\"");
+    return painted(svg, {22, 32, 44, 64}, paused ? 0.45 : 1);
 }
 }  // namespace
 
@@ -318,6 +314,7 @@ App::~App()
 {
     // from the outside to the inside: what still waits for an answer of a phone has to let go before the connections end
     m_mirrorWindow.reset();
+    m_panel.reset();
     m_window.reset();
     m_localSend.reset();
     m_dolphin.reset();
@@ -455,6 +452,8 @@ void App::connectEngine()
 void App::begin()
 {
     createTray();
+    updateIcon();
+    connect(m_look.get(), &Look::iconChanged, this, &App::updateIcon);
     m_desktop->begin();
     m_pcStatus->begin();
     m_power->begin();
@@ -799,12 +798,21 @@ void App::createTray()
     m_tray->show();
 }
 
+void App::updateIcon()
+{
+    QApplication::setWindowIcon(painted(m_look->icon(), {32, 48, 64, 128, 256}));
+    if (m_services.dryRun)
+        return;
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    if (setMenuIcon(m_look->iconIsUsual() ? QByteArray() : m_look->icon(), data))
+        tellIconsChanged();
+}
+
 void App::updateTray()
 {
     if (!m_tray)
         return;
-    const QPalette palette = QApplication::palette();
-    m_tray->setIcon(trayIcon(m_phones->anyConnected(), m_paused, palette.color(QPalette::WindowText), palette.color(QPalette::Highlight)));
+    m_tray->setIcon(trayIcon(m_phones->anyConnected(), m_paused, QApplication::palette().color(QPalette::WindowText)));
     QStringList lines;
     for (const Phone *phone : m_phones->all()) {
         if (phone->connected())

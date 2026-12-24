@@ -54,6 +54,6 @@ Rectangle {
         spacing: 6
         TextButton { flat: true; text: "Silence"; onClicked: card.call.act("silence") }
         TextButton { text: "Decline"; onClicked: card.call.act("decline") }
-        TextButton { text: "Accept"; emphasized: true; fill: "#1f7a4a"; fillOver: "#19673e"; onClicked: card.call.act("accept") }
+        TextButton { text: "Accept"; emphasized: true; onClicked: card.call.act("accept") }
     }
 }

@@ -15,9 +15,9 @@ Item {
     // what belongs to no page is on the first one
     readonly property var list: settings.commands.filter(c => c.page === at || at === pages[0].id && !pages.some(p => p.id === c.page))
     readonly property var ideas: [
-        { name: "Copy", kind: "keys", command: "29+46 Ctrl+C", icon: "copy", hue: "amber" },
-        { name: "Sleep", kind: "do", command: "sleep", icon: "moon", hue: "blue", ask: true },
-        { name: "Free space", kind: "command", command: "df -h ~", icon: "archive", hue: "petrol" }
+        { name: "Copy", kind: "keys", command: "29+46 Ctrl+C", icon: "copy" },
+        { name: "Sleep", kind: "do", command: "sleep", icon: "moon", ask: true },
+        { name: "Free space", kind: "command", command: "df -h ~", icon: "archive" }
     ]
     // the one whose answer is shown
     property string shown
@@ -153,7 +153,7 @@ Item {
             id: cell
             required property var modelData
             required property int index
-            readonly property string hue: modelData.hue ?? "rose"
+            readonly property string hue: modelData.hue ?? ""
             readonly property var here: commands.here[modelData.id] ?? null
             readonly property bool running: here !== null && here.running
             readonly property bool lit: commands.lit.indexOf(modelData.id) >= 0
@@ -196,18 +196,18 @@ Item {
                 }
                 background: Rectangle {
                     radius: Theme.radiusCard
-                    color: cell.lit ? Theme.hue(cell.hue) : Theme.plate(cell.hue)
-                    border { width: key.visualFocus || cell.running ? 2 : 0; color: cell.lit ? Theme.text : Theme.hue(cell.hue) }
+                    color: cell.lit ? Theme.pen(cell.hue) : Theme.penPlate(cell.hue)
+                    border { width: key.visualFocus || cell.running ? 2 : 0; color: cell.lit ? Theme.text : Theme.pen(cell.hue) }
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
                     Rectangle { anchors.fill: parent; radius: parent.radius; color: key.pressed ? Theme.surfacePressed : key.hovered ? Theme.surface : "transparent" }
                 }
                 contentItem: Item {
-                    Icon { x: 16; y: 15; iconName: cell.modelData.icon ?? "command"; size: 27; color: cell.lit ? Theme.plate(cell.hue) : Theme.hue(cell.hue) }
+                    Icon { x: 16; y: 15; iconName: cell.modelData.icon ?? "command"; size: 27; color: cell.lit ? Theme.penPlate(cell.hue) : Theme.pen(cell.hue) }
                     Text {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16; bottomMargin: 13 }
                         text: cell.modelData.name
                         textFormat: Text.PlainText
-                        color: cell.lit ? Theme.plate(cell.hue) : Theme.text
+                        color: cell.lit ? Theme.penPlate(cell.hue) : Theme.text
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
                         wrapMode: Text.WordWrap
@@ -226,7 +226,7 @@ Item {
                         visible: (key.hovered || hovered || key.visualFocus || menu.opened && menu.entry.id === cell.modelData.id) && !grip.active
                         anchors { right: parent.right; top: parent.top; margins: 8 }
                         iconName: "more"
-                        tint: cell.lit ? Theme.plate(cell.hue) : "transparent"
+                        tint: cell.lit ? Theme.penPlate(cell.hue) : "transparent"
                         tip: "More"
                         onClicked: menu.show(cell.modelData, more)
                     }

@@ -186,7 +186,7 @@ Item {
                 width: parent.width
                 height: running.height
                 radius: Theme.radiusCard
-                color: Theme.plate("moss")
+                color: Theme.plate
                 Column {
                     id: running
                     x: 16

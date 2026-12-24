@@ -213,7 +213,6 @@ Item {
                 width: parent.width
                 title: "Files"
                 iconName: "folder"
-                hue: "petrol"
                 tools: [
                     IconButton { iconName: "folder"; tip: "Add a folder"; onClicked: web.chooseFolder() },
                     IconButton { iconName: "plus"; tip: "Add files"; onClicked: web.chooseFiles() }
@@ -238,7 +237,6 @@ Item {
                 width: parent.width
                 title: "Text"
                 iconName: "text"
-                hue: "amber"
                 tools: IconButton { iconName: "close"; tip: "Do not share a text"; onClicked: { page.writing = false; words.text = ""; web.text = "" } }
                 ScrollView {
                     width: parent.width
@@ -285,7 +283,6 @@ Item {
                 width: parent.width
                 title: "What has happened"
                 iconName: "history"
-                hue: "violet"
                 Repeater {
                     model: SyncedList { key: "key"; list: web.visits }
                     VisitLine {
@@ -302,7 +299,6 @@ Item {
                 width: parent.width
                 title: "LocalSend"
                 iconName: "wifi"
-                hue: "moss"
                 tools: IconButton { visible: localSend.on; iconName: "sync"; tip: "Look again"; onClicked: localSend.refresh() }
 
                 Toggle {
@@ -373,8 +369,8 @@ Item {
                     text: "Nobody appears?"
                     detail: checkup.firewall + " may keep them away. Let LocalSend through for devices in your own network"
                     iconName: "warning"
-                    plate: Theme.plate("amber")
-                    iconColor: Theme.hue("amber")
+                    plate: Theme.plate
+                    iconColor: Theme.accent
                     clickable: false
                     TextButton { anchors.verticalCenter: parent.verticalCenter; text: "Let it through"; onClicked: checkup.openFirewall() }
                 }

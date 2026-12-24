@@ -4,8 +4,8 @@
     <color name="background">#14100F</color>
     <color name="card">#201C1B</color>
     <color name="press">#33FFFFFF</color>
-    <color name="accent">#FF817C</color>
+    <color name="accent">#FE9E98</color>
     <color name="text">#F2EDEB</color>
-    <color name="text_dim">#C3BEBC</color>
+    <color name="text_dim">#CBC6C4</color>
     <style name="Ground" parent="android:Theme.Material.NoActionBar" />
 </resources>

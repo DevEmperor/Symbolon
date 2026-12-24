@@ -160,8 +160,8 @@ Item {
             width: Math.min(parent.width, 640)
             height: Math.max(56, said.height + 24)
             radius: 18
-            color: Theme.plate("amber")
-            Icon { id: sign; anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter } iconName: "warning"; size: 20; color: Theme.hue("amber") }
+            color: Theme.card
+            Icon { id: sign; anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter } iconName: "warning"; size: 20; color: Theme.warning }
             Column {
                 id: said
                 anchors { left: sign.right; leftMargin: 14; right: fix.visible ? fix.left : parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
