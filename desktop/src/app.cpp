@@ -5,6 +5,7 @@
 #include "desktop.h"
 #include "dolphin.h"
 #include "engine.h"
+#include "foldersync.h"
 #include "laser.h"
 #include "look.h"
 #include "notes.h"
@@ -680,6 +681,7 @@ void App::forget(const QString &id)
     if (const Phone *phone = m_phones->find(gone)) {
         m_dolphin->forget(phone);
         phone->transfers()->forget();
+        phone->sync()->forget();
     }
     m_channel->setDevices(m_store.devices);
     m_engine->removeDevice(gone);
@@ -864,6 +866,11 @@ QString App::shoot(const QString &page, const QString &file, int width, int heig
     QTimer::singleShot(700, &loop, &QEventLoop::quit);
     loop.exec();
     return window->grabWindow().save(file) ? QString() : QStringLiteral("not saved");
+}
+
+QObject *App::shownPage() const
+{
+    return m_window && !m_window->rootObjects().isEmpty() ? m_window->rootObjects().constFirst()->property("shownPage").value<QObject *>() : nullptr;
 }
 
 void App::showWindow()

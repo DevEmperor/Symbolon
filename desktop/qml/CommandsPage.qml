@@ -6,6 +6,7 @@ import QtQuick.Controls.Basic
 Item {
     id: page
     readonly property bool automatic: app.page === "commands/rules"
+    readonly property Item inner: byItself.item ?? editor.item
     property bool editing: false
     readonly property bool writes: editing || automatic && byItself.item !== null && byItself.item.draft !== null
     readonly property var pages: settings.deckPages

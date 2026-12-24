@@ -7,7 +7,10 @@ Item {
     id: page
     readonly property var phone: app.current
     readonly property var files: phone.files
-    readonly property bool ready: !missing.blocked
+    readonly property bool synced: app.page === "files/sync"
+    readonly property Item inner: inSync.item
+    readonly property bool writes: synced && inSync.item !== null && inSync.item.draft !== null
+    readonly property bool ready: !missing.blocked && !synced
     property var chosen: []  // paths
 
     onReadyChanged: if (ready) files.begin()
@@ -50,6 +53,7 @@ Item {
         id: head
         width: parent.width
         title: "Files"
+        TextButton { visible: page.synced && !page.writes; implicitHeight: 34; text: "Add"; iconName: "plus"; onClicked: inSync.item.open(null) }
         IconButton {
             visible: page.ready
             iconName: "plus"
@@ -81,8 +85,22 @@ Item {
             onClicked: page.files.refresh()
         }
     }
+    Choice {
+        id: tabs
+        anchors { left: parent.left; leftMargin: 26; top: head.bottom }
+        options: [{ id: false, text: "Storage" }, { id: true, text: "Synced folders" }]
+        chosen: page.synced
+        onPicked: id => app.page = id ? "files/sync" : "files"
+    }
+    Loader {
+        id: inSync
+        active: page.synced
+        anchors { fill: parent; topMargin: head.height + 50 }
+        source: active ? "SyncPage.qml" : ""
+    }
     Missing {
         id: missing
+        visible: blocked && !page.synced
         y: page.height * 0.36
         need: "files"
         permission: "to manage all files"
@@ -92,7 +110,7 @@ Item {
     Row {
         id: places
         visible: page.ready
-        anchors { left: parent.left; leftMargin: 16; top: head.bottom }
+        anchors { left: tabs.right; leftMargin: 14; top: head.bottom; topMargin: 1 }
         spacing: 2
         Repeater {
             model: page.files.places
@@ -153,7 +171,7 @@ Item {
     ListView {
         id: list
         visible: page.ready
-        anchors { fill: parent; topMargin: head.height + 42; bottomMargin: bar.visible ? bar.height : 0 }
+        anchors { fill: parent; topMargin: head.height + 46; bottomMargin: bar.visible ? bar.height : 0 }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: SyncedList { key: "path"; list: !list.visible ? [] : page.tiled ? page.files.entries.filter(e => !e.folder) : page.files.entries }

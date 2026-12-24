@@ -73,6 +73,7 @@ const QVariantHash kDefaults = {
     {QStringLiteral("showNewPhotos"), false},                  // a pop-up for each that is taken
     {QStringLiteral("copyScreenshots"), false},                // to the clipboard of this PC
     {QStringLiteral("backups"), QVariantMap()},                // by phone: on, folder, videos, last
+    {QStringLiteral("syncs"), QVariantMap()},                  // by phone, see foldersync.h
 };
 }  // namespace
 

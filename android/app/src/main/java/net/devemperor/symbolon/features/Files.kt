@@ -1,9 +1,11 @@
 package net.devemperor.symbolon.features
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.media.MediaScannerConnection
 import android.media.ThumbnailUtils
+import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.MediaStore
@@ -13,6 +15,9 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.devemperor.symbolon.Feature
@@ -77,8 +82,33 @@ class Files(hub: Hub) : Feature(hub) {
             }
             "stat" -> if (file.exists()) fine(JSONObject().put("entry", describe(file))) else wrong("Not found")
             "read" -> read(file, question.optLong("offset"), question.optLong("length", Long.MAX_VALUE), stream) { wrong(it) }
-            "write" -> write(file, question.getLong("size"), question.optLong("time"), stream) { error -> if (error == null) fine() else wrong(error) }
-            "mkdir" -> if (file.mkdir() || file.isDirectory) fine() else wrong("The folder could not be created")
+            "write" -> {
+                val was = question.optJSONObject("was")
+                var changed = false
+                write(file, question.getLong("size"), question.optLong("time"), stream, { was == null || same(file, was).also { changed = !it } }) { error ->
+                    if (error == null) fine(JSONObject().put("time", file.lastModified()))
+                    else stream.writeMessage(Message(JSONObject().put("ok", false).put("error", error).put("changed", changed)))
+                }
+            }
+            "mkdir" -> if (file.isDirectory || (if (question.optBoolean("parents")) file.mkdirs() else file.mkdir())) fine() else wrong("The folder could not be created")
+            "tree" -> tree(file, question, stream)
+            "sum" -> runCatching {
+                val sum = MessageDigest.getInstance("SHA-256")
+                file.inputStream().use { input -> val buffer = ByteArray(1 shl 18); while (true) { val n = input.read(buffer); if (n < 0) break; sum.update(buffer, 0, n) } }
+                sum.digest().joinToString("") { "%02x".format(it) }
+            }.fold({ fine(JSONObject().put("sum", it)) }, { wrong("This file cannot be read") })
+            "discard" -> when {
+                !file.exists() -> fine()
+                !same(file, question) -> stream.writeMessage(Message(JSONObject().put("ok", false).put("error", "The file has changed").put("changed", true)))
+                !discard(file) -> wrong("The trash of the phone does not take it")
+                else -> {
+                    // folders that are empty now, but never the one everything is in
+                    val top = File(question.optString("below"))
+                    var folder = file.parentFile
+                    while (question.has("below") && folder != null && folder != top && folder.startsWith(top) && folder.list()?.isEmpty() == true && folder.delete()) folder = folder.parentFile
+                    fine()
+                }
+            }
             "delete" -> {
                 val gone = file.walkTopDown().filter { it.isFile }.map { it.path }.take(2000).toList()
                 if (file.deleteRecursively()) fine() else wrong("Not everything could be deleted")
@@ -101,6 +131,63 @@ class Files(hub: Hub) : Feature(hub) {
             "thumb" -> thumbnail(file, question.optInt("size", 256))?.let { fine(blob = it) } ?: wrong("No picture")
             else -> wrong("Unknown question")
         }
+    }
+
+    /** Nothing has happened to it since the PC looked. A size of -1 means that there was nothing. */
+    private fun same(file: File, was: JSONObject): Boolean =
+        if (was.getLong("size") < 0) !file.exists() else file.isFile && file.length() == was.getLong("size") && file.lastModified() == was.optLong("time")
+
+    /** The last folder that was looked through, which is asked for piece by piece. */
+    private class Tree(val path: String, val hidden: Boolean) {
+        val files = ArrayList<JSONObject>()
+        val blind = JSONArray()
+    }
+
+    private val trees = java.util.WeakHashMap<SecureSocket, Tree>()
+
+    /** Every file below a folder, with its path from there. Folders that cannot be read are named, so that nobody takes them for empty ones. */
+    private fun tree(top: File, question: JSONObject, stream: SecureSocket) {
+        val from = question.optInt("from")
+        val hidden = question.optBoolean("hidden")
+        if (!top.isDirectory) return stream.writeMessage(Message(JSONObject().put("ok", false).put("missing", true).put("error", "Not found")))
+        val tree = synchronized(trees) { trees[stream]?.takeIf { from > 0 && it.path == top.path && it.hidden == hidden } } ?: Tree(top.path, hidden).also { tree ->
+            val open = ArrayDeque(listOf(top to ""))
+            while (open.isNotEmpty()) {
+                val (folder, name) = open.removeLast()
+                val children = folder.listFiles()
+                if (children == null) {
+                    if (name.isEmpty()) return stream.writeMessage(Message(JSONObject().put("ok", false).put("error", "This folder cannot be read")))
+                    tree.blind.put(name.dropLast(1))
+                    continue
+                }
+                for (child in children) {
+                    if (child.name.startsWith('.') && (!hidden || child.name.startsWith(".thumbnails") || child.name.startsWith(".trashed-"))) continue
+                    if (child.isDirectory) open.addLast(child to "$name${child.name}/")
+                    else tree.files += JSONObject().put("name", name + child.name).put("size", child.length()).put("time", child.lastModified())
+                }
+            }
+            synchronized(trees) { trees[stream] = tree }
+        }
+        val end = min(tree.files.size, from + question.optInt("count", 4000).coerceIn(1, 10_000))
+        val more = end < tree.files.size
+        stream.writeMessage(Message(JSONObject().put("ok", true).put("entries", JSONArray(tree.files.subList(min(from, end), end))).put("blind", tree.blind).put("next", end).put("more", more)))
+        if (!more) synchronized(trees) { trees.remove(stream) }
+    }
+
+    /** Into the trash of Android, which also takes what is no picture. */
+    private fun discard(file: File): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        fun find() = context.contentResolver.query(files, arrayOf("_id"), "${MediaStore.MediaColumns.DATA} = ?", arrayOf(file.path), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
+        fun hide(id: Long) = runCatching {
+            context.contentResolver.update(ContentUris.withAppendedId(files, id), ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, 1) }, null, null) > 0
+        }.getOrDefault(false)
+        find()?.let { if (hide(it)) return true }
+        // Android has not heard of it yet
+        val known = CountDownLatch(1)
+        MediaScannerConnection.scanFile(context, arrayOf(file.path), null) { _, _ -> known.countDown() }
+        known.await(5, TimeUnit.SECONDS)
+        return find()?.let(::hide) ?: false
     }
 
     private fun volumes(): List<Pair<String, File>> = context.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { volume ->
@@ -144,10 +231,13 @@ class Files(hub: Hub) : Feature(hub) {
         }
     }
 
-    private fun write(file: File, size: Long, time: Long, stream: SecureSocket, done: (String?) -> Unit) {
+    /** [still] is asked at the last moment whether the file may take this place. */
+    private fun write(file: File, size: Long, time: Long, stream: SecureSocket, still: () -> Boolean, done: (String?) -> Unit) {
         val part = File(file.path + ".part")
         var problem: String? = null
-        val output = runCatching { part.outputStream() }.onFailure { problem = "This folder cannot be written" }.getOrNull()
+        val output = runCatching { part.outputStream() }.onFailure {
+            problem = if (file.name.any { c -> c in "\"*:<>?\\|" || c < ' ' }) "The phone does not allow this name" else "This folder cannot be written"
+        }.getOrNull()
         var left = size
         try {
             // what was announced has to be taken off the line in any case
@@ -162,6 +252,7 @@ class Files(hub: Hub) : Feature(hub) {
             throw e
         }
         runCatching { output?.close() }
+        if (problem == null && !still()) problem = "The file has changed"
         if (problem == null && !part.renameTo(file)) problem = "This file could not be saved"
         if (problem != null) part.delete()
         else {

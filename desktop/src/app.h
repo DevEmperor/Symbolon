@@ -130,6 +130,7 @@ public:
     Q_INVOKABLE QString lastSeen(const QString &id) const;
     // Tests only: a picture of the window.
     QString shoot(const QString &page, const QString &file, int width, int height);
+    QObject *shownPage() const;
 
 public slots:
     void showWindow();

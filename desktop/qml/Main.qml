@@ -22,6 +22,8 @@ Window {
 
     // the page needs the Escape key itself
     readonly property bool busy: page.item && (page.item.writes === true || (page.item.chosen !== undefined && page.item.chosen.length > 0))
+    // some pages hold another one
+    readonly property Item shownPage: page.item && page.item.inner ? page.item.inner : page.item
     readonly property bool pairing: app.pairingOpen || app.pairingCode.length > 0 || !app.current
 
     Rectangle {

@@ -221,6 +221,12 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 * `{"kind":"browse"}`, then questions and answers in turn. The PC asks the phone: `roots`, `recent`, `list`, `stat`,
   `read`, `write`, `mkdir`, `delete`, `move`, `copy`, `thumb`. The phone asks the PC only for `list`, and only sees the
   home folder without hidden files.
+* For folders that are kept the same, the PC does all the work and the phone only answers. `tree` with path, hidden, from
+  and count gives every file below a folder with its name from there, size and time, then `next` and `more`, and in `blind`
+  the folders that could not be read. `sum` gives the SHA-256 of a file. `write` with `was` (size and time, a size of -1 for
+  a file that was not there) and `discard` with size and time only do something if the file is still as the PC knows it,
+  otherwise the answer has `changed`. `discard` puts the file into the trash and removes folders that are empty after it, up
+  to `below`. `mkdir` with `parents` makes everything that is missing on the way.
 * The same line has the photos: `albums` gives id, name, count and cover, `photos` with album (empty: all), from and count
   gives path, name, time, size, video, length, width and height, the latest first, then `next` and `more`. `trash` with
   paths puts photos into the trash of the phone. `thumb` takes a size, up to 512 the small picture that Android keeps, up to

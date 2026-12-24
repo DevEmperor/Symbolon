@@ -19,8 +19,8 @@ public:
     // Hands the contents to `sink` piece by piece; it returns false to stop. Returns the reason if it did not work.
     // `begin` hears how large the whole file is before the first piece.
     QString read(const QString &path, qint64 offset, qint64 length, const std::function<bool(View)> &sink, const std::function<void(qint64)> &begin = {});
-    // Takes `size` bytes from `source`, which returns nothing if it cannot go on.
-    QString write(const QString &path, qint64 size, qint64 time, const std::function<QByteArray()> &source);
+    // Takes `size` bytes from `source`, which returns nothing if it cannot go on. `more` goes along with the question.
+    QString write(const QString &path, qint64 size, qint64 time, const std::function<QByteArray()> &source, const QJsonObject &more = {}, QJsonObject *answered = nullptr);
     // Copies a file to `to` on this PC, which appears there only when it is complete, with its `time`. `progress` hears how much
     // has arrived since the last time and returns false to stop.
     QString save(const QString &path, const QString &to, qint64 time, const std::function<bool(qint64)> &progress);

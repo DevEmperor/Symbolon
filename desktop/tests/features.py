@@ -28,7 +28,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures","waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
 IN_VM = ["device_camera", "device_pad"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -536,6 +536,10 @@ class Storage:
         self.page = 1000     # as many photos are sent at once
         self.broken = set()  # paths that cannot be read
         self.slow = 0
+        self.lies = []       # entries of a tree that a phone would never name
+        self.blind = []      # folders it cannot look into
+        self.keeps_time = True
+        self.meddle = None   # called while a file is on its way
 
     def photos(self):
         """The latest first."""
@@ -609,12 +613,41 @@ class Storage:
                 while left:
                     piece = stream.read()
                     data, left = data + piece, left - len(piece)
+                if self.meddle:
+                    self.meddle()
+                    self.meddle = None
+                if "was" in q:
+                    there = os.path.exists(self.real(path)) and self.entry(path)
+                    if (q["was"]["size"] < 0) == bool(there) or there and (there["size"], there["time"]) != (q["was"]["size"], q["was"]["time"]):
+                        return stream.send({"ok": False, "error": "The file has changed", "changed": True})
+                if path in self.broken:
+                    return stream.send({"ok": False, "error": "This file could not be saved"})
                 open(self.real(path), "wb").write(data)
-                if q.get("time"):
+                if q.get("time") and self.keeps_time:
                     os.utime(self.real(path), (q["time"] / 1000,) * 2)
-                stream.send({"ok": True})
+                stream.send({"ok": True, "time": self.entry(path)["time"]})
             elif q["op"] == "mkdir":
-                os.mkdir(self.real(path))
+                os.makedirs(self.real(path), exist_ok=True) if q.get("parents") else os.mkdir(self.real(path))
+                stream.send({"ok": True})
+            elif q["op"] == "tree":
+                top, found = self.real(path), []
+                if not os.path.isdir(top):
+                    return stream.send({"ok": False, "missing": True, "error": "Not found"})
+                for folder, _, names in os.walk(top):
+                    for name in names:
+                        info = os.stat(os.path.join(folder, name))
+                        if q["hidden"] or not name.startswith("."):
+                            found.append({"name": os.path.relpath(os.path.join(folder, name), top), "size": info.st_size, "time": int(info.st_mtime * 1000)})
+                found = sorted(found, key=lambda e: e["name"]) + self.lies
+                end = q["from"] + min(q["count"], self.page)
+                stream.send({"ok": True, "entries": found[q["from"]:end], "blind": self.blind, "next": end, "more": end < len(found)})
+            elif q["op"] == "sum":
+                stream.send({"ok": True, "sum": hashlib.sha256(open(self.real(path), "rb").read()).hexdigest()})
+            elif q["op"] == "discard":
+                if self.entry(path)["size"] != q["size"] or self.entry(path)["time"] != q["time"]:
+                    return stream.send({"ok": False, "error": "The file has changed", "changed": True})
+                self.trashed.append(path)
+                os.unlink(self.real(path))
                 stream.send({"ok": True})
             elif q["op"] == "delete":
                 subprocess.run(["rm", "-r", self.real(path)], check=True)
@@ -1170,6 +1203,262 @@ def web_share(pc, phone, desktop):
     expect(not pc.read("web", "on") and pc.read("web", "items") == [], "everything can be thrown away")
     phone.say("ping")
     expect(pc.read("phone", "connected"), "the phone has not noticed anything")
+
+
+def folder_sync(pc, phone, desktop):
+    """Folders that are the same on both sides. Above all: nothing may ever get lost."""
+    disk, folder = storage(pc, phone)
+    phone.streams.extend([disk.serve] * 100)
+    top = "/storage/emulated/0"
+    here, there = pc.folder + "/Notes", folder + "/Notes"
+
+    def put(path, text, age=100):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").write(text)
+        os.utime(path, (time.time() - age,) * 2)
+
+    def look(at):
+        while True:
+            try:
+                return {os.path.relpath(os.path.join(f, n), at): open(os.path.join(f, n)).read() for f, _, names in os.walk(at) for n in names if not n.startswith(".symbolon")}
+            except FileNotFoundError:
+                pass  # one that is just being deleted
+
+    def rule(i=0):
+        return pc.read("sync", "list")[i]
+
+    def settle(i=0):
+        """One more round, from beginning to end."""
+        pc.call("sync", "syncNow", rule(i)["id"])
+        time.sleep(0.15)
+        until(lambda: not rule(i)["running"], 10)
+        time.sleep(0.05)
+
+    def save(**more):
+        pc.call("sync", "save", {"local": here, "remote": top + "/Notes", "way": "both", "remove": False, "hidden": False, "leave": "", "every": 0} | more)
+        time.sleep(0.3)
+        until(lambda: not rule()["running"], 10)
+
+    # --- the first meeting
+    put(here + "/a.txt", "only here")
+    put(here + "/deep/er/b.txt", "only here, further down")
+    put(there + "/c.txt", "only there")
+    put(there + "/Ordner/ü.txt", "only there, further down")
+    put(here + "/same.txt", "the same", 100)
+    put(there + "/same.txt", "the same", 5000)
+    put(here + "/clash.txt", "older, from here", 500)
+    put(there + "/clash.txt", "newer, from there", 50)
+    put(there + "/.nomedia", "")
+    put(there + "/film.mp4.part", "half")
+    def refused(**what):
+        count = len(pc.read("sync", "list"))
+        pc.call("sync", "save", {"way": "both", "every": 0} | what)
+        return len(pc.read("sync", "list")) == count
+
+    expect(refused(local="/", remote=top + "/Notes") and refused(local=os.path.expanduser("~"), remote=top + "/Notes") and refused(local=here, remote=top), "not the whole disk")
+    save()
+    both = {"a.txt": "only here", "deep/er/b.txt": "only here, further down", "c.txt": "only there", "Ordner/ü.txt": "only there, further down", "same.txt": "the same", "clash.txt": "newer, from there"}
+    until(lambda: len(look(there)) >= 9)
+    kept = [n for n in look(here) if n.startswith("clash (kept 2")]
+    expect(len(kept) == 1 and look(here) == both | {kept[0]: "older, from here"}, f"what only one side had is on both, and a file that differs is kept twice: {look(here)}")
+    expect(until(lambda: look(there) == look(here) | {".nomedia": "", "film.mp4.part": "half"}), "the phone has the same, without what is hidden or half")
+    expect(abs(os.path.getmtime(here + "/c.txt") - os.path.getmtime(there + "/c.txt")) < 0.01 and abs(os.path.getmtime(here + "/a.txt") - os.path.getmtime(there + "/a.txt")) < 0.01, "with the time it was changed")
+    expect(disk.questions.count("sum") == 1 and desktop.notifications.find("Both versions of clash.txt were kept") is not None, "only what may be the same is compared in full, and a clash is said")
+    expect(rule()["text"].startswith("Up to date") and not rule()["wrong"], f"it is done: {rule()['text']}")
+    disk.questions.clear()
+    settle()
+    expect(set(disk.questions) == {"tree"}, f"another round copies nothing: {disk.questions}")
+
+    # --- changes on one side, on the other, on both
+    put(here + "/a.txt", "changed here", 40)
+    put(there + "/c.txt", "changed there", 40)
+    put(here + "/same.txt", "changed here later", 10)
+    put(there + "/same.txt", "changed there", 30)
+    settle()
+    expect(look(there)["a.txt"] == "changed here" and look(here)["c.txt"] == "changed there", "a change goes to the other side")
+    settle()
+    kept = [n for n in look(here) if n.startswith("same (kept")]
+    expect(look(here)["same.txt"] == look(there)["same.txt"] == "changed here later" and len(kept) == 1 and look(here)[kept[0]] == look(there)[kept[0]] == "changed there", "two changes at once: the newer one keeps the name, the other one is there as well")
+    put(there + "/c.txt", "smaller", 9000)
+    settle()
+    expect(look(here)["c.txt"] == "smaller", "also a change that brings back an older file")
+
+    # --- deleting
+    os.unlink(here + "/a.txt")
+    os.unlink(there + "/c.txt")
+    settle()
+    expect("a.txt" in look(there) and "a.txt" not in look(here) and "c.txt" in look(here) and "c.txt" not in look(there), "what is deleted stays on the other side, and does not come back")
+    put(there + "/a.txt", "changed again", 5)
+    settle()
+    expect(look(here)["a.txt"] == "changed again", "unless it is changed there")
+    save(id=rule()["id"], remove=True)
+    expect(until(lambda: "c.txt" not in look(here)) and pc.noted(f"trash {here}/c.txt"), "if that is wished, it goes into the trash")
+    os.unlink(here + "/deep/er/b.txt")
+    settle()
+    expect("deep/er/b.txt" not in look(there) and disk.trashed == [top + "/Notes/deep/er/b.txt"], "also on the phone")
+    subprocess.run(["rm", "-r", there + "/Ordner"], check=True)
+    settle()
+    expect(not os.path.exists(here + "/Ordner"), "folders that are empty after it go as well")
+
+    # --- everything gone: is that meant?
+    for i in range(8):
+        put(here + f"/many/{i}.txt", str(i))
+    settle()
+    before = look(there)
+    shutil.move(here, here + " away")
+    settle()
+    expect(rule()["text"] == "The folder on this PC is not there" and rule()["wrong"] and look(there) == before, "a folder that is not there deletes nothing")
+    os.mkdir(here)
+    settle()
+    expect(rule()["gone"] == "pc" and "gone" in rule()["text"] and look(there) == before, f"an empty one asks first: {rule()['text']}")
+    pc.call("sync", "bringBack", rule()["id"])
+    expect(until(lambda: look(here) == {k: v for k, v in before.items() if not k.startswith(".") and not k.endswith(".part")}), "everything can be brought back")
+    until(lambda: not rule()["running"])
+    subprocess.run(["rm", "-r", here], check=True)
+    os.mkdir(here)
+    settle()
+    pc.call("sync", "deleteToo", rule()["id"])
+    expect(until(lambda: look(there) == {".nomedia": "", "film.mp4.part": "half"}) and rule()["gone"] == "", "or deleted there as well")
+    subprocess.run(["rm", "-r", here + " away"], check=True)
+
+    # --- what goes wrong
+    put(here + "/x.txt", "x")
+    settle()
+    disk.meddle = lambda: put(there + "/x.txt", "changed at the last moment", 1)
+    put(here + "/x.txt", "x, once more", 20)
+    settle()
+    expect(look(there)["x.txt"] == "changed at the last moment", "a file that changes while its new version is on the way is not overwritten")
+    settle()
+    settle()
+    expect(sorted(v for k, v in look(there).items() if k.startswith("x")) == ["changed at the last moment", "x, once more"], "both are kept then")
+    disk.broken = {top + "/Notes/bad.txt"}
+    put(there + "/bad.txt", "cannot be read")
+    put(there + "/good.txt", "can be read")
+    settle()
+    expect(look(here).get("good.txt") and rule()["wrong"] and rule()["text"] == "One file could not be copied" and rule()["trouble"].startswith("bad.txt: "), f"one bad file does not stop the others: {rule()['trouble']}")
+    disk.broken = set()
+    settle()
+    expect(look(here).get("bad.txt") and not rule()["wrong"], "and is tried again")
+    put(here + "/Case.txt", "one")
+    settle()
+    os.rename(here + "/Case.txt", here + "/case.txt")
+    settle()
+    expect("Case.txt" in look(there) and "case.txt" in look(here) and "case.txt" not in look(there), "another case is the same file")
+    put(here + "/CASE.txt", "two")
+    settle()
+    expect(rule()["wrong"] and "upper" not in rule()["text"] and look(there)["Case.txt"] in ("one", "two"), f"two such files here are a problem that is said: {rule()['trouble']}")
+    os.unlink(here + "/CASE.txt")
+    disk.lies = [{"name": "../../out.txt", "size": 1, "time": 1}, {"name": "/etc/out.txt", "size": 1, "time": 1}]
+    settle()
+    expect(not os.path.exists(pc.folder + "/out.txt") and not rule()["wrong"], "a phone cannot name anything outside of the folder")
+    disk.lies = []
+    put(there + "/closed/in.txt", "in")
+    settle()
+    disk.blind = ["closed"]
+    shutil.move(there + "/closed", folder + "/closed")
+    settle()
+    expect(os.path.exists(here + "/closed/in.txt"), "a folder the phone cannot look into is not an empty one")
+    shutil.move(folder + "/closed", there + "/closed")
+    disk.blind = []
+    os.symlink("/etc/hostname", here + "/link.txt")
+    settle()
+    expect("link.txt" not in look(there), "links are not followed")
+    os.unlink(here + "/link.txt")
+    disk.keeps_time = False
+    put(here + "/time.txt", "a phone that forgets the time")
+    settle()
+    disk.questions.clear()
+    settle()
+    settle()
+    expect(set(disk.questions) == {"tree"}, "a phone that does not keep the time is no reason to copy again and again")
+    disk.keeps_time = True
+    disk.page = 3
+    settle()
+    expect(not rule()["wrong"] and disk.questions.count("tree") > 3, "a long list comes in pieces")
+    disk.page = 1000
+
+    # --- what is left out
+    put(here + "/.secret", "s")
+    put(here + "/node_modules/x/y.js", "y")
+    put(here + "/log/keep.txt", "k")
+    put(here + "/log/a.log", "l")
+    put(here + "/sub/build/out.o", "o")
+    save(id=rule()["id"], remove=True, hidden=True, leave="# mine\nnode_modules/\n*.log\n/sub/**/out.*\n*.txt\n!keep.txt")
+    until(lambda: ".secret" in look(there))
+    names = look(there)
+    expect(".secret" in names and "log/keep.txt" in names and not [n for n in names if "node_modules" in n or n.endswith((".log", ".o"))], f"patterns, exceptions and hidden files: {sorted(names)}")
+    expect("good.txt" in names and "good.txt" in look(here), "what is left out later stays where it is on both sides")
+    save(id=rule()["id"], remove=True)
+    expect("good.txt" in look(there) and "good.txt" in look(here), "and when it is not left out any more")
+
+    # --- one direction only
+    subprocess.run(["rm", "-r", here, there], check=True)
+    pc.call("sync", "remove", rule()["id"])
+    expect(until(lambda: not glob.glob(pc.folder + "/**/sync-*.json", recursive=True)), "nothing is remembered of one that was removed")
+    put(there + "/p.txt", "from the phone")
+    put(here + "/q.txt", "from here")
+    save(way="pc", remove=True)
+    expect(look(here) == {"p.txt": "from the phone", "q.txt": "from here"} and look(there) == {"p.txt": "from the phone"}, "only to the PC")
+    put(here + "/p.txt", "changed here", 1)
+    settle()
+    expect(look(there)["p.txt"] == "from the phone" and look(here)["p.txt"] == "changed here", "a change here does not go to the phone")
+    put(there + "/p.txt", "changed there as well", 0)
+    settle()
+    expect(look(here)["p.txt"] == "changed there as well" and "changed here" in look(here).values(), "and is kept when there is a new version")
+    os.unlink(there + "/p.txt")
+    settle()
+    expect("p.txt" not in look(here) and "q.txt" in look(here), "deleting works in this direction as well, for what came from there")
+    subprocess.run(["rm", "-r", here], check=True)
+    pc.call("sync", "remove", rule()["id"])
+    put(here + "/q.txt", "from here")
+    put(there + "/r.txt", "from the phone")
+    save(way="phone", remove=True)
+    expect(look(here) == {"q.txt": "from here"} and look(there) == {"q.txt": "from here", "r.txt": "from the phone"}, "only to the phone")
+    os.unlink(here + "/q.txt")
+    settle()
+    expect(look(there) == {"r.txt": "from the phone"}, "deleted there as well")
+
+    # --- by itself
+    expect(refused(local=here + "/in", remote=top + "/Other") and refused(local=pc.folder + "/other", remote="/sdcard/notes/in"), "folders in folders that are synced already are refused")
+    save(id=rule()["id"], way="both", every=1)
+    put(there + "/later.txt", "later")
+    expect(until(lambda: "later.txt" in look(here), 4), "changes on the phone come by themselves")
+    save(id=rule()["id"], way="both", every=900)
+    put(here + "/soon.txt", "soon")
+    expect(until(lambda: "soon.txt" in look(there), 3), "changes here at once, whatever the time")
+    pc.call("sync", "setOn", rule()["id"], False)
+    put(here + "/paused.txt", "p")
+    time.sleep(0.6)
+    expect("paused.txt" not in look(there) and rule()["text"] == "Paused", "it can be paused")
+    # cut in the middle
+    for i in range(30):
+        put(there + f"/big/{i:02}.txt", str(i) * 100)
+    disk.slow = 0.05
+    pc.call("sync", "setOn", rule()["id"], True)
+    expect(until(lambda: len(look(here)) > 8), "a lot to do")
+    expect(until(lambda: " of 3" in rule()["text"], 3), f"it says how far it is: {rule()['text']}")
+    phone.close()
+    expect(until(lambda: not rule()["running"]) and len(look(here)) < 32 and "Waits for the phone" in rule()["text"], f"the phone is gone in the middle: {rule()['text']}")
+    disk.slow = 0
+    phone = Phone(phone.identity)
+    phone.streams.extend([disk.serve] * 40)
+    phone.say("hello", name="Test phone", model="Model", version="1")
+    expect(until(lambda: look(here) == look(there), 8) and not [n for n in os.listdir(here + "/big") if n.startswith(".")], "it goes on when the phone is back")
+    expect(pc.stop() == 0, "the program ends cleanly")
+    os.unlink(there + "/big/00.txt")
+    put(here + "/offline.txt", "while nobody was looking")
+    pc.start()
+    until(lambda: pc.read("app", "page") is not None, 5)
+    phone = Phone(phone.identity)
+    phone.streams.extend([disk.serve] * 40)
+    phone.say("hello", name="Test phone", model="Model", version="1")
+    expect(until(lambda: look(there).get("offline.txt"), 8) and "big/00.txt" in look(here), "also over a restart, and what was deleted there does not come back")
+    settle()
+    expect("big/00.txt" not in look(there), "not even later")
+    pc.call("sync", "lookAt", "/sdcard")
+    expect(until(lambda: [f["name"] for f in pc.read("sync", "look")["folders"]][:2] == ["DCIM", "Music"]) and pc.read("sync", "look")["trail"][0]["name"] == "Phone", "the folders of the phone can be looked through")
+    pc.call("sync", "newFolder", "New one")
+    expect(until(lambda: pc.read("sync", "look")["path"] == top + "/New one") and os.path.isdir(folder + "/New one"), "and new ones made")
 
 
 def photo_backup(pc, phone, desktop):

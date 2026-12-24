@@ -5,6 +5,7 @@
 #include "messages.h"
 #include "notifier.h"
 #include "pcscreen.h"
+#include "foldersync.h"
 #include "gallery.h"
 #include "phoneapps.h"
 #include "phonecamera.h"
@@ -53,6 +54,7 @@ Phone::Phone(const Services &services, const Id &id, QString name, QObject *pare
     m_microphone = new PhoneCast(this, PhoneCast::Kind::Microphone);
     m_pcScreen = new PcScreen(this);
     m_apps = new PhoneApps(this);
+    m_sync = new FolderSync(this);  // before the photos: it only listens to what is meant for them
     m_photos = new Gallery(this);
 }
 
@@ -82,6 +84,7 @@ QObject *Phone::microphoneObject() const { return m_microphone; }
 QObject *Phone::pcScreenObject() const { return m_pcScreen; }
 QObject *Phone::appsObject() const { return m_apps; }
 QObject *Phone::photosObject() const { return m_photos; }
+QObject *Phone::syncObject() const { return m_sync; }
 
 void Phone::send(const QString &type, QJsonObject body, const QByteArray &blob)
 {

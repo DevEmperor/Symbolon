@@ -19,6 +19,7 @@ class Messages;
 class Notifier;
 class PcScreen;
 class Phone;
+class FolderSync;
 class Gallery;
 class PhoneApps;
 class PhoneCamera;
@@ -101,6 +102,7 @@ class Phone : public QObject {
     Q_PROPERTY(QObject *pcScreen READ pcScreenObject CONSTANT)
     Q_PROPERTY(QObject *apps READ appsObject CONSTANT)
     Q_PROPERTY(QObject *photos READ photosObject CONSTANT)
+    Q_PROPERTY(QObject *sync READ syncObject CONSTANT)
 
 public:
     Phone(const Services &services, const Id &id, QString name, QObject *parent);
@@ -129,6 +131,8 @@ public:
     QObject *pcScreenObject() const;
     QObject *appsObject() const;
     QObject *photosObject() const;
+    QObject *syncObject() const;
+    FolderSync *sync() const { return m_sync; }
 
     const Id &id() const { return m_id; }
     QString hexId() const { return toHex(m_id); }
@@ -207,6 +211,7 @@ private:
     PcScreen *m_pcScreen;
     PhoneApps *m_apps;
     Gallery *m_photos;
+    FolderSync *m_sync;
 };
 
 class Phones : public QObject {

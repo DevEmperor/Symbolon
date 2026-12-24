@@ -185,14 +185,17 @@ QString PhoneDisk::save(const QString &path, const QString &to, qint64 time, con
     return error;
 }
 
-QString PhoneDisk::write(const QString &path, qint64 size, qint64 time, const std::function<QByteArray()> &source)
+QString PhoneDisk::write(const QString &path, qint64 size, qint64 time, const std::function<QByteArray()> &source, const QJsonObject &more, QJsonObject *answered)
 {
+    QJsonObject body{{QStringLiteral("op"), QStringLiteral("write")}, {QStringLiteral("path"), path}, {QStringLiteral("size"), size}, {QStringLiteral("time"), time}};
+    for (auto it = more.begin(); it != more.end(); ++it)
+        body[it.key()] = it.value();
     const std::scoped_lock lock(m_question);
     QString error;
     const auto socket = open(error);
     if (!socket)
         return error;
-    if (!(*socket)->writeMessage({{{QStringLiteral("op"), QStringLiteral("write")}, {QStringLiteral("path"), path}, {QStringLiteral("size"), size}, {QStringLiteral("time"), time}}, {}}))
+    if (!(*socket)->writeMessage({body, {}}))
         return lost();
     for (qint64 left = size; left > 0;) {
         const QByteArray piece = source();
@@ -203,6 +206,8 @@ QString PhoneDisk::write(const QString &path, qint64 size, qint64 time, const st
     const auto answer = (*socket)->readMessage();
     if (!answer)
         return lost();
+    if (answered)
+        *answered = answer->body;
     return answer->body[QStringLiteral("ok")].toBool() ? QString() : answer->text("error");
 }
 
