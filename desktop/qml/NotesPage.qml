@@ -14,6 +14,7 @@ Item {
     property string edited      // the sheet that is being written on
     property string removed     // for a moment, it can be taken back
     property string hue: hues[0]
+    property int most: 40       // so many sheets lie there, more of them once the end comes near
 
     function put() {
         if (draft.text.trim().length === 0)
@@ -84,6 +85,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ScrollBar.vertical: Bar {}
+        onContentYChanged: if (page.most < page.list.length && contentY > contentHeight - 2 * height) page.most += 40
 
         // next to the sheets: whatever is being written is finished
         MouseArea { width: wall.width; height: Math.max(wall.height, wall.contentHeight); onClicked: wall.forceActiveFocus() }
@@ -169,7 +171,7 @@ Item {
             onWidthChanged: Qt.callLater(arrange)
             Repeater {
                 id: all
-                model: SyncedList { key: "id"; list: page.list; onListChanged: Qt.callLater(sheets.arrange) }
+                model: SyncedList { key: "id"; list: page.list.slice(0, page.most); onListChanged: Qt.callLater(sheets.arrange) }
                 Item {
                     id: sheet
                     required property var modelData

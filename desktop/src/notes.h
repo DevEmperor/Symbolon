@@ -2,6 +2,7 @@
 // and whatever was changed last wins when the two meet again.
 #pragma once
 
+#include "keptlist.h"
 #include "phones.h"
 
 #include <QHash>
@@ -50,10 +51,12 @@ private:
     void load();
     void save();
     QString file() const { return m_settings->folder() + QStringLiteral("/notes.json"); }
+    QVariantList describe() const;
 
     Settings *const m_settings;
     Phones *const m_phones;
     QHash<QString, Note> m_notes;
+    mutable KeptList m_list;
     QString m_removed;
     QTimer m_soon;
 };

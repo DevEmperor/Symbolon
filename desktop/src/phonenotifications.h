@@ -2,6 +2,7 @@
 // run at the moment, such as a delivery, a route or a download.
 #pragma once
 
+#include "keptlist.h"
 #include "phones.h"
 
 #include <QVariantMap>
@@ -51,6 +52,7 @@ private:
 
     QHash<QString, Entry> m_entries;
     QList<Entry> m_earlier;  // the latest first
+    mutable KeptList m_list, m_history;
     QVariantList m_live;
     int m_kept = 0;
 };

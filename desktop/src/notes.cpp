@@ -32,6 +32,7 @@ Notes::Notes(Settings *settings, Phones *phones, QObject *parent) : QObject(pare
     m_soon.setSingleShot(true);
     m_soon.setInterval(800);
     connect(&m_soon, &QTimer::timeout, this, &Notes::save);
+    connect(this, &Notes::changed, this, [this] { m_list.forget(); });
     load();
     // everything once, and after that only what changes
     connect(phones, &Phones::connected, this, [this](Phone *phone) { tell(phone, m_notes.keys()); });
@@ -130,7 +131,9 @@ void Notes::change(const QString &id, const std::function<void(Note &)> &how)
     emit changed();
 }
 
-QVariantList Notes::list() const
+QVariantList Notes::list() const { return m_list.get([this] { return describe(); }); }
+
+QVariantList Notes::describe() const
 {
     QStringList ids;
     for (auto it = m_notes.cbegin(); it != m_notes.cend(); ++it) {

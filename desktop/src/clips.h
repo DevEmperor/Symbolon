@@ -2,6 +2,7 @@
 // user; pictures lie in a folder beside it. What a password manager copies never gets here.
 #pragma once
 
+#include "keptlist.h"
 #include "settings.h"
 
 #include <QHash>
@@ -65,6 +66,7 @@ private:
     Settings *const m_settings;
     const std::function<void(const QString &, const QByteArray &, const QString &)> m_use;
     QList<Clip> m_clips;  // newest first
+    mutable KeptList m_list;
     QTimer m_soon;
 };
 

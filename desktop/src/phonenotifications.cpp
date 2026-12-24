@@ -14,6 +14,10 @@ namespace symbolon {
 
 PhoneNotifications::PhoneNotifications(Phone *phone) : Feature(phone)
 {
+    connect(this, &PhoneNotifications::changed, this, [this] {
+        m_list.forget();
+        m_history.forget();
+    });
     connect(m_services.settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("hiddenApps"))
             emit changed();
@@ -24,37 +28,41 @@ QString PhoneNotifications::noteOf(const QString &key) const { return QStringLit
 
 QVariantList PhoneNotifications::list() const
 {
-    const QStringList hidden = m_services.settings->list("hiddenApps");
-    QList<const Entry *> entries;
-    for (const Entry &entry : m_entries) {
-        if (!hidden.contains(entry.shown.value(QStringLiteral("app")).toString()))
-            entries.append(&entry);
-    }
-    std::ranges::sort(entries, std::greater(), &Entry::time);
-    QVariantList list;
-    for (const Entry *entry : std::as_const(entries)) {
-        QVariantMap shown = entry->shown;
-        shown[QStringLiteral("time")] = timeText(entry->time);  // today becomes yesterday
-        list.append(shown);
-    }
-    return list;
+    return m_list.get([this] {
+        const QStringList hidden = m_services.settings->list("hiddenApps");
+        QList<const Entry *> entries;
+        for (const Entry &entry : m_entries) {
+            if (!hidden.contains(entry.shown.value(QStringLiteral("app")).toString()))
+                entries.append(&entry);
+        }
+        std::ranges::sort(entries, std::greater(), &Entry::time);
+        QVariantList list;
+        for (const Entry *entry : std::as_const(entries)) {
+            QVariantMap shown = entry->shown;
+            shown[QStringLiteral("time")] = timeText(entry->time);  // today becomes yesterday
+            list.append(shown);
+        }
+        return list;
+    });
 }
 
 QVariantList PhoneNotifications::earlier() const
 {
-    const QStringList hidden = m_services.settings->list("hiddenApps");
-    const QDate today = QDate::currentDate();
-    QVariantList list;
-    for (const Entry &entry : m_earlier) {
-        if (hidden.contains(entry.shown.value(QStringLiteral("app")).toString()))
-            continue;
-        QVariantMap shown = entry.shown;
-        const QDateTime time = QDateTime::fromMSecsSinceEpoch(entry.time);
-        shown[QStringLiteral("day")] = time.date() == today ? tr("Today") : timeText(entry.time);
-        shown[QStringLiteral("clock")] = QLocale().toString(time.time(), QLocale::ShortFormat);
-        list.append(shown);
-    }
-    return list;
+    return m_history.get([this] {
+        const QStringList hidden = m_services.settings->list("hiddenApps");
+        const QDate today = QDate::currentDate();
+        QVariantList list;
+        for (const Entry &entry : m_earlier) {
+            if (hidden.contains(entry.shown.value(QStringLiteral("app")).toString()))
+                continue;
+            QVariantMap shown = entry.shown;
+            const QDateTime time = QDateTime::fromMSecsSinceEpoch(entry.time);
+            shown[QStringLiteral("day")] = time.date() == today ? tr("Today") : timeText(entry.time);
+            shown[QStringLiteral("clock")] = QLocale().toString(time.time(), QLocale::ShortFormat);
+            list.append(shown);
+        }
+        return list;
+    });
 }
 
 void PhoneNotifications::keep(const Entry &entry)

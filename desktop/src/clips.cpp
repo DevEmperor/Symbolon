@@ -53,11 +53,14 @@ Clips::Clips(Settings *settings, std::function<void(const QString &, const QByte
     m_soon.setSingleShot(true);
     m_soon.setInterval(1500);
     connect(&m_soon, &QTimer::timeout, this, &Clips::save);
+    connect(this, &Clips::changed, this, [this] { m_list.forget(); });
     connect(settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("clipHistory") && !m_settings->on("clipHistory"))
             clear();
-        else if (key == QLatin1String("clipCount"))
+        else if (key == QLatin1String("clipCount")) {
             shorten();
+            emit changed();
+        }
     });
     load();
 }
@@ -166,14 +169,16 @@ QVariantMap Clips::describe(const Clip &clip) const
 
 QVariantList Clips::list() const
 {
-    QVariantList list;
-    for (const bool pinned : {true, false}) {
-        for (const Clip &clip : m_clips) {
-            if (clip.pinned == pinned)
-                list.append(describe(clip));
+    return m_list.get([this] {
+        QVariantList list;
+        for (const bool pinned : {true, false}) {
+            for (const Clip &clip : m_clips) {
+                if (clip.pinned == pinned)
+                    list.append(describe(clip));
+            }
         }
-    }
-    return list;
+        return list;
+    });
 }
 
 QVariantMap Clips::latest() const { return m_clips.isEmpty() ? QVariantMap() : describe(m_clips.first()); }
