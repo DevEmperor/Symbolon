@@ -9,7 +9,7 @@ into [Troubleshooting](Troubleshooting).
 
 ## The phone controls the PC
 
-| | |
+| Page | What it is about |
 |---|---|
 | [Touchpad and air mouse](Touchpad-and-air-mouse) | Move the pointer by swiping or by moving the phone, and draw |
 | [Keyboard and remote](Keyboard-and-remote) | Type on the PC, turn slides, control music and volume |
@@ -20,7 +20,7 @@ into [Troubleshooting](Troubleshooting).
 
 ## The PC uses the phone
 
-| | |
+| Page | What it is about |
 |---|---|
 | [Screen of the phone](Phone-screen) | In a window, with mouse and keyboard |
 | [Apps in windows](Apps-in-windows) | Single apps of the phone in windows of their own |
@@ -32,7 +32,7 @@ into [Troubleshooting](Troubleshooting).
 
 ## Shared by both
 
-| | |
+| Page | What it is about |
 |---|---|
 | [Files](Files) | Send, look through, and use in the file manager |
 | [Synced folders](Synced-folders) | The same on both sides |

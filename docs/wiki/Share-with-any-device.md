@@ -40,7 +40,7 @@ ZIP. **Let others send** adds a button there for the way back.
 
 A firewall usually is the reason. **Let them through** on the page opens what is needed. If you want to do that yourself:
 
-| | Port |
+| Way | Port |
 |---|---|
 | Quick Share | 5353 UDP and 47821 TCP |
 | LocalSend | 53317 UDP and TCP |

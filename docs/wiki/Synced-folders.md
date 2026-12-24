@@ -9,7 +9,7 @@ folders*.
 
 Choose a folder on each side, and the direction:
 
-| | |
+| Direction | What happens |
 |---|---|
 | **To this PC** | What is new on the phone comes here. For screenshots or recordings, for example |
 | **To the phone** | What is new here goes to the phone. For music |

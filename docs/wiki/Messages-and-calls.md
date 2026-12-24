@@ -34,7 +34,7 @@ The page *Calls* has the list of calls and a field for a name or a number. **Cal
 
 *Settings*, *Copies of the phone* saves your contacts, messages and calls as files on the PC, each time you press the button.
 
-| | |
+| Copy of | File |
 |---|---|
 | Contacts | One `.vcf` file that every address book can read |
 | Messages | All text messages without pictures, as an XML file |

@@ -48,9 +48,8 @@ connect them: lock the PC when the phone is away, or pause the music when it rin
 **Others can take part too.** The PC exchanges files with Android phones through Quick Share, with iPhones, Windows and Macs through LocalSend,
 and with everything that has a browser.
 
-| | |
-|:---:|:---:|
 | ![Photos of the phone on the PC](docs/pictures/pc-photos.webp) | ![Messages](docs/pictures/pc-messages.webp) |
+|:---:|:---:|
 | The photos of the phone | SMS and MMS |
 | ![The living screen of the phone](docs/pictures/pc-phone-live.webp) | ![Devices nearby](docs/pictures/pc-share.webp) |
 | The screen of the phone | Files for any device |
@@ -106,7 +105,7 @@ weakness, please report it [privately](.github/SECURITY.md).
 
 ## What works where
 
-| | |
+| System | State |
 |---|---|
 | KDE Plasma 6 with Wayland | Developed and tested here |
 | Other desktops | The pointer, typing, files, notifications and music work everywhere. Showing the screen of the PC needs a desktop with the ScreenCast portal, which GNOME, Sway, Hyprland and others have |
@@ -139,7 +138,7 @@ This needs Qt 6 (Quick, SVG, DBus and WaylandClient), OpenSSL, libxkbcommon, Way
 cd android && ./gradlew assembleDebug testDebugUnitTest
 ```
 
-| | |
+| Folder | What is in it |
 |---|---|
 | `desktop/src` | The PC program in C++. Everything that only exists on Linux is in `platform/linux` |
 | `desktop/qml` | Its window |

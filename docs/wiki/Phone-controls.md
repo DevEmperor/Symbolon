@@ -7,7 +7,7 @@ The card *Phone controls* on the start page of the PC switches things on the pho
 <img src="pictures/pc-panel.webp" width="260" alt="The small panel at the tray">
 </p>
 
-| | What it needs |
+| Switch | What it needs |
 |---|---|
 | Ringer: sound, vibrate, silent | Permission *Do not disturb* for silent |
 | Do not disturb | Permission *Do not disturb* |

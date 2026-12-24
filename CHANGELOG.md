@@ -6,7 +6,7 @@ What changes for the people who use Symbolon. The first list of each version is 
 
 The first public version.
 
-- Phone and PC look for new versions here once a day, and install them after you agree
+- Phone and PC look for new versions at GitHub once a day, and install them after you agree
 - The PC program is a single file that runs on nearly every Linux
 - Album covers are only fetched over an encrypted connection
 

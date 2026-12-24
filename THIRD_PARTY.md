@@ -5,7 +5,7 @@ of many others. Thank you.
 
 ## Both programs
 
-| | |
+| Work | Use and licence |
 |---|---|
 | [Commissioner](https://github.com/kosbarts/Commissioner) by Kostas Bartsokas | The font of both programs, SIL Open Font License 1.1. `design/make_font.py` made it smaller, and `design/fonts/OFL.txt` is the licence |
 
@@ -13,7 +13,7 @@ The icons and the drawings in both programs are our own, see `design/make_icons.
 
 ## The app
 
-| | |
+| Work | Use and licence |
 |---|---|
 | [AndroidX, Jetpack Compose and Material 3](https://developer.android.com/jetpack/androidx) | Apache License 2.0 |
 | [Kotlin and its coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Apache License 2.0 |
