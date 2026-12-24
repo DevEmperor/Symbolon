@@ -44,6 +44,7 @@ enum PhoneEvent : uint8_t {
     EvErase = 4,
     EvAction = 5,
     EvPen = 6,
+    EvPad = 7,
 };
 
 enum PenFlag : uint8_t {
@@ -55,6 +56,7 @@ enum PenFlag : uint8_t {
 
 enum PcEvent : uint8_t {
     PcInfo = 1,
+    PcRumble = 2,
 };
 
 enum DataFlag : uint8_t {

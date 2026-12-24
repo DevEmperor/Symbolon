@@ -125,10 +125,12 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     setup.devices = m_store.devices;
     if (m_options.port)
         setup.port = m_options.port;
-    if (m_options.logPath.isEmpty())
+    if (m_options.logPath.isEmpty() || qEnvironmentVariableIsSet("SYMBOLON_TEST_INPUT"))
         setup.output = std::make_unique<UinputOutput>();
     else
         setup.output = std::make_unique<LogOutput>(m_options.logPath.toStdString());
+    if (!m_options.logPath.isEmpty())
+        setup.padStays = 2'000'000;
     m_engine = std::make_unique<Engine>(std::move(setup));
     m_desktop = std::make_unique<Desktop>(m_engine.get(), !m_options.logPath.isEmpty());
 

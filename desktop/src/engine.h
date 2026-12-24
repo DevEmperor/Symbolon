@@ -34,6 +34,7 @@ public:
         std::vector<Device> devices;
         std::unique_ptr<Output> output;
         uint16_t port = kPort;
+        int64_t padStays = 60'000'000;   // µs without a word of the phone; a game stops when its controller is gone
     };
 
     explicit Engine(Setup setup, QObject *parent = nullptr);
@@ -186,6 +187,8 @@ private:
     void applyKey(uint16_t code, bool down);
     void applyButton(int button, bool down);
     void releaseAll();
+    void setPad(const Pad &pad);
+    void rumble();
     void movePointer(const Motion &to);
 
     void queueOwnEvent(uint8_t type, Bytes payload);
@@ -230,6 +233,8 @@ private:
     std::vector<uint16_t> m_keysDown;
     std::vector<int> m_buttonsDown;
     bool m_penNear = false;
+    std::optional<Pad> m_pad;         // the controller that is plugged in
+    int64_t m_padHeard = 0;
     double m_nudgeX = 0;
     double m_nudgeY = 0;
     bool m_zooming = false;           // Ctrl is held for zooming

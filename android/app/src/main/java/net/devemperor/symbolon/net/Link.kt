@@ -13,6 +13,7 @@ import kotlin.concurrent.withLock
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import net.devemperor.symbolon.core.PadState
 import net.devemperor.symbolon.core.PointerSink
 
 /** A PC this phone is paired with. [macs] are the numbers of its network cards, to wake it. */
@@ -34,6 +35,9 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
         /** The PC was found under a new address. */
         fun moved(pc: Pc)
+
+        /** A game shakes the controller: its two motors from 0 to 65535. */
+        fun rumble(strong: Int, weak: Int, milliseconds: Int)
     }
 
     private class Event(val id: Int, val time: Long, val x: Int, val y: Int, val type: Int, val payload: ByteArray)
@@ -152,6 +156,17 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         val payload = ByteBuffer.allocate(7)
         for (value in listOf(x, y, pressure)) payload.putShort(part(value).toShort())
         event(Wire.EVENT_PEN, payload.put(state.toByte()).array())
+    }
+
+    /** The game controller, always all of it. */
+    fun pad(state: PadState) {
+        hold(PAD, state != PadState())
+        event(Wire.EVENT_PAD, state.toBytes())
+    }
+
+    fun unplugPad() {
+        hold(PAD, false)
+        event(Wire.EVENT_PAD, ByteArray(0))
     }
 
     fun erase(count: Int) = event(Wire.EVENT_ERASE, byteArrayOf((count shr 8).toByte(), count.toByte()))
@@ -428,7 +443,11 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                 answerWaiting = true
                 if (id != confirmed + 1) return@repeat
                 confirmed = id
-                if (type == Wire.PC_INFO) scale = (payload.getShort().toInt() and 0xffff).coerceIn(640, 8000) / 1920.0
+                fun number() = payload.getShort().toInt() and 0xffff
+                when (type) {
+                    Wire.PC_INFO -> scale = number().coerceIn(640, 8000) / 1920.0
+                    Wire.PC_RUMBLE -> listener.rumble(number(), number(), number())
+                }
             }
             if (answerWaiting || eventsWaiting) work.signal()
         }
@@ -436,6 +455,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
     companion object {
         private const val TAG = "Symbolon"
+        private const val PAD = 5000                // among what is held, beside buttons and keys
         private const val MOTION_PAUSE = 5_000L
         private const val REPEAT = 20_000L
         private const val GONE_AFTER = 2_500_000L

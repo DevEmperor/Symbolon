@@ -43,6 +43,7 @@ object Wire {
     const val EVENT_ERASE = 4
     const val EVENT_ACTION = 5
     const val EVENT_PEN = 6
+    const val EVENT_PAD = 7
 
     const val PEN_NEAR = 1
     const val PEN_DOWN = 2
@@ -50,6 +51,7 @@ object Wire {
     const val PEN_ERASER = 8
 
     const val PC_INFO = 1
+    const val PC_RUMBLE = 2
 
     const val FLAG_HELD = 1
     const val FLAG_PAUSED = 1

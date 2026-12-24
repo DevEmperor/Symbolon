@@ -260,6 +260,12 @@
     <string name="tablet_more">Draw on the PC with a pen or a finger</string>
     <string name="tablet_hint">This area is the screen of the PC</string>
     <string name="tablet_close">Close the drawing tablet</string>
+    <string name="gamepad">Game controller</string>
+    <string name="gamepad_more">Sticks and buttons for PC games</string>
+    <string name="gamepad_close">Put the controller away</string>
+    <string name="gamepad_real">It is connected to this phone, and the PC gets everything it does</string>
+    <string name="gamepad_both">Show the buttons as well</string>
+    <string name="tool_gamepad">Controller</string>
     <!-- notes -->
     <string name="notes">Notes</string>
     <string name="notes_more">The same on phone and PC</string>

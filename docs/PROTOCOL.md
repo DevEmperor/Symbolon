@@ -88,6 +88,7 @@ it presses the button.
 | 4 ERASE | number of backspaces u16 |
 | 5 ACTION | 1 desktop left, 2 desktop right, 3 overview, 4 show desktop, 5 lock |
 | 6 PEN | x u16, y u16 (0 to 65535 across the screen), pressure u16, state (1 near, 2 touches, 4 button, 8 eraser, 0 gone) |
+| 7 PAD | the whole game controller: buttons u16 (from the lowest bit: A, B, X, Y, left and right shoulder, back, start, guide, left and right stick, up, down, left, right), left stick x y i16, right stick x y i16 (down is positive), left and right trigger u8. Empty: it is put away. Repeated every 10 seconds while it is in use, since the PC unplugs a controller it has not heard of for a minute |
 
 ### DATA PC → phone
 
@@ -102,6 +103,7 @@ events   count × { id u32, type u8, length u16, payload }
 | Event | Payload |
 |---|---|
 | 1 INFO | screen width u16, height u16 (logical pixels), string name |
+| 2 RUMBLE | what a game does with the controller: strong motor u16, weak motor u16, milliseconds u16. All zero: be still |
 
 ### Timing
 

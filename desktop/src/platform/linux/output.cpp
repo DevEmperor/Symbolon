@@ -17,6 +17,8 @@ namespace symbolon {
 
 namespace {
 constexpr uint16_t kButtons[] = {BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA};
+// in the order of Pad::buttons; the cross comes after them and is an axis
+constexpr uint16_t kPadButtons[] = {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TL, BTN_TR, BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL, BTN_THUMBR};
 
 bool create(int fd, const char *name, uint16_t product)
 {
@@ -46,6 +48,7 @@ std::string eventNode(int fd)
 
 UinputOutput::~UinputOutput()
 {
+    unplugPad();
     for (const int fd : {m_mouse, m_keyboard, m_tablet}) {
         if (fd >= 0) {
             ioctl(fd, UI_DEV_DESTROY);
@@ -209,6 +212,118 @@ void UinputOutput::pen(uint16_t x, uint16_t y, uint16_t pressure, uint8_t flags)
     m_pen = flags;
 }
 
+// Games know controllers by their numbers. With those of the most common one, every game finds its buttons.
+bool UinputOutput::openPad()
+{
+    if (m_pad >= 0 || m_padFailed)
+        return m_pad >= 0;
+    m_pad = ::open("/dev/uinput", O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    ioctl(m_pad, UI_SET_EVBIT, EV_KEY);
+    for (const uint16_t button : kPadButtons)
+        ioctl(m_pad, UI_SET_KEYBIT, button);
+    ioctl(m_pad, UI_SET_EVBIT, EV_ABS);
+    const auto axis = [this](uint16_t code, int from, int to, int fuzz, int flat) {
+        uinput_abs_setup setup{};
+        setup.code = code;
+        setup.absinfo.minimum = from;
+        setup.absinfo.maximum = to;
+        setup.absinfo.fuzz = fuzz;
+        setup.absinfo.flat = flat;
+        ioctl(m_pad, UI_SET_ABSBIT, code);
+        ioctl(m_pad, UI_ABS_SETUP, &setup);
+    };
+    for (const uint16_t stick : {ABS_X, ABS_Y, ABS_RX, ABS_RY})
+        axis(stick, -32768, 32767, 16, 128);
+    axis(ABS_Z, 0, 255, 0, 0);
+    axis(ABS_RZ, 0, 255, 0, 0);
+    axis(ABS_HAT0X, -1, 1, 0, 0);
+    axis(ABS_HAT0Y, -1, 1, 0, 0);
+    ioctl(m_pad, UI_SET_EVBIT, EV_FF);
+    ioctl(m_pad, UI_SET_FFBIT, FF_RUMBLE);
+    ioctl(m_pad, UI_SET_FFBIT, FF_GAIN);
+    uinput_setup setup{};
+    setup.id = {BUS_USB, 0x045e, 0x028e, 0x0110};
+    setup.ff_effects_max = 16;
+    std::strncpy(setup.name, "Symbolon Controller", UINPUT_MAX_NAME_SIZE - 1);
+    if (ioctl(m_pad, UI_DEV_SETUP, &setup) != 0 || ioctl(m_pad, UI_DEV_CREATE) != 0) {
+        if (m_pad >= 0)
+            close(m_pad);
+        m_pad = -1;
+        m_padFailed = true;
+    }
+    return m_pad >= 0;
+}
+
+void UinputOutput::pad(const Pad &state)
+{
+    if (!openPad())
+        return;
+    const auto pressed = [&state](int number) { return state.buttons >> number & 1; };
+    for (size_t i = 0; i < std::size(kPadButtons); ++i)
+        send(m_pad, EV_KEY, kPadButtons[i], pressed(static_cast<int>(i)));
+    send(m_pad, EV_ABS, ABS_X, state.leftX);
+    send(m_pad, EV_ABS, ABS_Y, state.leftY);
+    send(m_pad, EV_ABS, ABS_RX, state.rightX);
+    send(m_pad, EV_ABS, ABS_RY, state.rightY);
+    send(m_pad, EV_ABS, ABS_Z, state.leftTrigger);
+    send(m_pad, EV_ABS, ABS_RZ, state.rightTrigger);
+    send(m_pad, EV_ABS, ABS_HAT0Y, pressed(12) - pressed(11));
+    send(m_pad, EV_ABS, ABS_HAT0X, pressed(14) - pressed(13));
+    // the kernel leaves out what has not changed
+    sync(m_pad);
+}
+
+void UinputOutput::unplugPad()
+{
+    m_effects.clear();
+    m_padFailed = false;
+    if (m_pad < 0)
+        return;
+    ioctl(m_pad, UI_DEV_DESTROY);
+    close(m_pad);
+    m_pad = -1;
+}
+
+std::optional<Rumble> UinputOutput::readPad()
+{
+    std::optional<Rumble> now;
+    input_event event{};
+    while (m_pad >= 0 && read(m_pad, &event, sizeof event) == sizeof event) {
+        if (event.type == EV_UINPUT && event.code == UI_FF_UPLOAD) {
+            // the game waits until this is answered
+            uinput_ff_upload upload{};
+            upload.request_id = event.value;
+            if (ioctl(m_pad, UI_BEGIN_FF_UPLOAD, &upload) < 0)
+                continue;
+            if (upload.effect.type == FF_RUMBLE) {
+                const uint16_t length = upload.effect.replay.length;
+                m_effects[upload.effect.id] = {upload.effect.u.rumble.strong_magnitude, upload.effect.u.rumble.weak_magnitude, length ? length : uint16_t(5000)};
+            }
+            upload.retval = upload.effect.type == FF_RUMBLE ? 0 : -EINVAL;
+            ioctl(m_pad, UI_END_FF_UPLOAD, &upload);
+        } else if (event.type == EV_UINPUT && event.code == UI_FF_ERASE) {
+            uinput_ff_erase erase{};
+            erase.request_id = event.value;
+            if (ioctl(m_pad, UI_BEGIN_FF_ERASE, &erase) < 0)
+                continue;
+            m_effects.erase(static_cast<int>(erase.effect_id));
+            erase.retval = 0;
+            ioctl(m_pad, UI_END_FF_ERASE, &erase);
+        } else if (event.type == EV_FF && event.code == FF_GAIN) {
+            m_gain = std::clamp(event.value, 0, 0xffff);
+        } else if (event.type == EV_FF) {
+            const auto effect = m_effects.find(event.code);
+            if (event.value == 0 || effect == m_effects.end()) {
+                now = Rumble{};
+            } else {
+                const auto part = [this](uint16_t value) { return static_cast<uint16_t>(int64_t(value) * m_gain / 0xffff); };
+                now = Rumble{part(effect->second.strong), part(effect->second.weak), effect->second.milliseconds};
+            }
+        }
+    }
+    return now;
+}
+
 bool UinputOutput::capsLock()
 {
     // The desktop reports the lights of the keyboard back to the device.
@@ -263,6 +378,8 @@ void LogOutput::wheel(int vertical, int horizontal)
 void LogOutput::button(int index, bool down) { std::fprintf(m_file, "%.6f button %d %d\n", seconds(), index, down); }
 void LogOutput::key(uint16_t code, bool down) { std::fprintf(m_file, "%.6f key %d %d\n", seconds(), code, down); }
 void LogOutput::pen(uint16_t x, uint16_t y, uint16_t pressure, uint8_t flags) { std::fprintf(m_file, "%.6f pen %d %d %d %d\n", seconds(), x, y, pressure, flags); }
+void LogOutput::pad(const Pad &p) { std::fprintf(m_file, "%.6f pad %d %d %d %d %d %d %d\n", seconds(), p.buttons, p.leftX, p.leftY, p.rightX, p.rightY, p.leftTrigger, p.rightTrigger); }
+void LogOutput::unplugPad() { std::fprintf(m_file, "%.6f unplug pad\n", seconds()); }
 void LogOutput::note(const std::string &text)
 {
     std::string error;

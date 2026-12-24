@@ -302,10 +302,20 @@ void Engine::run()
             wait = 250 * kMs;
         }
 
-        pollfd fds[] = {{m_socket, POLLIN, 0}, {m_event, POLLIN, 0}};
+        if (m_pad && wait < 0)
+            wait = 1000 * kMs;
+
+        // poll() skips what is -1
+        pollfd fds[] = {{m_socket, POLLIN, 0}, {m_event, POLLIN, 0}, {m_output->padEvents(), POLLIN, 0}};
         timespec timeout{wait / 1'000'000, (wait % 1'000'000) * 1000};
-        ppoll(fds, 2, wait < 0 ? nullptr : &timeout, nullptr);
+        ppoll(fds, 3, wait < 0 ? nullptr : &timeout, nullptr);
         now = clockUs();
+        if (fds[2].revents & POLLIN)
+            rumble();
+        if (m_pad && now - m_padHeard > m_setup.padStays) {
+            m_output->unplugPad();
+            m_pad.reset();
+        }
 
         if (fds[1].revents & POLLIN) {
             uint64_t count = 0;
@@ -334,7 +344,7 @@ void Engine::run()
 
         if (m_session) {
             const int64_t silence = now - m_session->lastHeard;
-            if (silence > kLetGoAfter && (!m_keysDown.empty() || !m_buttonsDown.empty() || m_penNear))
+            if (silence > kLetGoAfter && (!m_keysDown.empty() || !m_buttonsDown.empty() || m_penNear || (m_pad && *m_pad != Pad{})))
                 releaseAll();
             if (silence > kGoneAfter)
                 endSession(false);
@@ -752,6 +762,27 @@ void Engine::handleEvent(uint8_t type, View payload, double x, double y)
         }
         break;
     }
+    case EvPad: {
+        if (!m_outputOpen)
+            break;
+        if (payload.empty()) {
+            // put away
+            if (m_pad)
+                m_output->unplugPad();
+            m_pad.reset();
+            break;
+        }
+        Pad pad;
+        pad.buttons = r.u16();
+        for (int16_t *stick : {&pad.leftX, &pad.leftY, &pad.rightX, &pad.rightY})
+            *stick = static_cast<int16_t>(r.u16());
+        pad.leftTrigger = r.u8();
+        pad.rightTrigger = r.u8();
+        m_padHeard = clockUs();
+        if (r.ok)
+            setPad(pad);
+        break;
+    }
     default:
         // from a newer app
         break;
@@ -923,6 +954,29 @@ void Engine::releaseAll()
         applyKey(m_keysDown.back(), false);
     if (std::exchange(m_penNear, false) && m_outputOpen)
         m_output->pen(0, 0, 0, 0);
+    if (m_pad)
+        setPad({});
+}
+
+void Engine::setPad(const Pad &pad)
+{
+    if (m_pad == pad)
+        return;
+    m_pad = pad;
+    if (m_outputOpen)
+        m_output->pad(pad);
+}
+
+// A game shakes the controller: the phone in the hand vibrates.
+void Engine::rumble()
+{
+    const auto now = m_output->readPad();
+    if (!now || !m_session)
+        return;
+    Writer w;
+    w.u16(now->strong).u16(now->weak).u16(now->milliseconds);
+    queueOwnEvent(PcRumble, std::move(w.data));
+    sendData(clockUs());
 }
 
 void Engine::movePointer(const Motion &to)

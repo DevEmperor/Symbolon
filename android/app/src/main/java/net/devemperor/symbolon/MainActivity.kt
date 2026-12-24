@@ -1,5 +1,6 @@
 package net.devemperor.symbolon
 
+import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -7,6 +8,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -42,6 +44,8 @@ import net.devemperor.symbolon.ui.CommandScreen
 import net.devemperor.symbolon.ui.ConnectScreen
 import net.devemperor.symbolon.ui.ConnectionSettings
 import net.devemperor.symbolon.ui.ControlPadView
+import net.devemperor.symbolon.ui.GamePadScreen
+import net.devemperor.symbolon.ui.GamePadView
 import net.devemperor.symbolon.ui.GesturesScreen
 import net.devemperor.symbolon.ui.LockScreen
 import net.devemperor.symbolon.ui.LockSettings
@@ -72,6 +76,9 @@ class MainActivity : ComponentActivity() {
     /** The surface on the screen, so that the volume keys click through it. */
     var pad: ControlPadView? = null
 
+    /** The one for games, so that a real controller goes through it as well. */
+    private var gamepad: GamePadView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) follow(intent)
@@ -93,8 +100,14 @@ class MainActivity : ComponentActivity() {
             }
             // while the phone is waved about as an air mouse, the screen must not turn
             val waving = state.open && (state.screen == Screen.MAIN && state.tab == Tab.AIR || state.screen == Screen.SET_AIR)
-            LaunchedEffect(waving) {
-                requestedOrientation = if (waving) ActivityInfo.SCREEN_ORIENTATION_LOCKED else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val playing = state.open && state.screen == Screen.GAMEPAD
+            LaunchedEffect(waving, playing) {
+                requestedOrientation = when {
+                    waving -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                    // held with both hands, whatever the phone thinks about turning
+                    playing -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
             }
             // a page stays where it was scrolled to while the pages below it are open, and is forgotten after that
             val pages = rememberSaveableStateHolder()
@@ -118,6 +131,7 @@ class MainActivity : ComponentActivity() {
                         Screen.COMMAND -> CommandScreen(model, state)
                         Screen.TERMINAL -> TerminalScreen(model, state)
                         Screen.TABLET -> TabletScreen(model, state)
+                        Screen.GAMEPAD -> GamePadScreen(model, state) { gamepad = it }
                         Screen.PC_SCREEN -> PcScreenPage(model, state)
                         Screen.CAMERA -> CameraPage(model, state)
                         Screen.NOTES -> NotesScreen(model)
@@ -245,6 +259,12 @@ class MainActivity : ComponentActivity() {
         else model.link.key(if (up) Keys.VOLUME_UP else Keys.VOLUME_DOWN, down)
         return true
     }
+
+    // before anything else, or Android would go back with one button and move the focus with another
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent) = gamepad?.key(event) == true || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent) = gamepad?.motion(event) == true || super.dispatchGenericMotionEvent(event)
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent) =
         volumeKey(keyCode, true, event.repeatCount > 0) || super.onKeyDown(keyCode, event)

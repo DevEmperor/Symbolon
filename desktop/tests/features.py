@@ -8,6 +8,7 @@
 import base64
 import datetime
 import functools
+import fcntl
 import glob
 import hashlib
 import http.client
@@ -27,8 +28,8 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules", "terminal_commands", "connection_check"]
-IN_VM = ["device_camera"]  # these need tests/vm.sh
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules", "terminal_commands", "connection_check", "pad"]
+IN_VM = ["device_camera", "device_pad"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
     os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * (GROUPS + IN_VM).index(sys.argv[2])))
@@ -1297,6 +1298,101 @@ def pen(pc, phone, desktop):
     expect(lines == [["100", "200", "0", "1"], ["110", "210", "30000", "3"], ["120", "220", "65535", "3"], ["120", "220", "0", "0"]], f"in order: {lines}")
 
 
+def pad_state(buttons=0, left=(0, 0), right=(0, 0), triggers=(0, 0)):
+    return struct.pack(">H4h2B", buttons, *left, *right, *triggers)
+
+
+def pad(pc, phone, desktop):
+    """The phone as a game controller."""
+    identity = phone.identity
+    expect(identity.connect(), "it uses the fast connection")
+
+    def say(payload):
+        identity.event(7, payload)
+        identity.deliver()
+
+    seen = lambda: [line.split(" ", 1)[1] for line in pc.lines() if " pad" in line]
+    for state in (pad_state(), pad_state(), pad_state(1), pad_state(0b100000000001, (-32768, 32767), (100, -100), (255, 0))):
+        say(state)
+    expect(until(lambda: len(seen()) == 3), "what does not change is not repeated")
+    expect(seen() == ["pad 0 0 0 0 0 0 0", "pad 1 0 0 0 0 0 0", "pad 2049 -32768 32767 100 -100 255 0"], f"in order: {seen()}")
+    time.sleep(1.8)
+    expect(seen()[-1] == "pad 0 0 0 0 0 0 0", "everything is let go when the phone falls silent")
+    expect(until(lambda: seen()[-1] == "unplug pad"), "and the controller goes away after a while")
+    expect(identity.connect(), "again")
+    say(pad_state(2))
+    expect(until(lambda: seen()[-1] == "pad 2 0 0 0 0 0 0"), "it comes back")
+    say(b"")
+    expect(until(lambda: seen()[-1] == "unplug pad"), "and can be put away")
+    say(b"")
+    say(b"\x00\x01")
+    say(b"\xff" * 40)
+    expect(pc.command("status")[0] == 0, "nonsense does no harm")
+
+
+def device_pad(pc, phone, desktop):
+    """The real device of the kernel, with a game that lets it shake. tests/vm.sh python3 tests/features.py build/symbolon device_pad"""
+    if socket.gethostname() != "(none)" and os.path.exists("/home"):
+        sys.exit("This one runs in tests/vm.sh")
+    identity = phone.identity
+    expect(identity.connect(), "connected")
+
+    def say(payload):
+        identity.event(7, payload)
+        identity.deliver()
+
+    say(pad_state())
+    find = lambda: next((path for path in glob.glob("/sys/class/input/event*/device/name") if open(path).read().strip() == "Symbolon Controller"), None)
+    path = until(find)
+    expect(path, "there is a controller")
+    ids = [open(os.path.join(os.path.dirname(path), "id", part)).read().strip() for part in ("vendor", "product")]
+    expect(ids == ["045e", "028e"], f"that games know: {ids}")
+    game = os.open("/dev/input/" + path.split("/")[4], os.O_RDWR | os.O_NONBLOCK)
+
+    def events():
+        found = []
+        while True:
+            try:
+                data = os.read(game, 24 * 64)
+            except BlockingIOError:
+                return found
+            found += [struct.unpack("llHHi", data[i:i + 24])[2:] for i in range(0, len(data), 24)]
+
+    say(pad_state(0b0100000000000001, (-32768, 32767), (12000, -12000), (255, 7)))
+    time.sleep(0.2)
+    got = set(events())
+    for what in ((1, 0x130, 1), (3, 0, -32768), (3, 1, 32767), (3, 3, 12000), (3, 4, -12000), (3, 2, 255), (3, 5, 7), (3, 16, 1)):
+        expect(what in got, f"the game sees {what}")
+    say(pad_state(0b0000100000000000))
+    time.sleep(0.2)
+    got = set(events())
+    expect((3, 17, -1) in got and (3, 16, 0) in got and (1, 0x130, 0) in got and (3, 0, 0) in got, "the cross and letting go")
+
+    # struct ff_effect: type, id, direction, trigger (button, interval), replay (length, delay), then the union at 16
+    effect = bytearray(struct.pack("HhHHHHH", 0x50, -1, 0, 0, 0, 400, 0).ljust(48, b"\0"))
+    struct.pack_into("HH", effect, 16, 0xc000, 0x4000)
+    began = time.monotonic()
+    fcntl.ioctl(game, 0x40304580, effect, True)
+    number = struct.unpack_from("h", effect, 2)[0]
+    expect(number >= 0 and time.monotonic() - began < 1, "a game prepares an effect without waiting")
+
+    def shaken():
+        identity.send()
+        identity.receive(0.05)
+        return [struct.unpack(">HHH", payload) for kind, payload in identity.received if kind == 2]
+
+    os.write(game, struct.pack("llHHi", 0, 0, 0x15, number, 1))
+    told = until(shaken, 2)
+    expect(told and told[-1] == (0xc000, 0x4000, 400), f"the phone shakes: {told}")
+    os.write(game, struct.pack("llHHi", 0, 0, 0x15, number, 0))
+    told = until(lambda: len(r := shaken()) > 1 and r, 2)
+    expect(told and told[-1] == (0, 0, 0), "and stops")
+    fcntl.ioctl(game, 0x40044581, number)
+    os.close(game)
+    say(b"")
+    expect(until(lambda: not find()), "it can be put away")
+
+
 def pc_notifications(pc, phone, desktop):
     def show(app, title, text, hints=None, replaces=0):
         # as any other program would do it
@@ -2281,9 +2377,10 @@ def main():
         pc.env["HOME"] = os.path.realpath(pc.folder + "/home")
         pc.env["SHELL"] = "/bin/sh"
         pc.start()
-    if group == "device_camera":
+    if group in IN_VM:
         pc.stop()
-        pc.env["SYMBOLON_TEST_CAMERA"] = "1"
+        subprocess.run(["modprobe", "-a", "uinput", "evdev"], stderr=subprocess.DEVNULL)
+        pc.env["SYMBOLON_TEST_CAMERA" if group == "device_camera" else "SYMBOLON_TEST_INPUT"] = "1"
         pc.start()
     sound = []
     if group == "virtual_camera":

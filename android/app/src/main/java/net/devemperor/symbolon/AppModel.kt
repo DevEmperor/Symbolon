@@ -35,6 +35,7 @@ enum class Screen(val parent: Screen? = null) {
     COMMAND(MAIN),
     TERMINAL(MAIN),
     TABLET(MAIN),
+    GAMEPAD(MAIN),
     PC_SCREEN(MAIN),
     /** This phone as the camera of the PC. */
     CAMERA(MAIN),
@@ -81,7 +82,7 @@ data class UiState(
     val pc get() = pcs.firstOrNull()
 
     /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
-    val steering get() = open && (screen == Screen.TABLET || screen == Screen.PC_SCREEN || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
+    val steering get() = open && (screen == Screen.TABLET || screen == Screen.GAMEPAD || screen == Screen.PC_SCREEN || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
     val stayOn get() = steering || open && (screen == Screen.MAIN && tab == Tab.REMOTE || screen == Screen.TERMINAL)
     /** Whether there is something to go back to inside the app. */
     val canGoBack get() = open && (keyboard || pc != null && (screen.parent != null || tab != Tab.HOME))
@@ -210,6 +211,13 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         if (now - shownRoundTrip < 700_000 && state.value.roundTrip != null) return
         shownRoundTrip = now
         mutableState.update { it.copy(roundTrip = smoothRoundTrip.toInt().coerceAtLeast(1)) }
+    }
+
+    /** The game controller on the screen, while there is one. */
+    @Volatile var onRumble: ((Int, Int, Int) -> Unit)? = null
+
+    override fun rumble(strong: Int, weak: Int, milliseconds: Int) {
+        onRumble?.invoke(strong, weak, milliseconds)
     }
 
     override fun paused(paused: Boolean) {
