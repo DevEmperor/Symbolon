@@ -22,6 +22,7 @@ public:
     void begin();
     // Pauses what is playing during a call of this phone, and goes on with it when no phone is in a call any more.
     void hold(const QString &phone, bool on);
+    void pause();
 
     QVariantMap now() const { return m_now; }
     // play-pause, next, previous

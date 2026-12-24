@@ -13,6 +13,9 @@ public:
     void begin();
     // What is possible and allowed, separated by spaces: "sleep restart shutdown screen-off unlock"
     QString abilities() const;
+    bool can(const QString &action) const { return m_can.contains(action); }
+    // Whoever calls this has made sure that it may be done.
+    void act(const QString &action);
     // Keeps the screen from going dark while the phone steers, if that is switched on.
     void setSteering(bool steering);
     bool awake() const { return m_inhibition != 0; }
@@ -21,7 +24,6 @@ signals:
     void changed();
 
 private:
-    void act(const QString &action);
     void ask(const QString &method, const QString &ability);
     void adjustAwake();
     void logind(const QString &method, const QVariantList &arguments);

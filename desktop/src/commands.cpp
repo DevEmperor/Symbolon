@@ -176,9 +176,9 @@ void Commands::move(const QString &id, int by)
     tellAll();
 }
 
-void Commands::start(const QString &id)
+void Commands::start(const QString &id, bool toggle)
 {
-    if (m_running.contains(id))
+    if (toggle && m_running.contains(id))
         stop(id);
     else
         run(nullptr, id);

@@ -1,6 +1,7 @@
 #include "sound.h"
 
 #include <QJsonArray>
+#include <QProcess>
 
 #include <pulse/pulseaudio.h>
 
@@ -49,6 +50,15 @@ Sound::Sound(const Services &services, Phones *phones, QObject *parent) : QObjec
 }
 
 Sound::~Sound() { stop(); }
+
+void Sound::mute()
+{
+    if (m_services.dryRun)
+        return m_services.note(QStringLiteral("mute"));
+    // also works while no phone is there and nobody talks to the sound server
+    if (!QProcess::startDetached(QStringLiteral("pactl"), {QStringLiteral("set-sink-mute"), QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("1")}))
+        QProcess::startDetached(QStringLiteral("wpctl"), {QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("1")});
+}
 
 void Sound::start()
 {

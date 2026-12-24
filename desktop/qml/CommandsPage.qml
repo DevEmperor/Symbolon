@@ -4,6 +4,8 @@ import QtQuick.Controls.Basic
 // Commands of this PC as a board of keys. The phone shows the same board; a tap there runs the command here.
 Item {
     id: page
+    readonly property bool automatic: app.page === "commands/rules"
+    readonly property bool writes: automatic && byItself.item !== null && byItself.item.draft !== null
     readonly property var list: settings.commands
     readonly property var hues: ["rose", "amber", "moss", "petrol", "blue", "violet"]
     readonly property var signs: ["command", "terminal", "power", "lock", "moon", "sun", "music", "volume", "muted", "mic", "monitor", "camera", "home", "folder", "file", "archive",
@@ -33,11 +35,24 @@ Item {
         id: head
         width: parent.width
         title: "Commands"
-        TextButton { visible: page.list.length > 0; implicitHeight: 34; text: "Add"; iconName: "plus"; onClicked: page.edit(null) }
+        TextButton { visible: page.automatic ? !page.writes : page.list.length > 0; implicitHeight: 34; text: "Add"; iconName: "plus"; onClicked: page.automatic ? byItself.item.open(null) : page.edit(null) }
+    }
+    Choice {
+        id: tabs
+        anchors { left: parent.left; leftMargin: 26; top: head.bottom }
+        options: [{ id: false, text: "Commands" }, { id: true, text: "Rules" }]
+        chosen: page.automatic
+        onPicked: id => app.page = id ? "commands/rules" : "commands"
+    }
+    Loader {
+        id: byItself
+        active: page.automatic
+        anchors { fill: parent; topMargin: head.height + 50 }
+        source: active ? "RulesPage.qml" : ""
     }
 
     Column {
-        visible: page.list.length === 0
+        visible: !page.automatic && page.list.length === 0
         y: page.height * 0.2
         width: parent.width
         spacing: 26
@@ -62,8 +77,8 @@ Item {
 
     GridView {
         id: board
-        visible: page.list.length > 0
-        anchors { left: parent.left; leftMargin: 20; right: parent.right; rightMargin: 14; top: head.bottom; topMargin: 4; bottom: output.visible ? output.top : parent.bottom }
+        visible: !page.automatic && page.list.length > 0
+        anchors { left: parent.left; leftMargin: 20; right: parent.right; rightMargin: 14; top: tabs.bottom; topMargin: 8; bottom: output.visible ? output.top : parent.bottom }
         clip: true
         readonly property int across: Math.max(2, Math.floor(width / 190))
         cellWidth: width / across
@@ -136,7 +151,7 @@ Item {
     // --- what it has answered ------------------------------------------------------------------------------
     Rectangle {
         id: output
-        visible: page.answer !== null && page.list.length > 0
+        visible: !page.automatic && page.answer !== null && page.list.length > 0
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 24 }
         height: Math.min(page.height * 0.42, 74 + Math.max(20, answerText.implicitHeight))
         radius: Theme.radiusCard

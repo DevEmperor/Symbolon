@@ -18,6 +18,7 @@
 #include "power.h"
 #include "qritem.h"
 #include "quiet.h"
+#include "rules.h"
 #include "screenshow.h"
 #include "share.h"
 #include "sound.h"
@@ -235,6 +236,19 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_sound = std::make_unique<Sound>(m_services, m_phones.get());
     m_pcNotifications = std::make_unique<PcNotifications>(m_services, m_phones.get(), m_pcStatus.get());
     m_commands = std::make_unique<Commands>(m_services, m_phones.get());
+    m_rules = std::make_unique<Rules>(m_services, m_phones.get(), [this](const QString &act, const QString &value) {
+        if (act == QLatin1String("pause"))
+            m_players->pause();
+        else if (act == QLatin1String("mute"))
+            m_sound->mute();
+        else if (act == QLatin1String("command"))
+            m_commands->start(value, false);
+        else if (act == QLatin1String("lock") || act == QLatin1String("screen-off") || act == QLatin1String("sleep"))
+            m_power->act(act);
+    }, this);
+    m_rules->setObjectName(QStringLiteral("rules"));
+    connect(m_power.get(), &Power::changed, m_rules.get(), [this] { m_rules->setPossible(m_power->can(QStringLiteral("screen-off")), m_power->can(QStringLiteral("sleep"))); });
+    connect(m_pcStatus.get(), &PcStatus::lockedChanged, m_rules.get(), &Rules::pcLocked);
     m_laser = std::make_unique<Laser>(m_services, m_phones.get(), [this](double dx, double dy) { m_engine->nudge(dx, dy); },
                                       [this](bool next) { m_engine->pressKeys({uint16_t(next ? KEY_PAGEDOWN : KEY_PAGEUP)}); });
     m_dolphin = std::make_unique<Dolphin>(m_services, m_phones.get());
@@ -269,6 +283,7 @@ App::~App()
     m_window.reset();
     m_dolphin.reset();
     m_laser.reset();
+    m_rules.reset();
     m_commands.reset();
     m_pcNotifications.reset();
     m_sound.reset();
@@ -709,6 +724,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name)
     window->rootContext()->setContextProperty(QStringLiteral("look"), m_look.get());
     window->rootContext()->setContextProperty(QStringLiteral("quiet"), m_quiet);
     window->rootContext()->setContextProperty(QStringLiteral("notes"), m_notes.get());
+    window->rootContext()->setContextProperty(QStringLiteral("rules"), m_rules.get());
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
     window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);

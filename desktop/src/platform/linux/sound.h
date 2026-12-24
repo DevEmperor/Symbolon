@@ -16,6 +16,8 @@ public:
     Sound(const Services &services, Phones *phones, QObject *parent = nullptr);
     ~Sound() override;
 
+    void mute();
+
     struct Output {
         QString id;
         QString name;

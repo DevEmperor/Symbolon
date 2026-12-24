@@ -43,6 +43,7 @@ const QVariantHash kDefaults = {
     {QStringLiteral("showInDolphin"), true},
     {QStringLiteral("dolphinPlaces"), QStringList()},          // phones that have been put into its sidebar
     {QStringLiteral("commands"), QVariantList()},              // maps with id, name, command and ask
+    {QStringLiteral("rules"), QVariantList()},                 // see rules.h
     // how it looks
     {QStringLiteral("theme"), QStringLiteral("clay")},         // an id from design/themes.json
     {QStringLiteral("appearance"), QStringLiteral("system")},  // or "light", "dark"

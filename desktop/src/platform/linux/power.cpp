@@ -23,8 +23,9 @@ QDBusMessage saver(const QString &method) { return QDBusMessage::createMethodCal
 Power::Power(const Services &services, Phones *phones, QObject *parent) : QObject(parent), m_services(services)
 {
     connect(phones, &Phones::received, this, [this](Phone *, const Message &message) {
-        if (message.type() == QLatin1String("pc-power"))
-            act(message.text("action"));
+        // locking never does any harm
+        if (const QString action = message.text("action"); message.type() == QLatin1String("pc-power") && (action == QLatin1String("lock") || abilities().split(u' ').contains(action)))
+            act(action);
     });
     connect(services.settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("allowPower") || key == QLatin1String("allowUnlock"))
@@ -86,9 +87,6 @@ void Power::logind(const QString &method, const QVariantList &arguments)
 
 void Power::act(const QString &action)
 {
-    // locking never does any harm
-    if (action != QLatin1String("lock") && !abilities().split(u' ').contains(action))
-        return;
     if (m_services.dryRun)
         return m_services.note(QStringLiteral("power ") + action);
     if (action == QLatin1String("lock")) {
@@ -103,8 +101,7 @@ void Power::act(const QString &action)
         QDBusConnection::sessionBus().asyncCall(call);
     } else if (action == QLatin1String("sleep")) {
         logind(QStringLiteral("Suspend"), {false});
-    } else {
-        const bool restart = action == QLatin1String("restart");
+    } else if (const bool restart = action == QLatin1String("restart"); restart || action == QLatin1String("shutdown")) {
         // KDE ends the programs one by one, so that they can save what is open
         QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.Shutdown"), QStringLiteral("/Shutdown"), QStringLiteral("org.kde.Shutdown"),
                                                            restart ? QStringLiteral("logoutAndReboot") : QStringLiteral("logoutAndShutdown"));

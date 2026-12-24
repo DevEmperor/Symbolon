@@ -26,7 +26,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "notes", "rules"]
 IN_VM = ["device_camera"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -821,6 +821,106 @@ def notes(pc, phone, desktop):
     pc.call("notes", "restore")
     expect("From the other phone" in texts(), "Undo brings the last one back")
     other.close()
+
+
+def rules(pc, phone, desktop):
+    notes = desktop.notifications
+
+    def happened(what):
+        return sum(what in line for line in pc.lines())
+
+    def rule(when, act, **more):
+        pc.call("rules", "save", "", {"when": when, "act": act, **more})
+        return pc.read("rules", "list")[-1]["id"]
+
+    phone.say("controls", state={"ringer": "normal", "dnd": False}, can={"ringer": "yes", "dnd": "yes"})
+    away = rule("away", "lock", amount=3)
+    # a minute lasts a tenth of a second here
+    phone.close()
+    until(lambda: not pc.read("phone", "connected"))
+    time.sleep(0.1)
+    expect(happened("power lock") == 0, "not at once")
+    phone = Phone(phone.identity)
+    expect(not until(lambda: happened("power lock"), 0.6), "whoever comes back in time is not locked out")
+    phone.close()
+    expect(until(lambda: happened("power lock") == 1), "the PC is locked when the phone is away")
+    phone = Phone(phone.identity)
+    phone.wait("hello")
+    expect(pc.read("rules", "list")[0].get("last"), "and the page says when")
+    pc.call("rules", "turn", away, False)
+    phone.close()
+    until(lambda: not pc.read("phone", "connected"))
+    expect(not until(lambda: happened("power lock") == 2, 0.6), "not when the rule is switched off")
+    phone = Phone(phone.identity)
+    phone.wait("hello")
+    phone.say("controls", state={"ringer": "normal", "dnd": False}, can={"ringer": "yes", "dnd": "yes"})
+    pc.call("rules", "remove", away)
+
+    # the battery
+    rule("battery", "message", amount=20, value="Charge the phone")
+    rule("full", "mute", amount=80)
+    rule("plugged", "ringer", value="silent")
+    for level, charging in ((22, False), (20, False), (19, False), (21, False), (20, False)):
+        phone.say("battery", level=level, charging=charging)
+    expect(until(lambda: notes.find("Charge the phone")), "a message when the battery is low")
+    time.sleep(0.2)
+    expect(sum(n["title"] == "Charge the phone" for n in notes.history) == 1, "only once")
+    phone.say("battery", level=20, charging=True)
+    message = phone.wait("control")[0]
+    expect(message and message["what"] == "ringer" and message["value"] == "silent", "the ringer of the phone")
+    for level in (79, 80, 81, 100):
+        phone.say("battery", level=level, charging=True)
+    phone.say("battery", level=99, charging=False)
+    phone.say("battery", level=19, charging=False)
+    expect(until(lambda: sum(n["title"] == "Charge the phone" for n in notes.history) == 2) and happened("mute") == 1, "after charging, everything counts anew")
+    phone.say("battery", level=-1, charging=False)
+
+    # calls and notifications
+    music = Player("one", "One", playing=True)
+    until(lambda: phone.wait("players", 0.3)[0], 3)
+    pc.command("test-set", "pauseOnCall", "false")
+    pc.call("commands", "save", "", "Mark", "touch " + pc.folder + "/mark", False)
+    mark = pc.read("settings", "commands")[0]["id"]
+    rule("notification", "command", app="Doorbell", words="ring", value=mark)
+    rule("notification", "pause", words="dinner")
+    say = lambda key, app, title, text="", **more: phone.say("notification", key=key, package="x", app=app, time=1, title=title, text=text, **more)
+    say("1", "Doorbell", "Somebody rings", known=True)
+    say("2", "Doorbell", "Battery low")
+    say("3", "Chat", "Anna", "It rings")
+    expect(not until(lambda: os.path.exists(pc.folder + "/mark"), 0.5), "only the right app with the right words, and nothing from before")
+    say("4", "doorbell", "Front door", "Somebody RINGS")
+    expect(until(lambda: os.path.exists(pc.folder + "/mark")), "a command runs")
+    until(lambda: not (pc.read("commands", "here") or {}).get(mark, {}).get("running"))
+    os.remove(pc.folder + "/mark")
+    say("4", "doorbell", "Front door", "Somebody RINGS")
+    expect(not until(lambda: os.path.exists(pc.folder + "/mark"), 0.4), "an update that says the same is not a new one")
+    say("5", "Chat", "Anna", "Dinner is ready")
+    expect(until(lambda: "Pause" in music.calls), "the music pauses")
+    rule("call", "screen-off")
+    phone.say("call", state="ringing", number="1", name="Anna")
+    phone.say("call", state="talking", number="1", name="Anna")
+    phone.say("call", state="over", number="1", name="Anna")
+    expect(until(lambda: happened("power screen-off") == 1), "a call turns off the screen")
+
+    # the other way round
+    rule("locked", "ringer", value="normal")
+    rule("unlocked", "dnd", value="on")
+    phone.arrived.clear()
+    for locked in (True, False):
+        bus().emit_signal(None, "/ScreenSaver", "org.freedesktop.ScreenSaver", "ActiveChanged", GLib.Variant("(b)", (locked,)))
+    expect(phone.wait("control", what="ringer", value="normal")[0], "locking the PC turns on the sound of the phone")
+    expect(phone.wait("control", what="dnd", value=True)[0], "and unlocking it do not disturb")
+
+    # nothing that is not offered can be done, whatever is in the file
+    for act in ("unlock", "shutdown", "restart", "format", ""):
+        rule("unplugged", act)
+    rule("unplugged", "command", value="gone")
+    rule("unplugged", "sleep")
+    phone.say("battery", level=50, charging=True)
+    phone.say("battery", level=50, charging=False)
+    expect(until(lambda: happened("power sleep") == 1), "sleep")
+    expect(not any(happened("power " + act) for act in ("unlock", "shutdown", "restart", "format")), "but nothing that could open or end the PC")
+    pc.command("test-shot", "commands/rules", pc.folder + "/rules.png", "900", "700")
 
 
 def photo_backup(pc, phone, desktop):

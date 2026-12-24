@@ -363,6 +363,14 @@ void Players::act(const Message &message)
     }
 }
 
+void Players::pause()
+{
+    for (const Player &player : std::as_const(m_players)) {
+        if (player.values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing"))
+            call(player.service, QStringLiteral("Pause"));
+    }
+}
+
 void Players::hold(const QString &phone, bool on)
 {
     if (on)

@@ -21,8 +21,8 @@ public:
     Q_INVOKABLE void save(const QString &id, const QString &name, const QString &command, bool ask, const QString &icon = {}, const QString &hue = {});
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void move(const QString &id, int by);
-    // On this PC, by its own user; starting it once more while it runs ends it.
-    Q_INVOKABLE void start(const QString &id);
+    // On this PC, by its own user; with toggle, starting it once more while it runs ends it.
+    Q_INVOKABLE void start(const QString &id, bool toggle = true);
     QVariantMap here() const { return m_here; }
 
 signals:
