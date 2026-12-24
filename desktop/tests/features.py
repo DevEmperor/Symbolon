@@ -28,7 +28,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -196,6 +196,30 @@ def calls(pc, phone, desktop):
     expect(until(lambda: notes.find("Unknown number")), "a hidden number")
     phone.socket.shutdown(socket.SHUT_RDWR)
     expect(until(lambda: not notes.find("Unknown number")) and until(lambda: music.calls[-1:] == ["Play"]), "a lost connection ends it here, too")
+
+
+def copies(pc, phone, desktop):
+    state = lambda: pc.read("copies", "state")
+    phone.say("can", contacts="yes", sms="yes", calls="permission")
+    expect(state() == {"contacts": "", "messages": "", "calls": ""} and pc.read("copies", "making") == "", "nothing has been saved yet")
+    pc.call("copies", "make", "rubbish")
+    pc.call("copies", "make", "contacts")
+    pc.call("copies", "make", "messages")
+    expect(phone.wait("make-copy", what="contacts")[0] and pc.read("copies", "making") == "contacts" and not phone.wait("make-copy", 0.4)[0], "one after the other, and only what there is")
+    phone.say("copy-made", what="messages", error="")
+    expect(pc.read("copies", "making") == "contacts", "an answer to something else does not count")
+    phone.say("copy-made", what="contacts", error="")
+    expect(until(lambda: state()["contacts"].startswith("Last saved: ")) and pc.read("copies", "making") == "", "saved, and when")
+    for error, text in [("empty", "There is nothing to save on the phone"), ("off", "Switched off on the phone"), ("permission", "The phone has to allow it first"), ("what", "The phone could not make the file")]:
+        pc.call("copies", "make", "contacts")
+        phone.say("copy-made", what="contacts", error=error)
+        expect(until(lambda: state()["contacts"] == text), f"why not: {error}")
+    pc.call("copies", "make", "messages")
+    expect(phone.wait("make-copy", what="messages")[0], "the next one")
+    phone.socket.shutdown(socket.SHUT_RDWR)
+    expect(until(lambda: state()["messages"] == "The connection was lost") and pc.read("copies", "making") == "", "the phone goes away meanwhile")
+    pc.call("copies", "make", "calls")
+    expect(pc.read("copies", "making") == "", "without a phone, nothing begins")
 
 
 def call_log(pc, phone, desktop):

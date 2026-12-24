@@ -21,6 +21,7 @@ import net.devemperor.symbolon.features.CallLog
 import net.devemperor.symbolon.features.Calls
 import net.devemperor.symbolon.features.Clipboards
 import net.devemperor.symbolon.features.Controls
+import net.devemperor.symbolon.features.Copies
 import net.devemperor.symbolon.features.Files
 import net.devemperor.symbolon.features.Media
 import net.devemperor.symbolon.features.Messages
@@ -105,7 +106,7 @@ class Hub(val app: Application) {
     val speed = SpeedTest(this)
     private val features = listOf(
         status, pcStatus, clipboards, sharing, outbox, ringer, notifications, calls, CallLog(this), messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
-        Apps(this), photos, notes, speed,
+        Apps(this), photos, notes, speed, Copies(this),
     )
 
     val lock = AppLock(this)

@@ -20,6 +20,7 @@ class Notifier;
 class PcScreen;
 class Phone;
 class FolderSync;
+class Copies;
 class Gallery;
 class PhoneApps;
 class PhoneCamera;
@@ -104,6 +105,7 @@ class Phone : public QObject {
     Q_PROPERTY(QObject *pcScreen READ pcScreenObject CONSTANT)
     Q_PROPERTY(QObject *apps READ appsObject CONSTANT)
     Q_PROPERTY(QObject *photos READ photosObject CONSTANT)
+    Q_PROPERTY(QObject *copies READ copiesObject CONSTANT)
     Q_PROPERTY(QObject *sync READ syncObject CONSTANT)
 
 public:
@@ -133,6 +135,7 @@ public:
     QObject *pcScreenObject() const;
     QObject *appsObject() const;
     QObject *photosObject() const;
+    QObject *copiesObject() const;
     QObject *syncObject() const;
     FolderSync *sync() const { return m_sync; }
 
@@ -213,6 +216,7 @@ private:
     PcScreen *m_pcScreen;
     PhoneApps *m_apps;
     Gallery *m_photos;
+    Copies *m_copies;
     FolderSync *m_sync;
 };
 

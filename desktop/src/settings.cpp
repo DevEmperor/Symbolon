@@ -77,6 +77,7 @@ const QVariantHash kDefaults = {
     {QStringLiteral("copyScreenshots"), false},                // to the clipboard of this PC
     {QStringLiteral("backups"), QVariantMap()},                // by phone: on, folder, videos, last
     {QStringLiteral("syncs"), QVariantMap()},                  // by phone, see foldersync.h
+    {QStringLiteral("copies"), QVariantMap()},                 // by phone: when its contacts, messages and calls were saved here
 };
 }  // namespace
 

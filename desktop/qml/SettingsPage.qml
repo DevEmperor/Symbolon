@@ -7,6 +7,7 @@ Item {
     readonly property var sections: [
         { id: "look", title: "Appearance", icon: "palette", hue: "violet", part: lookPart },
         { id: "sharing", title: "Files and clipboard", icon: "folder", hue: "petrol", part: sharingPart },
+        { id: "copies", title: "Copies of the phone", icon: "archive", hue: "blue", part: copiesPart },
         { id: "notices", title: "Notifications and calls", icon: "bell", hue: "amber", part: noticesPart },
         { id: "rights", title: "What the phone may do", icon: "unlock", hue: "rose", part: rightsPart },
         { id: "phones", title: "Paired phones", icon: "phone", hue: "moss", part: phonesPart },
@@ -258,14 +259,94 @@ Item {
             Group {
                 Switch { key: "showNewPhotos"; text: "Show new photos and screenshots"; detail: "A pop-up with the picture and buttons to save or copy it" }
                 Switch { key: "copyScreenshots"; text: "Copy new screenshots to the clipboard"; detail: "Ready to be pasted a moment after they are taken" }
+            }
+        }
+    }
+
+    // --- copies --------------------------------------------------------------------------------------------
+    Component {
+        id: copiesPart
+        Column {
+            id: copies
+            readonly property var phone: app.current
+            readonly property var kinds: [
+                { what: "contacts", title: "Contacts", icon: "person", hue: "petrol", need: "contacts", more: "One file that any address book can read" },
+                { what: "messages", title: "Messages", icon: "message", hue: "moss", need: "sms", more: "All text messages, without pictures" },
+                { what: "calls", title: "Calls", icon: "call", hue: "rose", need: "calls", more: "The whole list, with names and times" }
+            ]
+            spacing: 14
+            Band {
+                hue: "blue"
+                // what lies on this PC already stands in full colour
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 26
+                    PhoneDrawing { height: 118; width: implicitWidth; phone: copies.phone }
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+                        Repeater {
+                            model: [{ what: "photos", icon: "photos", hue: "violet" }].concat(copies.kinds)
+                            Rectangle {
+                                id: sheet
+                                required property var modelData
+                                readonly property bool saved: copies.phone !== null && (modelData.what === "photos" ? copies.phone.photos.backup.on : modelData.what in (settings.copies[copies.phone.id] ?? {}))
+                                width: 60
+                                height: 76
+                                radius: 12
+                                color: Theme.card
+                                opacity: saved ? 1 : 0.45
+                                Behavior on opacity { NumberAnimation { duration: Theme.anim } }
+                                Icon { anchors.centerIn: parent; iconName: sheet.modelData.icon; size: 24; color: Theme.hue(sheet.modelData.hue) }
+                                Rectangle {
+                                    visible: sheet.saved
+                                    anchors { right: parent.right; bottom: parent.bottom; margins: -5 }
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: Theme.good
+                                    Icon { anchors.centerIn: parent; iconName: "check"; size: 14; color: Theme.card }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Group {
+                visible: copies.phone !== null
                 Line {
-                    visible: app.current !== null
-                    text: "Keep a copy of all photos on this PC"
-                    detail: app.current ? app.current.photos.backup.text : ""
+                    iconName: "photos"
+                    iconColor: Theme.hue("violet")
+                    plate: Theme.plate("violet")
+                    text: "Photos and videos"
+                    detail: copies.phone && copies.phone.photos.backup.on ? copies.phone.photos.backup.text : "New ones can be copied to this PC by themselves"
                     clickable: false
                     TextButton { implicitHeight: 34; flat: true; text: "Open"; onClicked: app.page = "photos/copy" }
                 }
+                Repeater {
+                    model: copies.phone ? copies.kinds : []
+                    Line {
+                        id: kind
+                        required property var modelData
+                        readonly property var maker: copies.phone.copies
+                        readonly property bool making: maker.making === modelData.what
+                        readonly property string can: copies.phone.can[modelData.need] ?? "yes"
+                        iconName: modelData.icon
+                        iconColor: Theme.hue(modelData.hue)
+                        plate: Theme.plate(modelData.hue)
+                        text: modelData.title
+                        detail: maker.state[modelData.what] || modelData.more
+                        clickable: false
+                        TextButton {
+                            implicitHeight: 34
+                            enabled: copies.phone.connected && kind.maker.making === ""
+                            text: kind.making ? "Saving" : kind.can === "permission" ? "Ask on the phone" : "Save a copy"
+                            onClicked: kind.can === "permission" ? copies.phone.askFor(kind.modelData.need) : kind.maker.make(kind.modelData.what)
+                        }
+                    }
+                }
             }
+            Note { width: parent.width; text: copies.phone && !copies.phone.connected ? copies.phone.name + " is not connected" : "The files land where received files are saved. The app SMS Backup & Restore can put messages and calls back onto a phone" }
         }
     }
 

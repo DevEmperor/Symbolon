@@ -168,6 +168,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below |
 | `call-log`, `face`, `dialled`, `calls-changed` | calls (id, number, name, kind in/out/missed/declined/blocked, time, seconds), older, more / number and a picture / how: calling, ready (the number stands in the phone app), failed |
 | `apps`, `app-icon`, `app-started`, `apps-changed` | apps (id, name, own) / id and a PNG / id, how: open, waiting (in the notifications), failed |
+| `copy-made` | what, error: the answer to `make-copy` |
 | `picture-asked` | how: open (the camera is), waiting (in the notifications), off (the phone does not allow it) |
 | `phone-media` | what the phone plays, or nothing |
 | `player`, `set-volume`, `set-microphone` | the controls of the PC's players and speakers |
@@ -203,6 +204,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, query |
 | `call-log`, `face`, `dial` | before / number / number. Codes with `*` and `#` are only put into the phone app |
 | `apps`, `app-icons`, `app-start`, `app-page` | nothing / ids / id / id, what: info, remove |
+| `make-copy` | what: contacts, messages or calls. The phone writes them into a file, sends it as `files`, and answers `copy-made` with what and error (empty, or `empty`, `off`, `permission`, `failed`) |
 | `players`, `cover`, `volume` | what the PC plays, its speakers, and in `programs` the volume of each program (`set-volume` with `program` changes it) |
 | `program-icon` | id of such a program, with its icon as a PNG |
 | `phone-media-action` | action, value |

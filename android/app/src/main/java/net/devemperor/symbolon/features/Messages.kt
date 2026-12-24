@@ -165,7 +165,8 @@ class Messages(hub: Hub) : Feature(hub) {
 
     // --- people ---------------------------------------------------------------------------------------------
 
-    private fun nameOf(number: String): String = names.getOrPut(number) {
+    /** The number itself if nobody is known by it. */
+    fun nameOf(number: String): String = names.getOrPut(number) {
         if (number.isEmpty() || !Permission.CONTACTS.granted(context)) return@getOrPut number
         val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
         runCatching { resolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null).rows { it.getString(0) }.firstOrNull() }.getOrNull() ?: number
