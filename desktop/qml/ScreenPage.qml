@@ -99,7 +99,7 @@ Item {
                         }
                         Note {
                             width: parent.width
-                            text: settings.mirrorQuality === "light" ? "For a weak Wi-Fi" : settings.mirrorQuality === "sharp" ? "Every small letter is clear. Needs a fast Wi-Fi" : "Smooth and clear in most networks"
+                            text: settings.mirrorQuality === "light" ? "For a weak Wi-Fi" : settings.mirrorQuality === "sharp" ? "Every small letter is clear. Needs a fast Wi-Fi." : "Smooth and clear in most networks"
                         }
                         Toggle {
                             width: parent.width
@@ -137,9 +137,9 @@ Item {
                                 Note { id: how; width: parent.width }
                             }
                         }
-                        Hint { iconName: "finger"; title: "The mouse is your finger"; text: "Hold the button for a long press, move meanwhile to swipe. The right button goes back" }
+                        Hint { iconName: "finger"; title: "The mouse is your finger"; text: "Hold the button for a long press, move meanwhile to swipe. The right button goes back." }
                         Hint { iconName: "zoom"; title: "The wheel scrolls"; text: "With Ctrl it zooms" }
-                        Hint { iconName: "keyboard"; title: "Just type"; text: "Tap into a text field first. Ctrl+C and Ctrl+V copy between phone and PC" }
+                        Hint { iconName: "keyboard"; title: "Just type"; text: "Tap into a text field first. Ctrl+C and Ctrl+V copy between phone and PC." }
                     }
                     Column {
                         id: missing
@@ -150,8 +150,8 @@ Item {
                         Heading { text: "Mouse and keyboard" }
                         Note {
                             width: parent.width
-                            text: page.control === "off" ? "Using the phone from here is switched off in the settings of Symbolon on the phone. Its screen can still be shown"
-                                : missing.asked ? "The question is waiting on the phone" : "To use the phone from here, Symbolon needs what Android calls accessibility. Its screen can be shown without it"
+                            text: page.control === "off" ? "Using the phone from here is switched off in the settings of Symbolon on the phone. Its screen can still be shown."
+                                : missing.asked ? "The question is waiting on the phone" : "To use the phone from here, Symbolon needs what Android calls accessibility. Its screen can be shown without it."
                         }
                         TextButton {
                             visible: page.control === "permission" && !missing.asked

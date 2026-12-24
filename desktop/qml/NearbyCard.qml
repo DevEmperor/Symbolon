@@ -144,7 +144,7 @@ Card {
             spacing: 12
             Text {
                 width: parent.width
-                text: "Scan this with the camera of an Android phone. Quick Share opens there, and the phone gets everything without another question"
+                text: "Scan this with the camera of an Android phone. Quick Share opens there, and the phone gets everything without another question."
                 color: Theme.text
                 font.pixelSize: 14
                 lineHeight: 1.2
@@ -158,7 +158,7 @@ Card {
     Line {
         visible: card.devices.length === 0 && checkup.firewall.length > 0
         text: "Nobody appears?"
-        detail: checkup.firewall + " may keep them away. Let devices of your own network through"
+        detail: checkup.firewall + " may keep them away. Let devices of your own network through."
         iconName: "warning"
         plate: Theme.plate
         iconColor: Theme.accent

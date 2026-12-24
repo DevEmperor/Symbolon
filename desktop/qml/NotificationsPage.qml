@@ -214,13 +214,13 @@ Item {
             readonly property bool first: index === 0 || (page.list[index - 1] ?? {}).app !== modelData.app
             readonly property bool last: index >= page.list.length - 1 || (page.list[index + 1] ?? {}).app !== modelData.app
             width: Math.min(view.width - 26, 720)
-            height: body.height + 30 + (last ? 10 : 2)
+            height: body.height + 30 + (last ? 10 : 1)
 
             Rectangle {
-                anchors { fill: parent; bottomMargin: entry.last ? 10 : 2 }
-                topLeftRadius: entry.first ? Theme.radiusCard : 5
+                anchors { fill: parent; bottomMargin: entry.last ? 10 : 1 }
+                topLeftRadius: entry.first ? Theme.radiusCard : 0
                 topRightRadius: topLeftRadius
-                bottomLeftRadius: entry.last ? Theme.radiusCard : 5
+                bottomLeftRadius: entry.last ? Theme.radiusCard : 0
                 bottomRightRadius: bottomLeftRadius
                 color: Theme.card
             }

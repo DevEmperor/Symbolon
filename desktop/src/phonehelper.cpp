@@ -27,9 +27,9 @@ PhoneHelper::PhoneHelper(Phone *phone) : Feature(phone)
     connect(&m_again, &QTimer::timeout, this, &PhoneHelper::look);
     m_patience.setSingleShot(true);
     connect(&m_patience, &QTimer::timeout, this, [this] {
-        finish(m_waits == QLatin1String("phone") ? tr("The helper did not start on the phone. Unplug the phone, plug it in again and try once more")
+        finish(m_waits == QLatin1String("phone") ? tr("The helper did not start on the phone. Unplug the phone, plug it in again and try once more.")
                : m_waits == QLatin1String("allow") ? tr("Nobody has allowed this PC on the phone")
-                                                   : tr("No phone was found on the cable. Some cables only charge, so another one may help"));
+                                                   : tr("No phone was found on the cable. Some cables only charge, so another one may help."));
     });
     connect(phone, &Phone::changed, this, [this] {
         const QString now = m_phone->connected() ? m_phone->can()[QStringLiteral("helper")].toString() : m_state;
@@ -74,7 +74,7 @@ void PhoneHelper::begin(bool quietly)
     if (m_adb.isEmpty()) {
         if (quietly)
             return;
-        m_problem = tr("This PC needs the program adb for it. On Arch, Manjaro and Fedora it is in the package android-tools, on Debian and Ubuntu in the package adb");
+        m_problem = tr("This PC needs the program adb for it. On Arch, Manjaro and Fedora it is in the package android-tools, on Debian and Ubuntu in the package adb.");
         emit changed();
         return;
     }
@@ -148,7 +148,7 @@ void PhoneHelper::look()
                 forbidden = true;
         }
         if (forbidden && m_begun.isEmpty())
-            return finish(tr("This PC may not talk to the phone on the cable. On Debian and Ubuntu, the package android-sdk-platform-tools-common helps, and then plugging the phone in again"));
+            return finish(tr("This PC may not talk to the phone on the cable. On Debian and Ubuntu, the package android-sdk-platform-tools-common helps, and then plugging the phone in again."));
         if (m_begun.isEmpty()) {
             if (m_quietly)
                 return finish();

@@ -394,7 +394,7 @@ void Exchange::arrived(const std::shared_ptr<Visit> &visit)
         return;
     m_services.notifier->show({.id = m_id + QStringLiteral("-%1").arg(visit->id),
                                .title = visit->name,
-                               .body = tr("From: %1. It is in %2").arg(visit->who, QFileInfo(visit->paths.first()).dir().dirName()),
+                               .body = tr("From: %1. It is in %2.").arg(visit->who, QFileInfo(visit->paths.first()).dir().dirName()),
                                .actions = {{QStringLiteral("default"), tr("Open")}, {QStringLiteral("folder"), tr("Show in folder")}},
                                .activated = [self = QPointer(this), key = visit->id](const QString &action, const QString &) {
                                    if (!self)

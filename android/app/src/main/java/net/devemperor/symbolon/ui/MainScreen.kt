@@ -10,20 +10,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -60,16 +65,18 @@ import net.devemperor.symbolon.Tab
 import net.devemperor.symbolon.UiState
 import net.devemperor.symbolon.net.LinkState
 
-/** Home, files and more have one bar, everything that steers the PC has another. */
+/** There is one bar, and it stays as it is whatever is shown above it. Only the keyboard takes its place. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit) {
     // the lists stay where they were scrolled to
     val tabs = rememberSaveableStateHolder()
-    if (state.tab.steer) return SteerScreen(model, state, onPad)
-    val edges = WindowInsets.safeDrawing
+    val steer = state.tab.steer
+    // while the PC is steered, the bars of Android are away, but their room is kept so that nothing jumps
+    val edges = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
     val content: @Composable (Modifier) -> Unit = { modifier ->
         Box(modifier) {
-            tabs.SaveableStateProvider(state.tab.name) {
+            if (steer) Appear(Unit) { SteerPage(model, state, onPad) } else tabs.SaveableStateProvider(state.tab.name) {
                 Appear(state.tab) {
                     when (state.tab) {
                         Tab.FILES -> FilesPage(model, state)
@@ -80,16 +87,27 @@ fun MainScreen(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit
             }
         }
     }
-    if (isLandscape()) Row(Modifier.fillMaxSize().windowInsetsPadding(edges)) {
-        Column(Modifier.width(88.dp).fillMaxHeight().padding(start = 6.dp, top = 4.dp, bottom = 4.dp)) {
-            for (entry in PLACES) TabButton(entry, state.tab == entry.tab, Modifier.weight(1f).fillMaxWidth()) { model.open(entry) }
+    val places: @Composable (Modifier) -> Unit = { modifier ->
+        for (place in PLACES) ToolButton(place.icon, stringResource(place.label), if (place.tab == Tab.TOUCHPAD) steer else state.tab == place.tab, modifier) {
+            if (place.tab == Tab.TOUCHPAD) model.steer() else model.setTab(place.tab)
         }
-        content(Modifier.weight(1f).fillMaxHeight())
-    } else Column(Modifier.fillMaxSize()) {
+    }
+    if (!isLandscape()) Column(Modifier.fillMaxSize().then(if (steer) Modifier.imePadding() else Modifier)) {
         content(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)))
-        Row(Modifier.fillMaxWidth().background(colours.rail).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp)) {
-            for (entry in PLACES) TabButton(entry, state.tab == entry.tab, Modifier.weight(1f)) { model.open(entry) }
+        if (steer && state.keyboard) KeyboardPanel(model, state)
+        else Row(Modifier.fillMaxWidth().background(colours.rail).windowInsetsPadding(edges.only(WindowInsetsSides.Bottom)).padding(horizontal = 8.dp, vertical = 6.dp)) { places(Modifier.weight(1f)) }
+    } else if (steer && state.keyboard) {
+        // the keyboard of the phone takes most of the height: only the keys and, if there is room, the touch surface
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
+            val room = maxHeight > 230.dp
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+                if (room) Steer(model, state, onPad, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+                KeyboardPanel(model, state)
+            }
         }
+    } else Row(Modifier.fillMaxSize().windowInsetsPadding(edges)) {
+        Column(Modifier.width(88.dp).fillMaxHeight().padding(start = 6.dp, top = 4.dp, bottom = 4.dp)) { places(Modifier.weight(1f).fillMaxWidth()) }
+        content(Modifier.weight(1f).fillMaxHeight())
     }
 }
 
@@ -105,36 +123,26 @@ fun Appear(key: Any, content: @Composable () -> Unit) {
     }) { content() }
 }
 
+/** What steers the PC, with the ways to do so on top. */
 @Composable
-private fun SteerScreen(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit) {
-    val edges = WindowInsets.safeDrawing
-    if (!isLandscape()) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
-            StatusBar(model, state, 48)
-            Steer(model, state, onPad, Modifier.weight(1f).fillMaxWidth())
-            if (state.keyboard) KeyboardPanel(model, state) else Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                for (entry in TOOLS) TabButton(entry, state.tab == entry.tab, Modifier.weight(1f)) { model.open(entry) }
-            }
-        }
-    } else if (state.keyboard) {
-        // the keyboard of the phone takes most of the height: only the keys and, if there is room, the touch surface
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
-            val room = maxHeight > 230.dp
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-                if (room) Steer(model, state, onPad, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
-                KeyboardPanel(model, state)
-            }
-        }
-    } else {
-        Row(Modifier.fillMaxSize().windowInsetsPadding(edges)) {
-            Column(Modifier.width(88.dp).fillMaxHeight().padding(start = 6.dp, top = 4.dp, bottom = 4.dp)) {
-                for (entry in TOOLS) TabButton(entry, state.tab == entry.tab, Modifier.weight(1f).fillMaxWidth()) { model.open(entry) }
-            }
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                StatusBar(model, state, 42)
-                Steer(model, state, onPad, Modifier.weight(1f).fillMaxWidth().padding(bottom = 10.dp))
-            }
-        }
+private fun SteerPage(model: AppModel, state: UiState, onPad: (ControlPadView?) -> Unit) = Column(Modifier.fillMaxSize()) {
+    if (isLandscape()) StatusBar(model, state) { Tools(model, state, Modifier.width(330.dp)) }
+    else {
+        StatusBar(model, state)
+        Tools(model, state, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
+    }
+    Steer(model, state, onPad, Modifier.weight(1f).fillMaxWidth().padding(bottom = if (state.keyboard) 0.dp else 10.dp))
+}
+
+/** The keyboard opens over the touch surface, that is why it has a button of its own. */
+@Composable
+private fun Tools(model: AppModel, state: UiState, modifier: Modifier) = Row(modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+    Joined(
+        listOf(Triple(Tab.TOUCHPAD, stringResource(R.string.tab_touchpad), null), Triple(Tab.AIR, stringResource(R.string.tab_air), null), Triple(Tab.REMOTE, stringResource(R.string.tab_remote), null)),
+        state.tab, Modifier.weight(1f), colours.card,
+    ) { model.setTab(it) }
+    Box(Modifier.width(56.dp).fillMaxHeight().press(RoundedCornerShape(15.dp)) { model.setKeyboard(!state.keyboard) }.background(if (state.keyboard) colours.soft else colours.card), Alignment.Center) {
+        Ic(R.drawable.ic_keyboard, stringResource(R.string.tab_keyboard), tint = if (state.keyboard) colours.accent else colours.dim)
     }
 }
 
@@ -162,8 +170,8 @@ fun connectionWord(state: UiState) = when {
 }
 
 @Composable
-private fun StatusBar(model: AppModel, state: UiState, height: Int) {
-    Row(Modifier.fillMaxWidth().height(height.dp).padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun StatusBar(model: AppModel, state: UiState, tools: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 22.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val colour by animateColorAsState(if (state.link != LinkState.CONNECTED) colours.edge else if (state.paused) colours.warn else colours.accent, label = "status")
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).background(colour, CircleShape))
@@ -174,11 +182,12 @@ private fun StatusBar(model: AppModel, state: UiState, height: Int) {
             val fine = state.link == LinkState.CONNECTED && !state.paused
             Text(if (fine) state.roundTrip?.let { stringResource(R.string.status_ms, it) }.orEmpty() else connectionWord(state), color = colours.dim, fontSize = 14.sp, maxLines = 1, style = tabular)
         }
+        tools()
         val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
         if (infos[state.pc?.id]?.screen == true && state.link == LinkState.CONNECTED)
-            IconAction(R.drawable.ic_monitor, stringResource(R.string.pc_screen), Modifier.size(minOf(height, 48).dp)) { model.show(Screen.PC_SCREEN) }
+            IconAction(R.drawable.ic_monitor, stringResource(R.string.pc_screen)) { model.show(Screen.PC_SCREEN) }
         val page = if (state.tab == Tab.AIR) Screen.SET_AIR else if (state.tab == Tab.TOUCHPAD) Screen.SET_TOUCHPAD else null
-        if (page != null) IconAction(R.drawable.ic_settings, stringResource(R.string.settings), Modifier.size(minOf(height, 48).dp)) { model.show(page) }
+        if (page != null) IconAction(R.drawable.ic_settings, stringResource(R.string.settings)) { model.show(page) }
     }
 }
 
@@ -263,28 +272,14 @@ fun Apart(model: AppModel, state: UiState, align: TextAlign) {
 
 // --- the bars -----------------------------------------------------------------------------------------------
 
-/** [tab] is missing for the keyboard, which opens over the touch surface. */
-private class TabEntry(val icon: Int, val label: Int, val tab: Tab?)
+private class Place(val icon: Int, val label: Int, val tab: Tab)
 
 private val PLACES = listOf(
-    TabEntry(R.drawable.ic_home, R.string.place_home, Tab.HOME),
-    TabEntry(R.drawable.ic_touchpad, R.string.place_control, Tab.TOUCHPAD),
-    TabEntry(R.drawable.ic_folder, R.string.place_files, Tab.FILES),
-    TabEntry(R.drawable.ic_grid, R.string.place_more, Tab.MORE),
+    Place(R.drawable.ic_home, R.string.place_home, Tab.HOME),
+    Place(R.drawable.ic_touchpad, R.string.place_control, Tab.TOUCHPAD),
+    Place(R.drawable.ic_folder, R.string.place_files, Tab.FILES),
+    Place(R.drawable.ic_grid, R.string.place_more, Tab.MORE),
 )
-
-private val TOOLS = listOf(
-    TabEntry(R.drawable.ic_home, R.string.place_home, Tab.HOME),
-    TabEntry(R.drawable.ic_touchpad, R.string.tab_touchpad, Tab.TOUCHPAD),
-    TabEntry(R.drawable.ic_air, R.string.tab_air, Tab.AIR),
-    TabEntry(R.drawable.ic_keyboard, R.string.tab_keyboard, null),
-    TabEntry(R.drawable.ic_remote, R.string.tab_remote, Tab.REMOTE),
-)
-
-private fun AppModel.open(entry: TabEntry) = if (entry.tab != null) setTab(entry.tab) else setKeyboard(true)
-
-@Composable
-private fun TabButton(entry: TabEntry, active: Boolean, modifier: Modifier, onClick: () -> Unit) = ToolButton(entry.icon, stringResource(entry.label), active, modifier, onClick)
 
 /** One of the buttons of a bar: a sign, and its name below. */
 @Composable
@@ -296,7 +291,7 @@ fun ToolButton(icon: Int, name: String, active: Boolean, modifier: Modifier, onC
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(54.dp, 30.dp).background(ground, RoundedCornerShape(11.dp)), Alignment.Center) { Ic(icon, null, size = 23.dp, tint = colour) }
-        // five names have to fit side by side on the narrowest phones, however large the type is
+        // the names have to fit side by side on the narrowest phones, however large the type is
         Text(name, color = colour, fontSize = (12.5 * minOf(1f, 1f / LocalDensity.current.fontScale)).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }

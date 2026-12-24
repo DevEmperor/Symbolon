@@ -298,7 +298,7 @@ Item {
                     Toggle { width: parent.width; text: "60 pictures a second"; detail: "Smoother, if the camera of the phone can do it"; checked: settings.cameraSmooth; onClicked: page.cast.adjust("smooth", !checked) }
                     Toggle { width: parent.width; text: "Fill the picture"; detail: "No black at the sides while the phone stands upright"; checked: settings.cameraFill; onClicked: page.cast.adjust("fill", !checked) }
                     Toggle { width: parent.width; text: "Mirror the front camera here"; detail: "Others see you the right way round"; checked: settings.cameraMirror; onClicked: settings.cameraMirror = !checked }
-                    Toggle { width: parent.width; text: "Clear voice"; detail: "Takes echo and noise out of the microphone. Better without it for music"; checked: settings.microphoneClear; onClicked: { settings.microphoneClear = !checked; page.voice.change({ clear: !checked }) } }
+                    Toggle { width: parent.width; text: "Clear voice"; detail: "Takes echo and noise out of the microphone. Better without it for music."; checked: settings.microphoneClear; onClicked: { settings.microphoneClear = !checked; page.voice.change({ clear: !checked }) } }
                 }
                 Card {
                     width: pair.part
@@ -307,7 +307,7 @@ Item {
                     Note {
                         width: parent.width
                         text: page.cast.everywhere === "ready" ? "Choose “Phone (Symbolon)” as the camera in any program"
-                            : "Choose “" + page.phone.name + "” as the camera. Firefox, OBS and the programs of GNOME find it"
+                            : "Choose “" + page.phone.name + "” as the camera. Firefox, OBS and the programs of GNOME find it."
                     }
                     Toggle { width: parent.width; text: "Always offer it"; detail: "The camera starts when a program wants it, and " + page.phone.name + " asks you first"; checked: settings.cameraOffer; onClicked: settings.cameraOffer = !checked }
                     Column {
@@ -318,9 +318,9 @@ Item {
                         Text { text: "All programs"; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium }
                         Note {
                             width: parent.width
-                            text: page.cast.setupProblem || (page.cast.everywhere === "ready" ? "Set up. It stays that way after a restart"
-                                : page.cast.everywhere === "module" ? "Zoom, Discord and Chrome only know cameras that look like a device. For that, install the package v4l2loopback of your distribution"
-                                : "Zoom, Discord and Chrome only know cameras that look like a device. Symbolon can add one, and asks for your password once")
+                            text: page.cast.setupProblem || (page.cast.everywhere === "ready" ? "Set up. It stays that way after a restart."
+                                : page.cast.everywhere === "module" ? "Zoom, Discord and Chrome only know cameras that look like a device. For that, install the package v4l2loopback of your distribution."
+                                : "Zoom, Discord and Chrome only know cameras that look like a device. Symbolon can add one, and asks for your password once.")
                             color: page.cast.setupProblem ? Theme.warning : Theme.textDim
                         }
                         TextButton {

@@ -44,7 +44,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: 14
                 text: view.asking ? (app.pairingAccepted ? "Now confirm on the phone as well" : "If so, this phone may control this PC and exchange files with it from now on")
-                    : app.pairingOpen ? "Open Symbolon on the phone and scan the code. Both have to be in the same Wi-Fi"
+                    : app.pairingOpen ? "Open Symbolon on the phone and scan the code. Both have to be in the same Wi-Fi."
                                       : "After ten minutes, or after several attempts in a row, this PC stops waiting for a phone"
             }
         }

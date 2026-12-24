@@ -1,12 +1,10 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// One of the wide buttons that stand joined in a row
+// One of the wide buttons that stand in a row
 AbstractButton {
     id: button
     property string iconName
-    property bool first: false
-    property bool last: false
     readonly property bool tight: width < 150
 
     implicitHeight: 68
@@ -14,10 +12,7 @@ AbstractButton {
     padding: 0
     Accessible.name: text
     background: Rectangle {
-        topLeftRadius: button.first ? 16 : 5
-        bottomLeftRadius: button.first ? 16 : 5
-        topRightRadius: button.last ? 16 : 5
-        bottomRightRadius: button.last ? 16 : 5
+        radius: 14
         color: button.pressed ? Qt.tint(Theme.card, Theme.surfacePressed) : button.hovered ? Qt.tint(Theme.card, Theme.surface) : Theme.card
         border { width: button.visualFocus ? 2 : 0; color: Theme.accent }
         Behavior on color { ColorAnimation { duration: Theme.animFast } }

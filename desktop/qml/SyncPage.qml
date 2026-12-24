@@ -379,7 +379,7 @@ Item {
                 Toggle {
                     width: parent.width
                     text: editor.shown.way === "phone" ? "Also delete on the phone" : editor.shown.way === "pc" ? "Also delete on this PC" : "Also delete on the other side"
-                    detail: "What is deleted goes into the trash. When this is off, it stays"
+                    detail: "What is deleted goes into the trash. When this is off, it stays."
                     checked: editor.shown.remove
                     onClicked: page.change({ remove: checked })
                 }
@@ -401,7 +401,7 @@ Item {
             }
             Plate {
                 Text { topPadding: 6; text: "Leave out"; color: Theme.text; font.pixelSize: 14 }
-                Text { width: parent.width; topPadding: 2; bottomPadding: 10; text: "One pattern in each line, as in a .gitignore. A line with ! in front is an exception"; color: Theme.textFaint; font.pixelSize: 12; wrapMode: Text.Wrap }
+                Text { width: parent.width; topPadding: 2; bottomPadding: 10; text: "One pattern in each line, as in a .gitignore. A line with ! in front is an exception."; color: Theme.textFaint; font.pixelSize: 12; wrapMode: Text.Wrap }
                 Rectangle {
                     width: parent.width
                     height: Math.max(76, leaveField.implicitHeight)

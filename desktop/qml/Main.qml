@@ -224,8 +224,8 @@ Window {
         Question {
             id: settle
             title: installation.outdated ? "Replace the installed Symbolon?" : "Install Symbolon on this PC?"
-            text: !installation.outdated ? "The program is copied to " + installation.folder + " and appears in the menu and in the file manager. The settings can undo it"
-                : (installation.installed ? "Version " + installation.installed + " is installed" : "The installed one does not start") + ", this file is version " + app.version + ". Paired phones and settings stay"
+            text: !installation.outdated ? "The program is copied to " + installation.folder + " and appears in the menu and in the file manager. The settings can undo it."
+                : (installation.installed ? "Version " + installation.installed + " is installed" : "The installed one does not start") + ", this file is version " + app.version + ". Paired phones and settings stay."
             accept: installation.outdated ? "Replace" : "Install"
             refuse: "Not now"
             onAccepted: if (installation.settle(keep.checked)) checkup.look()

@@ -263,7 +263,7 @@ Item {
             Row {
                 id: quick
                 width: parent.width
-                spacing: 2
+                spacing: 8
                 readonly property var actions: [
                     { text: "Send files", icon: "send", away: settings.waitFor != 0, run: () => page.phone.transfers.chooseFiles() },
                     { text: "Show screen", icon: "phone", run: () => app.page = "control" },
@@ -277,11 +277,9 @@ Item {
                         readonly property var what: quick.actions[index]
                         enabled: page.there || what.away === true
                         opacity: enabled ? 1 : 0.45
-                        width: (quick.width - 2 * (quick.actions.length - 1)) / quick.actions.length
+                        width: (quick.width - quick.spacing * (quick.actions.length - 1)) / quick.actions.length
                         text: what.text
                         iconName: what.icon
-                        first: index === 0
-                        last: index === quick.actions.length - 1
                         onClicked: what.run()
                         TapHandler { enabled: index === 0; acceptedButtons: Qt.RightButton; onTapped: sendMenu.popup() }
                     }

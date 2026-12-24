@@ -418,7 +418,7 @@ void App::connectEngine()
     connect(m_engine.get(), &Engine::connected, this, [steer] { steer(true); });
     connect(m_engine.get(), &Engine::disconnected, this, [steer] { steer(false); });
     connect(m_engine.get(), &Engine::outputFailed, this, [this](const QString &error) {
-        m_error = tr("The virtual mouse could not be created (%1). Installing the package gives Symbolon the permission it needs").arg(error);
+        m_error = tr("The virtual mouse could not be created (%1). Installing the package gives Symbolon the permission it needs.").arg(error);
         emit changed();
         showWindow();
     });

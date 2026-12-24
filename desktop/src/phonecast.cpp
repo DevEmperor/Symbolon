@@ -28,11 +28,11 @@ QString explain(const QString &reason, PhoneCast::Kind kind)
     if (reason == QLatin1String("notHere"))
         return PhoneCast::tr("The phone cannot open this app here");
     if (reason == QLatin1String("locked") && kind == PhoneCast::Kind::App)
-        return PhoneCast::tr("The phone is locked. Unlock it, or allow windows while it is locked in the settings of Symbolon on the phone");
+        return PhoneCast::tr("The phone is locked. Unlock it, or allow windows while it is locked in the settings of Symbolon on the phone.");
     if (reason == QLatin1String("locked"))
         return kind == PhoneCast::Kind::Screen ? PhoneCast::tr("The phone was locked, and Android then ends it") : PhoneCast::tr("The phone was locked");
     if (reason == QLatin1String("background"))
-        return PhoneCast::tr("Android did not allow it. Open Symbolon on the phone and try again");
+        return PhoneCast::tr("Android did not allow it. Open Symbolon on the phone and try again.");
     if (reason == QLatin1String("busy"))
         return PhoneCast::tr("Another app is using it on the phone");
     if (reason == QLatin1String("missing"))

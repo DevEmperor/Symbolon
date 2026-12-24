@@ -319,7 +319,7 @@ void WebShare::arrived(const std::shared_ptr<Visit> &visit)
     const QString key = QString::number(visit->id);
     m_services.notifier->show({.id = QStringLiteral("web-") + key,
                                .title = visit->name,
-                               .body = tr("From: %1. It is in %2").arg(visit->who, QFileInfo(visit->path).dir().dirName()),
+                               .body = tr("From: %1. It is in %2.").arg(visit->who, QFileInfo(visit->path).dir().dirName()),
                                .icon = QStringLiteral("net.devemperor.Symbolon"),
                                .actions = {{QStringLiteral("default"), tr("Open")}, {QStringLiteral("folder"), tr("Show in folder")}},
                                .activated = [self = QPointer(this), key](const QString &action, const QString &) {
@@ -360,7 +360,7 @@ void WebShare::serve(PlainSocket &socket, const QString &address)
         answer(socket, *request, 404, "text/html; charset=utf-8",
                "<!doctype html><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><title>Symbolon</title>"
                "<body style='font:17px system-ui;display:grid;place-content:center;min-height:90vh;margin:0;padding:24px;text-align:center'>"
-               "<h1 style='font-size:22px;margin:0 0 8px'>Nothing is shared here</h1>The link has ended. Ask for a new one on the PC");
+               "<h1 style='font-size:22px;margin:0 0 8px'>Nothing is shared here</h1>The link has ended. Ask for a new one on the PC.");
     };
     const QByteArray path = request->path.toUtf8();
     const QByteArray given = path.mid(1, 22);

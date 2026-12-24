@@ -150,7 +150,7 @@ void Remote::storage(const QString &nameOrHost, QString &address, QString &name,
     if (!phone->connected())
         problem = QStringLiteral("%1 is not connected").arg(name);
     else if (can != QLatin1String("yes"))
-        problem = QStringLiteral("%1 does not allow access to its files. You can change that in the settings of Symbolon on the phone").arg(name);
+        problem = QStringLiteral("%1 does not allow access to its files. You can change that in the settings of Symbolon on the phone.").arg(name);
     else if (const QUrl url = phone->files()->serve({}); url.isValid())
         address = url.toString(QUrl::FullyEncoded);
     else

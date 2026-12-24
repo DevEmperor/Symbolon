@@ -344,7 +344,7 @@ Item {
                     }
                 }
             }
-            Note { width: parent.width; text: copies.phone && !copies.phone.connected ? copies.phone.name + " is not connected" : "The files land where received files are saved. The app SMS Backup & Restore can put messages and calls back onto a phone" }
+            Note { width: parent.width; text: copies.phone && !copies.phone.connected ? copies.phone.name + " is not connected" : "The files land where received files are saved. The app SMS Backup & Restore can put messages and calls back onto a phone." }
         }
     }
 
@@ -552,7 +552,7 @@ Item {
                 }
             }
             TextButton { text: "Pair a phone"; iconName: "plus"; emphasized: app.phones.length === 0; onClicked: app.openPairing() }
-            Note { width: parent.width; text: "Every pair has its own line where the two halves meet. PC and phone draw the same one" }
+            Note { width: parent.width; text: "Every pair has its own line where the two halves meet. PC and phone draw the same one." }
             Group {
                 visible: app.phones.length > 0
                 Repeater {
@@ -562,7 +562,7 @@ Item {
                         required property var modelData
                         readonly property string how: modelData.helper.state
                         text: app.phones.length > 1 ? "Helper on " + modelData.name : "Helper on the phone"
-                        detail: how === "yes" ? "It is running. Apps open in windows here, and Wi-Fi, Bluetooth and the hotspot can be switched" : how === "gone" ? "It ended when the phone was restarted or USB debugging was switched off" : "Opens apps of the phone in windows on this PC and switches Wi-Fi, Bluetooth and the hotspot. It is started over a cable"
+                        detail: how === "yes" ? "It is running. Apps open in windows here, and Wi-Fi, Bluetooth and the hotspot can be switched." : how === "gone" ? "It ended when the phone was restarted or USB debugging was switched off" : "Opens apps of the phone in windows on this PC and switches Wi-Fi, Bluetooth and the hotspot. It is started over a cable."
                         clickable: false
                         TextButton { visible: aide.how !== "yes"; enabled: aide.modelData.connected; implicitHeight: 34; text: aide.how === "gone" ? "Start again" : "Set up"; onClicked: app.askForHelper(aide.modelData) }
                     }
@@ -591,8 +591,8 @@ Item {
                 if (speed.state === "failed") return "The measurement was interrupted"
                 if (!measured) return "Find out how fast the way to the phone is"
                 const slow = Math.min(speed.in, speed.out)
-                if (slow < 15) return "Enough for the mouse and texts. The screen of the phone will not run smoothly"
-                if (speed.delay > 40) return "Fast enough, but slow to answer. The mouse may feel sluggish"
+                if (slow < 15) return "Enough for the mouse and texts. The screen of the phone will not run smoothly."
+                if (speed.delay > 40) return "Fast enough, but slow to answer. The mouse may feel sluggish."
                 return slow < 60 ? "Good for everything, large files take a moment" : "Very good for everything, also for videos and large files"
             }
             Component.onCompleted: checkup.look()
@@ -718,7 +718,7 @@ Item {
                     clickable: false
                     TextButton { implicitHeight: 34; enabled: updater.state === ""; text: "Check now"; onClicked: updater.look() }
                 }
-                Switch { key: "updates"; text: "Check once a day"; detail: "Asks GitHub for the newest version. " + (updater.able ? "Nothing is installed before you say so" : "Your package manager or the download page has it") }
+                Switch { key: "updates"; text: "Check once a day"; detail: "Asks GitHub for the newest version. " + (updater.able ? "Nothing is installed before you say so." : "Your package manager or the download page has it.") }
             }
             Group {
                 Toggle { width: parent.width; text: "Start when I log in"; checked: app.autostart; onClicked: app.autostart = checked }
@@ -745,7 +745,7 @@ Item {
     Question {
         id: leave
         title: "Remove Symbolon from this PC?"
-        text: "The program and its entries in the menus are deleted, and it ends. Paired phones and settings stay for the next time"
+        text: "The program and its entries in the menus are deleted, and it ends. Paired phones and settings stay for the next time."
         accept: "Remove"
         onAccepted: app.leave()
     }

@@ -33,7 +33,7 @@ Item {
         y: page.height * 0.32
         iconName: "clipboard"
         title: settings.clipHistory ? "Nothing copied yet" : "The history is switched off"
-        text: settings.clipHistory ? "Texts, links and pictures that you copy on this PC or on the phone are collected here. Passwords from password managers are left out" : "Copied texts still go from one device to the other, but nothing is kept"
+        text: settings.clipHistory ? "Texts, links and pictures that you copy on this PC or on the phone are collected here. Passwords from password managers are left out." : "Copied texts still go from one device to the other, but nothing is kept"
         action: settings.clipHistory ? "" : "Switch it on"
         onClicked: settings.clipHistory = true
     }

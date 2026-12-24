@@ -95,7 +95,7 @@ Item {
             id: quick
             visible: panel.phone !== null
             width: parent.width
-            spacing: 2
+            spacing: 6
             readonly property var actions: [
                 { text: "Files", icon: "send", away: settings.waitFor != 0, run: () => panel.phone.transfers.chooseFiles() },
                 { text: "Clipboard", icon: "clipboard", away: settings.waitFor != 0, run: () => share.sendClipboard(panel.phone) },
@@ -109,11 +109,9 @@ Item {
                     readonly property var what: quick.actions[index]
                     enabled: panel.there || what.away === true
                     opacity: enabled ? 1 : 0.45
-                    width: (quick.width - 2 * (quick.actions.length - 1)) / quick.actions.length
+                    width: (quick.width - quick.spacing * (quick.actions.length - 1)) / quick.actions.length
                     text: what.text
                     iconName: what.icon
-                    first: index === 0
-                    last: index === quick.actions.length - 1
                     onClicked: {
                         const stay = what.stay === true
                         what.run()

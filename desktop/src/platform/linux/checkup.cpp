@@ -85,7 +85,7 @@ void Checkup::look()
     if (m_services.dryRun) {
         // the real desktop is none of the tests' business
         m_firewall = QStringLiteral("ufw");
-        put(2, QStringLiteral("firewall"), State::Warning, tr("A firewall is on"), tr("It may keep phones away. Let Symbolon through for devices in your own network"), QStringLiteral("firewall"));
+        put(2, QStringLiteral("firewall"), State::Warning, tr("A firewall is on"), tr("It may keep phones away. Let Symbolon through for devices in your own network."), QStringLiteral("firewall"));
         put(4, QStringLiteral("mouse"), State::Good, tr("Mouse and keyboard"), tr("The phone can move the mouse and type"));
         return;
     }
@@ -106,7 +106,7 @@ void Checkup::look()
         });
     }
     if (const QString name = vpn(); !name.isEmpty())
-        put(3, QStringLiteral("vpn"), State::Warning, tr("A VPN is on"), tr("%1 may lead the connection past the phone. If the two do not find each other, allow local networks in the VPN or switch it off").arg(name));
+        put(3, QStringLiteral("vpn"), State::Warning, tr("A VPN is on"), tr("%1 may lead the connection past the phone. If the two do not find each other, allow local networks in the VPN or switch it off.").arg(name));
     lookAtMouse();
     askDesktop();
 }
@@ -118,9 +118,9 @@ void Checkup::lookAtMouse(const QString &problem)
     if (!problem.isEmpty())
         return put(4, QStringLiteral("mouse"), State::Bad, tr("Mouse and keyboard do not work"), problem, QStringLiteral("mouse"));
     if (Installation::portable() && SystemParts::canAsk())
-        return put(4, QStringLiteral("mouse"), State::Bad, tr("The phone cannot move the mouse yet"), tr("This PC has to allow it once. It asks for your password"), QStringLiteral("mouse"));
+        return put(4, QStringLiteral("mouse"), State::Bad, tr("The phone cannot move the mouse yet"), tr("This PC has to allow it once. It asks for your password."), QStringLiteral("mouse"));
     put(4, QStringLiteral("mouse"), State::Bad, tr("Mouse and keyboard do not work"),
-        QFile::exists(QStringLiteral("/dev/uinput")) ? tr("This user may not use /dev/uinput yet. After installing Symbolon, log out and in once")
+        QFile::exists(QStringLiteral("/dev/uinput")) ? tr("This user may not use /dev/uinput yet. After installing Symbolon, log out and in once.")
                                                      : tr("The kernel module “uinput” is missing. “sudo modprobe uinput” loads it"));
 }
 
@@ -144,7 +144,7 @@ void Checkup::foundFirewall(const QString &name)
     else if (m_reached)
         put(2, QStringLiteral("firewall"), State::Good, tr("Firewall"), tr("%1 lets phones through").arg(name));
     else
-        put(2, QStringLiteral("firewall"), State::Warning, tr("A firewall is on"), tr("%1 may keep phones away. Let Symbolon through for devices in your own network").arg(name), QStringLiteral("firewall"));
+        put(2, QStringLiteral("firewall"), State::Warning, tr("A firewall is on"), tr("%1 may keep phones away. Let Symbolon through for devices in your own network.").arg(name), QStringLiteral("firewall"));
 }
 
 // The rest of the list comes with the answers.
@@ -168,18 +168,18 @@ void Checkup::askDesktop()
         if (sources & 1)
             put(5, QStringLiteral("screen"), State::Good, tr("Screen on the phone"), tr("The desktop can share the screen of this PC"));
         else
-            put(5, QStringLiteral("screen"), State::Warning, tr("The screen cannot be shown on the phone"), tr("The desktop has no portal for sharing the screen. The package is called xdg-desktop-portal, together with the one for your desktop"));
+            put(5, QStringLiteral("screen"), State::Warning, tr("The screen cannot be shown on the phone"), tr("The desktop has no portal for sharing the screen. The package is called xdg-desktop-portal, together with the one for your desktop."));
     });
     if (const QString folder = qEnvironmentVariable("XDG_RUNTIME_DIR"); QFile::exists(folder + QStringLiteral("/pipewire-0")))
         put(6, QStringLiteral("sound"), State::Good, tr("Sound and camera"), tr("PipeWire is running"));
     else
-        put(6, QStringLiteral("sound"), State::Warning, tr("No sound and no camera"), tr("PipeWire is not running. It is needed for the sound of the phone, its microphone and its camera"));
+        put(6, QStringLiteral("sound"), State::Warning, tr("No sound and no camera"), tr("PipeWire is not running. It is needed for the sound of the phone, its microphone and its camera."));
     QDBusMessage notes = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"), QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("GetServerInformation"));
     ask(notes, [this](const QDBusMessage &reply) {
         if (reply.type() == QDBusMessage::ReplyMessage)
             put(7, QStringLiteral("notifications"), State::Good, tr("Pop-ups"), tr("%1 shows the notifications").arg(reply.arguments().value(0).toString()));
         else
-            put(7, QStringLiteral("notifications"), State::Warning, tr("No pop-ups"), tr("Nothing on this desktop shows notifications. They only appear in the window of Symbolon"));
+            put(7, QStringLiteral("notifications"), State::Warning, tr("No pop-ups"), tr("Nothing on this desktop shows notifications. They only appear in the window of Symbolon."));
     });
     if (!qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && !Clipboard::waylandOffersIt() && qEnvironmentVariableIsEmpty("DISPLAY"))
         put(8, QStringLiteral("clipboard"), State::Warning, tr("The clipboard is only sent by hand"), tr("This desktop hides it from programs in the background"));

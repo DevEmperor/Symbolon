@@ -72,7 +72,7 @@ Item {
         height: 42
         TextButton { anchors.right: parent.right; height: parent.height; implicitWidth: 130; emphasized: true; text: "Start"; onClicked: app.page = "overview" }
         Note { anchors { left: parent.left; right: parent.right; rightMargin: 150; verticalCenter: parent.verticalCenter }
-            text: "Allow on the phone what you want to use. Everything can be changed later in the settings" }
+            text: "Allow on the phone what you want to use. Everything can be changed later in the settings." }
     }
 
     component Half: Item {

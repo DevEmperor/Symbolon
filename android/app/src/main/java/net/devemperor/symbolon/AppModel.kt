@@ -78,7 +78,7 @@ enum class Screen(val parent: Screen? = null) {
     GESTURES(SET_TOUCHPAD),
 }
 
-/** The places of the main screen. Those that [steer] the PC have a bar of their own. */
+/** The places of the main screen. Those that [steer] the PC are one in the bar. */
 enum class Tab(val steer: Boolean = false) { HOME, FILES, MORE, TOUCHPAD(true), AIR(true), REMOTE(true) }
 
 /** A key like Ctrl: held for the next key, or until it is tapped again. */
@@ -285,7 +285,13 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         if (state.value.keyboard && tab != Tab.TOUCHPAD && tab != Tab.AIR) setKeyboard(false)
         mutableState.update { it.copy(tab = tab) }
         hub.store.edit { putString("lastTab", tab.name) }
+        if (tab.steer) steeredWith = tab
     }
+
+    private var steeredWith = Tab.TOUCHPAD
+
+    /** Steers the PC in the way that was used last. */
+    fun steer() = setTab(steeredWith)
 
     /** A place of the main screen, from any page. */
     fun open(tab: Tab) {

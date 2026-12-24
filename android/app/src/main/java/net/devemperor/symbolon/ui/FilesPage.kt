@@ -136,11 +136,11 @@ private fun PcFolders(model: AppModel, state: UiState) {
             LaunchedEffect(folder.path) { grid.scrollToItem(0) }
             LazyVerticalGrid(
                 GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), grid, PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 items(folders, { it.path }, contentType = { "folder" }) { entry ->
                     Row(
-                        Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 62.dp).press(RoundedCornerShape(16.dp)) { show(entry.path) }.background(colours.plate).padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.padding(bottom = 7.dp).fillMaxWidth().heightIn(min = 62.dp).press(RoundedCornerShape(16.dp)) { show(entry.path) }.background(colours.plate).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Ic(folderIcon(entry.name), null, tint = colours.accent)
@@ -158,8 +158,8 @@ private fun PcFolders(model: AppModel, state: UiState) {
     }
 }
 
-/** The outer corners of a list that is drawn row by row. */
-fun ends(first: Boolean, last: Boolean) = RoundedCornerShape(if (first) 18.dp else 5.dp, if (first) 18.dp else 5.dp, if (last) 18.dp else 5.dp, if (last) 18.dp else 5.dp)
+/** The corners of a list that is drawn row by row and looks like one card, as a [Group] does. */
+fun ends(first: Boolean, last: Boolean) = RoundedCornerShape(if (first) 18.dp else 0.dp, if (first) 18.dp else 0.dp, if (last) 18.dp else 0.dp, if (last) 18.dp else 0.dp)
 
 @Composable
 private fun FileRow(name: String, size: String, time: Long, first: Boolean, last: Boolean, picture: Bitmap? = null, onClick: () -> Unit, trailing: @Composable () -> Unit) {
@@ -201,11 +201,11 @@ private fun Received(model: AppModel) {
     }
     LazyVerticalGrid(
         GridCells.Adaptive(100.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         items(pictures, { it.uri }, contentType = { "picture" }) { file ->
             val picture by produceState<Bitmap?>(null, file.uri) { value = withContext(Dispatchers.IO) { file.thumbnail(context, 360) } }
-            Box(Modifier.padding(bottom = 4.dp).aspectRatio(1f).press(RoundedCornerShape(14.dp), onLong = { runCatching { context.startActivity(file.share()) } }) { open(file) }.background(colours.tile), Alignment.Center) {
+            Box(Modifier.padding(bottom = 5.dp).aspectRatio(1f).press(RoundedCornerShape(14.dp), onLong = { runCatching { context.startActivity(file.share()) } }) { open(file) }.background(colours.tile), Alignment.Center) {
                 picture?.let { Image(it.asImageBitmap(), file.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Ic(fileIcon(file.name), file.name)
                 if (file.mime.startsWith("video/")) Box(Modifier.align(Alignment.BottomStart).padding(6.dp).background(colours.top, RoundedCornerShape(8.dp)).padding(4.dp)) { Ic(R.drawable.ic_play, null, size = 14.dp, tint = colours.text) }
             }

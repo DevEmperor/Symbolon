@@ -177,7 +177,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: web.addressCount > 1
                                 iconName: "sync"
-                                tip: "If the page does not open, try the next address of this PC. Now it is " + web.shortLink
+                                tip: "If the page does not open, try the next address of this PC. Now it is " + web.shortLink + "."
                                 onClicked: web.nextAddress()
                             }
                         }
@@ -292,7 +292,7 @@ Item {
                 Toggle {
                     width: parent.width
                     text: "Quick Share"
-                    detail: "For Android phones, which have it already. Sending to them works without this switch"
+                    detail: "For Android phones, which have it already. Sending to them works without this switch."
                     checked: quickShare.on
                     onToggled: quickShare.on = checked
                 }
@@ -300,7 +300,7 @@ Item {
                 Toggle {
                     width: parent.width
                     text: "LocalSend"
-                    detail: "For iPhones, Windows and Macs with the free app LocalSend. Sending to them needs this switch, too"
+                    detail: "For iPhones, Windows and Macs with the free app LocalSend. Sending to them needs this switch, too."
                     checked: localSend.on
                     onToggled: {
                         localSend.on = checked
@@ -313,7 +313,7 @@ Item {
             Note {
                 visible: page.empty || web.on
                 width: parent.width
-                text: "The page for browsers ends after ten minutes. It is not encrypted, so better use a paired phone or a device nearby for anything secret in a foreign Wi-Fi"
+                text: "The page for browsers ends after ten minutes. It is not encrypted, so better use a paired phone or a device nearby for anything secret in a foreign Wi-Fi."
             }
         }
     }

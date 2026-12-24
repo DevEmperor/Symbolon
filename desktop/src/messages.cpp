@@ -85,7 +85,7 @@ void Messages::disconnected()
     m_loadingOlder = false;
     if (m_sending) {
         m_sending = false;
-        m_error = tr("The connection was lost. The phone may have sent the message all the same");
+        m_error = tr("The connection was lost. The phone may have sent the message all the same.");
         giveBack();
         emit sendingChanged();
     }

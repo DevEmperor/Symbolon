@@ -246,7 +246,7 @@ QVariantList LocalSend::devices() const
         const bool small = peer.type == QLatin1String("mobile");
         list.append(QVariantMap{{QStringLiteral("key"), peer.id},
                                 {QStringLiteral("name"), peer.name},
-                                {QStringLiteral("detail"), !peer.encrypted ? tr("Encryption is switched off there. Switch it on in LocalSend to send something") : peer.model},
+                                {QStringLiteral("detail"), !peer.encrypted ? tr("Encryption is switched off there. Switch it on in LocalSend to send something.") : peer.model},
                                 {QStringLiteral("icon"), small ? QStringLiteral("phone") : QStringLiteral("monitor")},
                                 {QStringLiteral("small"), small},
                                 {QStringLiteral("usable"), peer.encrypted}});
@@ -596,10 +596,10 @@ void LocalSend::deliver(const std::shared_ptr<Visit> &visit, const Peer &peer, c
     case 204:
         visit->done = total;
         return end(visit);
-    case 401: return end(visit, tr("%1 asks for a PIN. Switch it off in LocalSend there and try again").arg(peer.name));
+    case 401: return end(visit, tr("%1 asks for a PIN. Switch it off in LocalSend there and try again.").arg(peer.name));
     case 403: return end(visit, tr("%1 has declined").arg(peer.name));
     case 409: return end(visit, tr("%1 is busy with another transfer").arg(peer.name));
-    case 429: return end(visit, tr("%1 wants a break. Try again in a few minutes").arg(peer.name));
+    case 429: return end(visit, tr("%1 wants a break. Try again in a few minutes.").arg(peer.name));
     default: return end(visit, tr("%1 could not take it").arg(peer.name));
     }
     const QJsonObject session = QJsonDocument::fromJson(answer).object();

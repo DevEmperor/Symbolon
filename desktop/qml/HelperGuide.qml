@@ -76,18 +76,18 @@ Popup {
             }
             Note {
                 width: parent.width
-                text: guide.there ? "Apps of the phone now open in windows here, and Wi-Fi, Bluetooth and the hotspot can be switched from this PC. The cable is no longer needed"
+                text: guide.there ? "Apps of the phone now open in windows here, and Wi-Fi, Bluetooth and the hotspot can be switched from this PC. The cable is no longer needed."
                     : guide.again ? "It ended because the phone was restarted or USB debugging was switched off"
-                                  : "With it, apps of the phone open in windows on this PC, and Wi-Fi, Bluetooth and the hotspot can be switched from here. Android only allows this to what a PC has started over a cable"
+                                  : "With it, apps of the phone open in windows on this PC, and Wi-Fi, Bluetooth and the hotspot can be switched from here. Android only allows this to what a PC has started over a cable."
             }
             Column {
                 visible: !guide.there
                 width: parent.width
                 spacing: 6
                 topPadding: 4
-                Step { visible: !guide.again; number: 1; text: "Open the settings of the phone, look for the build number and tap it seven times. On Samsung phones it is under About phone, Software information" }
+                Step { visible: !guide.again; number: 1; text: "Open the settings of the phone, look for the build number and tap it seven times. On Samsung phones it is under About phone, Software information." }
                 Step { visible: !guide.again; number: 2; text: "Go to Developer options, which are new in the settings, and switch on USB debugging" }
-                Step { number: guide.again ? 1 : 3; now: guide.step === "cable"; text: guide.again ? "Connect the phone to this PC with a cable. USB debugging has to be on" : "Connect the phone to this PC with a cable" }
+                Step { number: guide.again ? 1 : 3; now: guide.step === "cable"; text: guide.again ? "Connect the phone to this PC with a cable. USB debugging has to be on." : "Connect the phone to this PC with a cable" }
                 Step { number: guide.again ? 2 : 4; now: guide.step === "allow"; text: guide.again ? "Start the helper" : "Start the helper here and allow this PC on the phone" }
             }
             Rectangle {
@@ -102,7 +102,7 @@ Popup {
             Note {
                 visible: !guide.there
                 width: parent.width
-                text: "It runs until the phone restarts or USB debugging is switched off, also without the cable. A PC that is allowed over USB can do nearly everything on the phone, so only allow your own"
+                text: "It runs until the phone restarts or USB debugging is switched off, also without the cable. A PC that is allowed over USB can do nearly everything on the phone, so only allow your own."
             }
             Item {
                 width: parent.width

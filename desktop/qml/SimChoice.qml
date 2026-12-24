@@ -7,6 +7,6 @@ Choice {
     readonly property var cards: phone ? phone.sims.sims ?? [] : []
     visible: cards.length > 1
     height: visible ? implicitHeight : 0
-    cell: Math.min(150, (parent.width - spacing * (cards.length - 1)) / Math.max(1, cards.length))
+    cell: Math.min(150, (parent.width - 6) / Math.max(1, cards.length))
     options: cards.length > 1 ? cards.map(card => ({ id: card.id, text: card.name })) : []
 }
