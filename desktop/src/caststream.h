@@ -16,7 +16,7 @@
 
 namespace symbolon {
 
-enum class Packet : uint8_t { Format = 0, Picture = 1, Key = 2, Sound = 3, Seen = 4, WantKey = 5, Change = 6, End = 7, Alive = 8 };
+enum class Packet : uint8_t { Format = 0, Picture = 1, Key = 2, Sound = 3, Seen = 4, WantKey = 5, Change = 6, End = 7, Alive = 8, Input = 9 };
 
 class CastStream : public QObject {
     Q_OBJECT

@@ -58,6 +58,10 @@ data class Settings(
     val switches: Boolean = true,
     /** The PC may ask for the screen, the camera and the microphone. Each time, somebody has to agree here. */
     val casts: Boolean = true,
+    /** On the screen of the PC, a finger moves the pointer instead of being it. */
+    val screenPointer: Boolean = false,
+    /** The screen of the PC comes with its sound. */
+    val screenSound: Boolean = false,
 ) {
     fun save(store: SharedPreferences) = store.edit {
         putString("theme", theme)
@@ -90,6 +94,8 @@ data class Settings(
         putBoolean("phoneMedia", phoneMedia)
         putBoolean("mediaNotification", mediaNotification)
         putFloat("terminalSize", terminalSize)
+        putBoolean("screenPointer", screenPointer)
+        putBoolean("screenSound", screenSound)
     }
 
     companion object {
@@ -125,6 +131,8 @@ data class Settings(
                 phoneMedia = store.getBoolean("phoneMedia", phoneMedia),
                 mediaNotification = store.getBoolean("mediaNotification", mediaNotification),
                 terminalSize = store.getFloat("terminalSize", terminalSize),
+                screenPointer = store.getBoolean("screenPointer", screenPointer),
+                screenSound = store.getBoolean("screenSound", screenSound),
             )
         }
     }

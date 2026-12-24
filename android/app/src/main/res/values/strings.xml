@@ -43,6 +43,35 @@
     <string name="cast_camera_runs">%s uses the camera</string>
     <string name="cast_microphone_runs">%s uses the microphone</string>
     <string name="cast_stop">Stop</string>
+
+    <!-- the screen and the sound of the PC on this phone -->
+    <string name="pc_screen">PC screen</string>
+    <string name="pc_sound">PC sound</string>
+    <string name="pc_sound_asks">Allow it on the PC</string>
+    <string name="pc_sound_stop">Stop PC sound</string>
+    <string name="pc_sound_plays">Plays the sound of %s</string>
+    <string name="screen_asks">Waiting for %s</string>
+    <string name="screen_asks_more">The first time, somebody has to allow it there</string>
+    <string name="screen_refused">%s has refused</string>
+    <string name="screen_off">%s shows its screen to no phone</string>
+    <string name="screen_off_more">This can be changed there, in the settings of Symbolon</string>
+    <string name="screen_lost">The connection was lost</string>
+    <string name="screen_ended">%s has ended it</string>
+    <string name="screen_decoder">This phone cannot show the picture</string>
+    <string name="screen_again">Try again</string>
+    <string name="screen_sound">Sound</string>
+    <string name="screen_sound_on">Play the sound here</string>
+    <string name="screen_sound_off">Stop the sound here</string>
+    <string name="screen_large">Large</string>
+    <string name="screen_upright">Turn the screen upright</string>
+    <string name="screen_close">Close the PC screen</string>
+    <string name="screen_monitors">Choose the monitor</string>
+    <string name="screen_second">Use this phone as another monitor</string>
+    <string name="screen_first">Back to the monitors of the PC</string>
+    <string name="screen_to_pointer">Move the pointer like on a touchpad</string>
+    <string name="screen_to_touch">Touch the picture directly</string>
+    <string name="screen_touch_how">Tap to click, swipe to scroll, hold and move to drag, two fingers to zoom</string>
+    <string name="screen_pointer_how">One finger moves the pointer, two scroll or zoom, hold and move to drag</string>
     <string name="feature_casts">Ask for the screen and the camera</string>
     <string name="feature_casts_more">And for the microphone. You agree each time</string>
     <string name="pair_with">Pair with %s?</string>

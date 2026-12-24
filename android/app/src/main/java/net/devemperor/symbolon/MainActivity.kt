@@ -47,6 +47,7 @@ import net.devemperor.symbolon.ui.LockSettings
 import net.devemperor.symbolon.ui.LookSettings
 import net.devemperor.symbolon.ui.MainScreen
 import net.devemperor.symbolon.ui.NoticesSettings
+import net.devemperor.symbolon.ui.PcScreenPage
 import net.devemperor.symbolon.ui.PermissionsScreen
 import net.devemperor.symbolon.ui.RightsSettings
 import net.devemperor.symbolon.ui.SharingSettings
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
                         Screen.COMMAND -> CommandScreen(model, state)
                         Screen.TERMINAL -> TerminalScreen(model, state)
                         Screen.TABLET -> TabletScreen(model, state)
+                        Screen.PC_SCREEN -> PcScreenPage(model, state)
                         Screen.SET_LOOK -> LookSettings(model, state)
                         Screen.SET_NOTICES -> NoticesSettings(model, state)
                         Screen.SET_APPS -> AppsScreen(model)

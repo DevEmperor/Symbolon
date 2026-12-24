@@ -84,6 +84,10 @@ class Connection:
         body = json.loads(plain[4:4 + size])
         return body, plain[4 + size:]
 
+    def close(self):
+        """Another thread may still be reading."""
+        self.socket.shutdown(socket.SHUT_RDWR)
+
 
 class Phone(Connection):
     """The control connection; keeps everything that arrives and answers requests for streams."""

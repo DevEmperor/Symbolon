@@ -73,11 +73,22 @@ Item {
                     }
                     Text {
                         id: state
-                        anchors { left: parent.left; right: parent.right; top: pcTitle.bottom; topMargin: 4 }
-                        text: !page.there ? "Searching" : app.paused ? "Connected, but mouse and keyboard are paused" : "Connected"
-                        color: page.there && app.paused ? Theme.warning : Theme.textDim
+                        readonly property bool seen: page.phone.pcScreen.watching || page.phone.pcScreen.listening
+                        anchors { left: parent.left; right: unseen.visible ? unseen.left : parent.right; rightMargin: unseen.visible ? 6 : 0; top: pcTitle.bottom; topMargin: 4 }
+                        text: page.phone.pcScreen.watching ? page.phone.name + " sees this screen" : seen ? page.phone.name + " plays the sound of this PC"
+                            : !page.there ? "Searching" : app.paused ? "Connected, but mouse and keyboard are paused" : "Connected"
+                        textFormat: Text.PlainText
+                        color: seen || page.there && app.paused ? Theme.warning : Theme.textDim
                         font.pixelSize: 13
                         elide: Text.ElideRight
+                    }
+                    IconButton {
+                        id: unseen
+                        visible: state.seen
+                        anchors { right: parent.right; verticalCenter: state.verticalCenter }
+                        iconName: "stop"
+                        tip: page.phone.pcScreen.watching ? "Stop showing the screen" : "Stop the sound"
+                        onClicked: page.phone.pcScreen.stop()
                     }
                     // what plays here
                     Item {

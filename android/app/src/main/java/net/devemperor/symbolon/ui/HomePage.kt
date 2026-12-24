@@ -75,6 +75,7 @@ import net.devemperor.symbolon.features.PcCommand
 import net.devemperor.symbolon.features.PcInfo
 import net.devemperor.symbolon.features.SaveActivity
 import net.devemperor.symbolon.features.Transfer
+import net.devemperor.symbolon.media.PcView
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.fromHex
 
@@ -92,6 +93,7 @@ fun HomePage(model: AppModel, state: UiState) {
     }
     val rest: @Composable ColumnScope.() -> Unit = {
         Steering(model)
+        if (there) FromThePc(model, link)
         Transfers(model)
         if (there) Commands(model, link)
     }
@@ -311,12 +313,30 @@ private fun Steering(model: AppModel) {
     }
 }
 
+/** What the PC shows and what it plays, on this phone. */
 @Composable
-private fun Way(icon: Int, name: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 56.dp).press(RoundedCornerShape(16.dp), onClick = onClick).background(colours.card).padding(horizontal = 12.dp, vertical = 8.dp),
+private fun FromThePc(model: AppModel, link: PcLink) {
+    val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
+    if (infos[link.id]?.screen != true) return
+    val screen = model.hub.pcScreen
+    val heard by screen.heard.collectAsStateWithLifecycle()
+    val sound = heard?.takeIf { it.pc == link.id }
+    val on = sound != null && sound.phase != PcView.Phase.OVER
+    Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+        Way(R.drawable.ic_monitor, R.string.pc_screen, Modifier.weight(1f).fillMaxHeight()) { model.show(Screen.PC_SCREEN) }
+        Way(R.drawable.ic_headphones, if (sound?.phase == PcView.Phase.ASKING) R.string.pc_sound_asks else if (on) R.string.pc_sound_stop else R.string.pc_sound, Modifier.weight(1f).fillMaxHeight(), Hue.VIOLET, on) {
+            if (on) screen.silence() else screen.listen(link)
+        }
+    }
+    if (sound?.phase == PcView.Phase.OVER) Hint(screenEnd(sound.error, link.pc.name), Modifier.padding(start = 4.dp, top = 8.dp))
+}
+
+@Composable
+private fun Way(icon: Int, name: Int, modifier: Modifier = Modifier.fillMaxWidth(), hue: Hue = Hue.BLUE, on: Boolean = false, onClick: () -> Unit) = Row(
+    modifier.heightIn(min = 56.dp).press(RoundedCornerShape(16.dp), onClick = onClick).background(if (on) colours.plate(hue) else colours.card).padding(horizontal = 12.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Ic(icon, null, tint = colours.hue(Hue.BLUE))
+    Ic(icon, null, tint = colours.hue(hue))
     Fitting(stringResource(name), 15, Modifier.padding(start = 12.dp))
 }
 

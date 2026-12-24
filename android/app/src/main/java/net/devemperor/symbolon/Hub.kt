@@ -34,6 +34,7 @@ import net.devemperor.symbolon.features.Status
 import net.devemperor.symbolon.features.Terminals
 import net.devemperor.symbolon.features.Widgets
 import net.devemperor.symbolon.media.Casts
+import net.devemperor.symbolon.media.PcScreen
 import net.devemperor.symbolon.net.Crypto
 import net.devemperor.symbolon.net.LocalNetwork
 import net.devemperor.symbolon.net.Message
@@ -91,8 +92,9 @@ class Hub(val app: Application) {
     val terminals = Terminals(this)
     private val controls = Controls(this)
     val casts = Casts(this)
+    val pcScreen = PcScreen(this)
     private val features = listOf(
-        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts,
+        status, pcStatus, clipboards, sharing, ringer, notifications, calls, messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
     )
 
     val lock = AppLock(this)

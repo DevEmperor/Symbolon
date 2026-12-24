@@ -23,7 +23,7 @@ import time
 import urllib.parse
 import xml.etree.ElementTree
 
-GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror"]
+GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "terminal", "mirror", "pc_screen"]
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
     os.environ.setdefault("SYMBOLON_TEST_PORT", str(27900 + 4 * GROUPS.index(sys.argv[2])))
@@ -1224,6 +1224,159 @@ def mirror(pc, phone, desktop):
     film_.format(width=432, height=960, sound=False)
     film_.play(upright[:3])
     until(lambda: pc.read("mirror", "state") == "running")
+
+
+INPUT = 9
+
+
+class Watcher:
+    """A phone that looks at the PC."""
+
+    def __init__(self, phone, answer=True, slow=0.0, **request):
+        self.stream = Connection(phone.identity)
+        self.stream.send({"kind": "pc-screen", **request})
+        self.formats, self.pictures, self.sounds, self.reason = [], [], [], None
+        self.slow = slow
+        if answer:
+            self.answer = self.stream.receive()[0]
+            threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        try:
+            while True:
+                packet = self.stream.read()
+                kind, number, _ = struct.unpack(">BII", packet[:9])
+                if kind == FORMAT:
+                    self.formats.append((len(self.pictures), json.loads(packet[9:])))
+                elif kind in (PICTURE, KEY):
+                    self.pictures.append((kind, packet[9:], time.monotonic()))
+                    if self.slow:
+                        time.sleep(self.slow)
+                    self.say(SEEN, struct.pack(">I", number))
+                elif kind == SOUND:
+                    self.sounds.append(packet[9:])
+                elif kind == END:
+                    self.reason = packet[9:].decode()
+        except (ConnectionError, OSError):
+            self.closed = True
+
+    closed = False
+
+    def say(self, kind, data=b""):
+        self.stream.write(bytes([kind]) + data)
+
+    def change(self, **what):
+        self.say(CHANGE, json.dumps(what).encode())
+
+    def picture(self, folder, start=0):
+        """The last one, as a file."""
+        path = os.path.join(folder, f"seen{len(self.pictures)}")
+        with open(path + ".h264", "wb") as file:
+            file.write(b"".join(data for _, data, _ in self.pictures[start:]))
+        done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path + ".h264", "-update", "1", path + ".png"], capture_output=True, text=True)
+        expect(not done.stderr, "the pictures can be decoded" + done.stderr[:200])
+        return path + ".png"
+
+
+def pc_screen(pc, phone, desktop):
+    notes = desktop.notifications
+    expect(phone.wait("pc-status")[0]["screen"], "the PC says that its screen can be seen")
+
+    # --- who may
+    first = Watcher(phone, answer=False)
+    ask = until(lambda: notes.find("Show this screen"))
+    expect(ask and pc.read("pcScreen", "wanted"), "the PC asks before it shows anything")
+    notes.press(ask, "no")
+    expect(first.stream.receive()[0] == {"ok": False, "error": "refused"}, "and can refuse")
+    first = Watcher(phone, answer=False)
+    ask = until(lambda: notes.find("Show this screen"))
+    notes.press(ask, "once")
+    expect(first.stream.receive()[0]["ok"], "or allow it once")
+    first.stream.close()
+    expect(until(lambda: not pc.read("pcScreen", "watching")), "the end is noticed")
+    first = Watcher(phone, answer=False)
+    ask = until(lambda: notes.find("Show this screen"))
+    expect(ask is not None, "the next time it asks again")
+    notes.press(ask, "always")
+    expect(first.stream.receive()[0]["ok"], "until it is allowed for ever")
+    first.stream.close()
+
+    # --- pictures
+    eye = Watcher(phone, size=960, fps=30, sound=True)
+    expect(eye.answer["ok"] and until(lambda: len(eye.pictures) > 25), "now it comes at once")
+    expect(eye.pictures[0][0] == KEY and all(kind == PICTURE for kind, _, _ in eye.pictures[1:]), "the first picture stands on its own, the others build on it")
+    form = eye.formats[0][1]
+    expect((form["width"], form["height"], form["monitor"], len(form["monitors"]), form["sound"], form["point"]) == (960, 540, 0, 2, True, True), f"the format: {form}")
+    span = eye.pictures[25][2] - eye.pictures[5][2]
+    expect(0.55 < span < 0.9, f"thirty pictures a second: twenty in {span:.2f} s")
+    shot = eye.picture(pc.folder)
+    expect(near(colour_at(shot, 0.5, 0.8), (0x20, 0x60, 0xa0)), f"in the right colours: {colour_at(shot, 0.5, 0.8)}")
+    expect(until(lambda: len(eye.sounds) > 20) and all(len(s) == 1920 for s in eye.sounds), "with sound")
+    expect(until(lambda: notes.find("sees this screen")) and pc.read("pcScreen", "watching"), "the PC shows that somebody looks")
+
+    before = len(eye.pictures)
+    eye.say(WANT_KEY)
+    expect(until(lambda: any(kind == KEY for kind, _, _ in eye.pictures[before:])), "a new start on demand")
+
+    # --- the other monitor, which stands still
+    eye.change(monitor=1)
+    expect(until(lambda: len(eye.formats) > 1), "the other monitor")
+    at, form = eye.formats[-1]
+    expect((form["width"], form["height"], form["monitor"]) == (600, 900, 1), "has another shape")
+    time.sleep(2.4)
+    count = len(eye.pictures) - at
+    expect(4 <= count <= 8 and eye.pictures[at][0] == KEY, f"while nothing moves, only a few pictures come to make it sharp: {count}")
+    shot = eye.picture(pc.folder, at)
+    expect(near(colour_at(shot, 0.5, 0.5), (0xc0, 0x40, 0x20)), "it is the right one")
+    before = len(eye.pictures)
+    eye.say(WANT_KEY)
+    expect(until(lambda: len(eye.pictures) > before) and eye.pictures[before][0] == KEY, "a new start works there as well")
+    eye.change(size=450, sound=False)
+    expect(until(lambda: eye.formats[-1][1]["height"] == 450) and eye.formats[-1][1]["width"] == 300, "smaller on demand")
+    expect(until(lambda: not eye.formats[-1][1]["sound"]), "and silent")
+
+    # --- the finger
+    eye.say(INPUT, struct.pack(">BHHBBB", 0, 32768, 0, 1, 0, 1))
+    eye.say(INPUT, struct.pack(">BHHBhh", 0, 65535, 65535, 2, -120, 40))
+    expect(pc.noted("screen move 0.500 0.000") and pc.noted("screen button 0 1") and pc.noted("screen move 1.000 1.000") and pc.noted("screen wheel -120 40"), "the pointer goes where the finger is")
+    eye.say(INPUT, b"\1\7\1")
+    eye.say(INPUT, b"\1")
+    eye.say(INPUT, b"\x63rubbish")
+    eye.change(monitor=0, pause=True)
+    until(lambda: eye.formats[-1][1]["monitor"] == 0, 0.6)
+    before = len(eye.pictures)
+    time.sleep(0.5)
+    expect(len(eye.pictures) <= before + 1, "a break")
+    eye.change(pause=False)
+    expect(until(lambda: len(eye.pictures) > before + 10), "and on it goes")
+    eye.stream.close()
+    expect(pc.noted("screen button 0 0"), "a button that was still held is let go at the end")
+
+    # --- a phone that cannot keep up
+    lame = Watcher(phone, size=640, fps=60, slow=0.12)
+    time.sleep(3)
+    sent = len(lame.pictures)
+    expect(15 < sent < 30, f"it gets as many pictures as it can take: {sent} in 3 s")
+    second = Watcher(phone, size=640)
+    expect(second.answer["ok"] and until(lambda: lame.reason == "replaced"), "a new connection replaces the old one")
+
+    # --- the end
+    expect(pc.call("pcScreen", "stop") and until(lambda: second.reason == "stopped" and second.closed), "the PC can end it")
+    ear = Watcher(phone, kind="pc-sound")
+    expect(ear.answer["ok"] and until(lambda: len(ear.sounds) > 30) and not ear.pictures and pc.read("pcScreen", "listening"), "only the sound")
+    pc.command("test-set", "allowScreen", "false")
+    expect(phone.wait("pc-status", screen=False)[0] and Watcher(phone).answer == {"ok": False, "error": "off"}, "it can be switched off")
+    pc.command("test-set", "allowScreen", "true")
+    expect(pc.call("pcScreen", "forbid") and until(lambda: ear.reason == "stopped"), "and taken back")
+    last = Watcher(phone, answer=False)
+    ask = until(lambda: notes.find("Show this screen"))
+    expect(ask is not None, "then it asks again")
+    last.stream.close()
+    expect(until(lambda: not notes.find("Show this screen")), "a question that nobody needs any more goes away")
+    Watcher(phone, answer=False)
+    until(lambda: notes.find("Show this screen"))
+    pc.call("pcScreen", "allow", True)
+    Watcher(phone, size=640)
 
 
 def main():

@@ -35,6 +35,7 @@ enum class Screen(val parent: Screen? = null) {
     COMMAND(MAIN),
     TERMINAL(MAIN),
     TABLET(MAIN),
+    PC_SCREEN(MAIN),
     // the cards of the settings are on the page "More", and some of these pages are also opened from elsewhere
     SET_LOOK(MAIN),
     SET_TOUCHPAD(MAIN),
@@ -76,7 +77,7 @@ data class UiState(
     val pc get() = pcs.firstOrNull()
 
     /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
-    val steering get() = open && (screen == Screen.TABLET || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
+    val steering get() = open && (screen == Screen.TABLET || screen == Screen.PC_SCREEN || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
     val stayOn get() = steering || open && (screen == Screen.MAIN && tab == Tab.REMOTE || screen == Screen.TERMINAL)
     /** Whether there is something to go back to inside the app. */
     val canGoBack get() = open && (keyboard || pc != null && (screen.parent != null || tab != Tab.HOME))
@@ -244,7 +245,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         if (!open) releaseHolds()
         mirror.forget()
         mutableState.update {
-            it.copy(keyboard = open, typingRound = it.typingRound + 1, tab = if (open && it.tab != Tab.AIR) Tab.TOUCHPAD else it.tab)
+            it.copy(keyboard = open, typingRound = it.typingRound + 1, tab = if (open && it.screen == Screen.MAIN && it.tab != Tab.AIR) Tab.TOUCHPAD else it.tab)
         }
     }
 

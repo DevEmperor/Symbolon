@@ -12,6 +12,7 @@ public:
 
     pw_thread_loop *loop() const { return m_loop; }
     pw_core *core() const { return m_core; }
+    pw_context *context() const { return m_context; }
 
     class Lock {
     public:

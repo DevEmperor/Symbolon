@@ -126,6 +126,8 @@ bool SecureSocket::pending() const
     return ::ioctl(m_fd, FIONREAD, &bytes) == 0 && bytes > 4;
 }
 
+void SecureSocket::finish() { ::shutdown(m_fd, SHUT_WR); }
+
 void SecureSocket::shutdown() { ::shutdown(m_fd, SHUT_RDWR); }
 
 // --- the server -------------------------------------------------------------------------------------------

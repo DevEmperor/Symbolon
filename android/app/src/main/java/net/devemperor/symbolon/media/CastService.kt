@@ -3,6 +3,7 @@ package net.devemperor.symbolon.media
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -13,16 +14,18 @@ class CastService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val casts = Hub.of(this).casts
+        val hub = Hub.of(this)
+        val casts = hub.casts
         val running = casts.all.value.filter { it.agreed }
-        val types = running.fold(0) { types, cast -> types or cast.source.serviceType }
+        val plays = hub.pcScreen.source != null
+        val types = running.fold(if (plays) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0) { types, cast -> types or cast.source.serviceType }
         try {
             ServiceCompat.startForeground(this, ID, casts.notification(), types)
             running.forEach { it.serviceRuns() }
         } catch (_: RuntimeException) {
             // not allowed at this moment. The cast notices that nothing comes and tells the PC
         }
-        if (running.isEmpty()) stopSelf()
+        if (running.isEmpty() && !plays) stopSelf()
         // what Android has given is gone after an end, so there is nothing to go on with
         return START_NOT_STICKY
     }

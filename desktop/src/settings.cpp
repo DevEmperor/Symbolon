@@ -31,6 +31,7 @@ const QVariantHash kDefaults = {
     {QStringLiteral("allowBrowsing"), true},
     {QStringLiteral("allowPower"), true},
     {QStringLiteral("allowUnlock"), false},
+    {QStringLiteral("allowScreen"), true},                     // a phone still has to be let in here the first time
     {QStringLiteral("keepAwake"), false},
     {QStringLiteral("showInDolphin"), true},
     {QStringLiteral("dolphinPlaces"), QStringList()},          // phones that have been put into its sidebar

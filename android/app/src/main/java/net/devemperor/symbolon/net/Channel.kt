@@ -91,6 +91,11 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
     /** Called when this side is done with it. */
     @Volatile var onClose: () -> Unit = {}
 
+    /** Nothing more will be written. The other side still gets everything up to here, which it would not after [close]. */
+    fun finish() {
+        runCatching { socket.shutdownOutput() }
+    }
+
     override fun close() {
         runCatching { socket.close() }
         onClose()

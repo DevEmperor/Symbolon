@@ -19,6 +19,8 @@ object Kind {
     const val CHANGE = 6
     const val END = 7
     const val ALIVE = 8
+    /** What the fingers do on the screen of the PC. */
+    const val INPUT = 9
 
     const val HEAD = 9
 }
@@ -68,6 +70,7 @@ class MediaSender(private val stream: SecureSocket, rate: Int, private val liste
                 reason = "damaged"
             }
             end(reason, false)
+            stream.close()
         }
     }
 
@@ -103,9 +106,14 @@ class MediaSender(private val stream: SecureSocket, rate: Int, private val liste
             if (ended) return
             ended = true
         }
-        if (tell) runCatching { stream.write(ByteBuffer.allocate(Kind.HEAD + (reason?.length ?: 0)).put(Kind.END.toByte()).putLong(0).put(reason.orEmpty().toByteArray()).array()) }
         queue.close()
-        stream.close()
+        if (tell) {
+            // the PC closes the connection once it knows why, and the thread that reads notices that
+            runCatching { stream.write(ByteBuffer.allocate(Kind.HEAD + (reason?.length ?: 0)).put(Kind.END.toByte()).putLong(0).put(reason.orEmpty().toByteArray()).array()) }
+            stream.finish()
+        } else {
+            stream.close()
+        }
         listener.over(reason)
     }
 }

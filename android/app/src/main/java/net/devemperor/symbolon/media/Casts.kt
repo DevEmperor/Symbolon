@@ -64,9 +64,8 @@ abstract class Cast(protected val hub: Hub, val pc: PcLink, private val stream: 
             if (ended) return
             if (!consent.yes) return refuse("refused")
             agreed = true
-            hub.casts.begins(this)
             // Android only hands out screen, camera and microphone to a service that shows a notification
-            if (!CastService.start(context) || !ready.await(8, TimeUnit.SECONDS)) return refuse("background")
+            if (!hub.casts.begins(this) || !ready.await(8, TimeUnit.SECONDS)) return refuse("background")
             stream.writeMessage(Message(JSONObject().put("ok", true)))
             sender.begin()
             begin(consent)
@@ -149,33 +148,40 @@ class Casts(hub: Hub) : Feature(hub) {
 
     private fun tag(cast: Cast) = "cast-${cast.number}"
 
-    fun begins(cast: Cast) {
+    /** False if Android does not allow it at the moment. */
+    fun begins(cast: Cast): Boolean {
         Notes.cancel(context, tag(cast))
-        awake.acquire(12 * 60 * 60 * 1000L)
-        wifi.acquire()
         all.update { it.toList() }
+        return keepGoing()
     }
 
     fun ended(cast: Cast) {
         Notes.cancel(context, tag(cast))
         all.update { it - cast }
-        if (all.value.none { it.agreed }) {
-            if (awake.isHeld) awake.release()
-            if (wifi.isHeld) wifi.release()
-            CastService.stop(context)
-        } else {
-            CastService.start(context)
+        keepGoing()
+    }
+
+    /** What runs goes on while the app is not on the screen, and a notification says so. */
+    fun keepGoing(): Boolean {
+        if (all.value.any { it.agreed } || hub.pcScreen.source != null) {
+            awake.acquire(12 * 60 * 60 * 1000L)
+            wifi.acquire()
+            return CastService.start(context)
         }
+        if (awake.isHeld) awake.release()
+        if (wifi.isHeld) wifi.release()
+        CastService.stop(context)
+        return true
     }
 
     fun stop(source: Cast.Source? = null) = all.value.filter { source == null || it.source == source }.forEach { it.end("stopped") }
 
     fun notification(): Notification {
-        val running = all.value.filter { it.agreed }
+        val running = all.value.filter { it.agreed }.map { context.getString(it.source.runs, it.pc.pc.name) } + listOfNotNull(hub.pcScreen.source?.let { context.getString(R.string.pc_sound_plays, it.pc.name) })
         val stop = PendingIntent.getBroadcast(context, 0, Intent(context, Stop::class.java), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notes.builder(context, Notes.CONNECTION)
-            .setContentTitle(running.joinToString { context.getString(it.source.runs, it.pc.pc.name) }.ifEmpty { context.getString(R.string.app_name) })
+            .setContentTitle(running.joinToString().ifEmpty { context.getString(R.string.app_name) })
             .setContentIntent(open).setOngoing(true).setShowWhen(false)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, context.getString(R.string.cast_stop), stop)
@@ -183,6 +189,10 @@ class Casts(hub: Hub) : Feature(hub) {
     }
 
     class Stop : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = Hub.of(context).casts.stop()
+        override fun onReceive(context: Context, intent: Intent) {
+            val hub = Hub.of(context)
+            hub.casts.stop()
+            hub.pcScreen.silence()
+        }
     }
 }

@@ -4,6 +4,7 @@
 #include "controls.h"
 #include "messages.h"
 #include "notifier.h"
+#include "pcscreen.h"
 #include "phonecast.h"
 #include "phonefiles.h"
 #include "phonemedia.h"
@@ -47,6 +48,7 @@ Phone::Phone(const Services &services, const Id &id, QString name, QObject *pare
     m_mirror = new PhoneCast(this, PhoneCast::Kind::Screen);
     m_camera = new PhoneCast(this, PhoneCast::Kind::Camera);
     m_microphone = new PhoneCast(this, PhoneCast::Kind::Microphone);
+    m_pcScreen = new PcScreen(this);
 }
 
 Phone::~Phone()
@@ -72,6 +74,7 @@ QObject *Phone::terminalObject() const { return m_terminal; }
 QObject *Phone::mirrorObject() const { return m_mirror; }
 QObject *Phone::cameraObject() const { return m_camera; }
 QObject *Phone::microphoneObject() const { return m_microphone; }
+QObject *Phone::pcScreenObject() const { return m_pcScreen; }
 
 void Phone::send(const QString &type, QJsonObject body, const QByteArray &blob)
 {

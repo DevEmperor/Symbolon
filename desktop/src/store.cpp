@@ -54,8 +54,10 @@ Store Store::load(const QString &path)
         device.lastSeen = object[QStringLiteral("lastSeen")].toInteger();
         device.address = object[QStringLiteral("address")].toString().toStdString();
         device.terminalKey = object[QStringLiteral("terminalKey")].toString().toStdString();
+        device.mayWatch = object[QStringLiteral("mayWatch")].toBool();
         store.devices.push_back(std::move(device));
     }
+    store.secrets = root[QStringLiteral("secrets")].toObject();
     return store;
 }
 
@@ -70,6 +72,7 @@ bool Store::save(const QString &path) const
             {QStringLiteral("lastSeen"), device.lastSeen},
             {QStringLiteral("address"), QString::fromStdString(device.address)},
             {QStringLiteral("terminalKey"), QString::fromStdString(device.terminalKey)},
+            {QStringLiteral("mayWatch"), device.mayWatch},
         });
     }
     QDir().mkpath(QFileInfo(path).path());
@@ -77,7 +80,7 @@ bool Store::save(const QString &path) const
     if (!file.open(QIODevice::WriteOnly))
         return false;
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    file.write(QJsonDocument(QJsonObject{{QStringLiteral("pcId"), toHex(pcId)}, {QStringLiteral("devices"), list}}).toJson());
+    file.write(QJsonDocument(QJsonObject{{QStringLiteral("pcId"), toHex(pcId)}, {QStringLiteral("devices"), list}, {QStringLiteral("secrets"), secrets}}).toJson());
     return file.commit();
 }
 

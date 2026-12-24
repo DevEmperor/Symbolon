@@ -137,7 +137,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 * The first message decides what the connection is for:
   * `{"type":"control"}`: the lasting connection with the messages below. One per phone, a new one replaces the old one.
   * ticket ≠ 0: a stream the PC has asked for with `stream{ticket}`.
-  * `{"kind":"files"}`, `{"kind":"browse"}` or `{"kind":"terminal"}` with ticket 0: a stream that the phone wants.
+  * `{"kind":"files"}`, `{"kind":"browse"}`, `{"kind":"terminal"}`, `{"kind":"pc-screen"}` or `{"kind":"pc-sound"}` with
+    ticket 0: a stream that the phone wants.
 * Both sides expect a sign of life within 75 s. The PC sends `alive` every 30 s and the phone answers it.
 * Unknown messages and unknown fields are ignored, so that phone and PC may have different versions.
 
@@ -148,6 +149,9 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `hello` | name, model, version |
 | `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app) |
 | `phone-screen` | width, height |
+| `phone-shape` | what the phone looks like, for the drawing on the PC, and its wallpaper as a small picture |
+| `controls` | state: torch, ringer, dnd, rotate, brightness, music and so on, only what has changed. can: for each of them `yes`, or which permission is missing |
+| `control-refused` | what, reason |
 | `battery` | level (-1 = not shown on the PC), charging |
 | `signal` | network, bars |
 | `clipboard` | text, or a PNG. asked = somebody pressed a button for it, otherwise it follows the switch. secret = marked as such by the app it comes from (a password) |
@@ -175,7 +179,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | Message | Content |
 |---|---|
 | `hello` | name, version, macs (to wake the PC up) |
-| `pc-status` | battery, charging, locked, awake, files, power, width, height |
+| `pc-status` | battery, charging, locked, awake, files, screen (may be seen), power, width, height |
+| `control` | what, value: change one of the things from `controls` |
 | `stream` | ticket: the phone opens a connection with it |
 | `clipboard`, `clipboard-wanted`, `text`, `link`, `ping`, `ring`, `pc-ringing` | as above |
 | `ask-permission` | permission that is missing for something the user wants to do on the PC |
@@ -185,8 +190,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-send`, `contacts` | thread, before, part, to, text, query |
 | `players`, `cover`, `volume` | what the PC plays, and its speakers |
 | `phone-media-action` | action, value |
-| `commands`, `command-output` | id, name, ask / id, text, over, code |
-| `phone-input` | kind (begin, end, at, move, down, up, scroll, text, erase, enter, key), dx, dy, x, y, text, key |
+| `commands`, `command-output` | id, name, ask, icon, hue / id, text, over, code |
+| `phone-input` | kind (begin, end, at, move, down, up, scroll, zoom, text, erase, enter, key), dx, dy, x, y, by, text, key (back, home, recents, switches, power, up, down, start, end, tab, delete, all, undo, copy, cut) |
 | `terminals` | allowed, shells: number, name (what runs in it), shown. Sent at the beginning and with every change |
 
 ### Files
@@ -233,3 +238,33 @@ An answer with `"ok":false` has an `error` that can be shown. After that, each p
 
 At most 128 KiB are on the way without being confirmed, so that Ctrl+C takes effect at once. The PC keeps the last MiB of
 each shell, up to eight shells for each phone, and ends the ones that nobody has looked at for a day.
+
+### Screen, camera and sound
+
+Every picture or sound has a stream of its own, so that nothing else has to wait for it. The PC opens the ones from the phone
+with `{"kind":"screen"}`, `{"kind":"camera"}` or `{"kind":"microphone"}`, the phone the ones from the PC with
+`{"kind":"pc-screen"}` or `{"kind":"pc-sound"}`. What is wanted stands beside it: size (pixels of the longer side), fps, rate
+(bits per second), sound, and for the screen of the PC monitor and second (a monitor that only exists on the phone).
+
+The answer `{"ok":true}` or `{"ok":false,"error"}` may take two minutes, since somebody may have to agree first. Errors that
+both sides know are `refused`, `off`, `background` (Android does not let the app begin now), `replaced`, `lost`; anything else
+is a sentence that can be shown.
+
+| Sender → receiver | kind u8, number u32, time u32 in µs, then |
+|---|---|
+| 0 | what follows, as JSON: width, height, sound; for a phone also screenWidth, screenHeight; for a PC monitors (name, width, height), monitor, point (it takes the pointer) |
+| 1, 2 | a picture, H.264 with start codes. 2 = can be shown without the ones before, and begins with SPS and PPS |
+| 3 | sound: 48 kHz, stereo, 16 bit, 10 ms. Silence is not sent |
+| 7 | the end, and why |
+| 8 | sign of life |
+
+| Receiver → sender | kind u8, then |
+|---|---|
+| 4 | has got the picture with this number (u32). The sender measures the delay with it, and sends less if it grows |
+| 5 | needs a picture of kind 2 |
+| 6 | wants something changed: pause, size, fps, rate, sound, monitor, as JSON |
+| 7 | the end |
+| 8 | sign of life, every five seconds |
+| 9 | only for the screen of a PC, one or more of: 0 = pointer to x u16, y u16 (0 to 65535), 1 = button u8, down u8, 2 = wheel vertical i16, horizontal i16 in 1/120 notches |
+
+Whoever ends it says so and closes only their own half, so that the other side still gets everything.

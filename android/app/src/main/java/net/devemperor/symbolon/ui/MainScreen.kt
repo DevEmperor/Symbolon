@@ -174,6 +174,9 @@ private fun StatusBar(model: AppModel, state: UiState, height: Int) {
             val fine = state.link == LinkState.CONNECTED && !state.paused
             Text(if (fine) state.roundTrip?.let { stringResource(R.string.status_ms, it) }.orEmpty() else connectionWord(state), color = colours.dim, fontSize = 14.sp, maxLines = 1, style = tabular)
         }
+        val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
+        if (infos[state.pc?.id]?.screen == true && state.link == LinkState.CONNECTED)
+            IconAction(R.drawable.ic_monitor, stringResource(R.string.pc_screen), Modifier.size(minOf(height, 48).dp)) { model.show(Screen.PC_SCREEN) }
         val page = if (state.tab == Tab.AIR) Screen.SET_AIR else if (state.tab == Tab.TOUCHPAD) Screen.SET_TOUCHPAD else null
         if (page != null) IconAction(R.drawable.ic_settings, stringResource(R.string.settings), Modifier.size(minOf(height, 48).dp)) { model.show(page) }
     }
@@ -281,15 +284,19 @@ private val TOOLS = listOf(
 private fun AppModel.open(entry: TabEntry) = if (entry.tab != null) setTab(entry.tab) else setKeyboard(true)
 
 @Composable
-private fun TabButton(entry: TabEntry, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TabButton(entry: TabEntry, active: Boolean, modifier: Modifier, onClick: () -> Unit) = ToolButton(entry.icon, stringResource(entry.label), active, modifier, onClick)
+
+/** One of the buttons of a bar: a sign, and its name below. */
+@Composable
+fun ToolButton(icon: Int, name: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colour by animateColorAsState(if (active) colours.accent else colours.dim, label = "tab")
     val ground by animateColorAsState(if (active) colours.soft else colours.soft.copy(alpha = 0f), label = "tab")
     Column(
         modifier.press(RoundedCornerShape(16.dp), role = Role.Tab, onClick = onClick).semantics { selected = active }.padding(vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(54.dp, 30.dp).background(ground, RoundedCornerShape(11.dp)), Alignment.Center) { Ic(entry.icon, null, size = 23.dp, tint = colour) }
+        Box(Modifier.size(54.dp, 30.dp).background(ground, RoundedCornerShape(11.dp)), Alignment.Center) { Ic(icon, null, size = 23.dp, tint = colour) }
         // five names have to fit side by side, however large the type of the phone is
-        Text(stringResource(entry.label), color = colour, fontSize = (12.5 * minOf(1f, 1.1f / LocalDensity.current.fontScale)).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        Text(name, color = colour, fontSize = (12.5 * minOf(1f, 1.1f / LocalDensity.current.fontScale)).sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }

@@ -373,13 +373,13 @@ Item {
                     spacing: 10
                     Repeater {
                         model: [
-                            { icon: "touchpad", text: "Mouse", on: !app.paused }, { icon: "folder", text: "Files", on: settings.allowBrowsing }, { icon: "power", text: "Power", on: settings.allowPower },
+                            { icon: "touchpad", text: "Mouse", on: !app.paused }, { icon: "monitor", text: "Screen", on: settings.allowScreen }, { icon: "folder", text: "Files", on: settings.allowBrowsing }, { icon: "power", text: "Power", on: settings.allowPower },
                             { icon: "unlock", text: "Unlock", on: settings.allowUnlock }, { icon: "terminal", text: "Terminal", on: rights.terminal }
                         ]
                         Rectangle {
                             id: door
                             required property var modelData
-                            width: Math.min(84, (rights.width - 80) / 5)
+                            width: Math.min(84, (rights.width - 90) / 6)
                             height: 100
                             radius: 14
                             color: modelData.on ? Theme.card : "transparent"
@@ -394,6 +394,18 @@ Item {
             }
             Group {
                 Toggle { width: parent.width; text: "Move the mouse and type"; checked: !app.paused; onClicked: app.paused = !checked }
+                Switch { key: "allowScreen"; text: "See the screen and hear the sound of this PC"; detail: "A phone that asks for the first time has to be let in here" }
+                Repeater {
+                    model: settings.allowScreen ? app.phones : []
+                    Toggle {
+                        required property var modelData
+                        width: parent.width
+                        visible: modelData.pcScreen.allowed
+                        text: modelData.name + " does not have to ask"
+                        checked: modelData.pcScreen.allowed
+                        onClicked: modelData.pcScreen.forbid()
+                    }
+                }
                 Switch { key: "allowBrowsing"; text: "Look through my home folder"; detail: "Hidden files and everything outside of it stay invisible" }
                 Switch { key: "allowPower"; text: "Restart, shut down, put to sleep"; detail: "Locking the screen always works" }
                 Switch { key: "allowUnlock"; text: "Unlock the screen"; detail: "Whoever can open Symbolon on the phone can then unlock this PC without its password" }

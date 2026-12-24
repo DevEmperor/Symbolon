@@ -9,12 +9,14 @@
 #include "notifier.h"
 #include "pcfiles.h"
 #include "pcnotifications.h"
+#include "pcscreen.h"
 #include "pcstatus.h"
 #include "phonecast.h"
 #include "phonefiles.h"
 #include "players.h"
 #include "power.h"
 #include "qritem.h"
+#include "screenshow.h"
 #include "share.h"
 #include "sound.h"
 #include "syncedlist.h"
@@ -147,6 +149,22 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
             if (device.id == id)
                 device.terminalKey = key.toStdString();
         }
+        saveDevices();
+    };
+    m_services.mayWatch = [this](const Id &id) {
+        const auto found = std::ranges::find(m_store.devices, id, &Device::id);
+        return found != m_store.devices.end() && found->mayWatch;
+    };
+    m_services.keepMayWatch = [this](const Id &id, bool may) {
+        for (Device &device : m_store.devices) {
+            if (device.id == id)
+                device.mayWatch = may;
+        }
+        saveDevices();
+    };
+    m_services.secret = [this](const QString &name) { return m_store.secrets.value(name).toString(); };
+    m_services.keepSecret = [this](const QString &name, const QString &secret) {
+        m_store.secrets[name] = secret;
         saveDevices();
     };
 
@@ -284,6 +302,19 @@ void App::servePhoneStream(const Id &id, const Message &request, SecureSocket &s
     } else if (kind == QLatin1String("terminal")) {
         if (const auto desk = m_shells->find(id))
             desk->serve(m_store.pcId, id, request, socket);
+    } else if (kind == QLatin1String("pc-screen") || kind == QLatin1String("pc-sound")) {
+        const auto show = std::make_shared<ScreenShow>(request.body);
+        QMetaObject::invokeMethod(this, [this, id, show] {
+            if (Phone *phone = m_phones->find(id))
+                phone->pcScreen()->serve(show);
+            else
+                show->refuse(QStringLiteral("off"));
+        });
+        show->run(socket, m_services.dryRun);
+        QMetaObject::invokeMethod(this, [this, id, show] {
+            if (Phone *phone = m_phones->find(id))
+                phone->pcScreen()->ended(show.get());
+        });
     }
 }
 

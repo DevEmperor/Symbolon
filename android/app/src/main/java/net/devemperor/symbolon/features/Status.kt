@@ -81,6 +81,8 @@ data class PcInfo(
     val ringing: Boolean = false,
     /** The PC lets its files be seen. */
     val files: Boolean = false,
+    /** Its screen can be seen here. */
+    val screen: Boolean = false,
     /** What it can do of "sleep", "restart", "shutdown", "screen-off" and "unlock". */
     val power: Set<String> = emptySet(),
     val awake: Boolean = false,
@@ -104,7 +106,7 @@ class PcStatus(hub: Hub) : Feature(hub) {
             "pc-status" -> change(pc) {
                 it.copy(
                     battery = if (body.has("battery")) body.getInt("battery") else null, charging = body.optBoolean("charging"), locked = body.optBoolean("locked"),
-                    files = body.optBoolean("files"), power = body.optString("power").split(' ').filter(String::isNotEmpty).toSet(), awake = body.optBoolean("awake"),
+                    files = body.optBoolean("files"), screen = body.optBoolean("screen"), power = body.optString("power").split(' ').filter(String::isNotEmpty).toSet(), awake = body.optBoolean("awake"),
                     shape = if (body.optInt("height") > 0) (body.optInt("width").toFloat() / body.optInt("height")).coerceIn(0.3f, 4f) else 16f / 9,
                 )
             }

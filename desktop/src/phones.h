@@ -17,6 +17,7 @@ class Calls;
 class Controls;
 class Messages;
 class Notifier;
+class PcScreen;
 class Phone;
 class PhoneCast;
 class PhoneFiles;
@@ -38,6 +39,10 @@ struct Services {
     ShellDesks *shells = nullptr;
     std::function<QString(const Id &)> terminalKey;          // the key whose owner may open a terminal, or nothing
     std::function<void(const Id &, const QString &)> keepTerminalKey;
+    std::function<bool(const Id &)> mayWatch;                // sees the screen of this PC without a question
+    std::function<void(const Id &, bool)> keepMayWatch;
+    std::function<QString(const QString &)> secret;          // what the desktop wants to see again next time
+    std::function<void(const QString &, const QString &)> keepSecret;
     void warn(const QString &title, const QString &text) const;
 };
 
@@ -88,6 +93,7 @@ class Phone : public QObject {
     Q_PROPERTY(QObject *mirror READ mirrorObject CONSTANT)
     Q_PROPERTY(QObject *camera READ cameraObject CONSTANT)
     Q_PROPERTY(QObject *microphone READ microphoneObject CONSTANT)
+    Q_PROPERTY(QObject *pcScreen READ pcScreenObject CONSTANT)
 
 public:
     Phone(const Services &services, const Id &id, QString name, QObject *parent);
@@ -101,6 +107,7 @@ public:
     PhoneCast *mirror() const { return m_mirror; }
     PhoneCast *camera() const { return m_camera; }
     PhoneCast *microphone() const { return m_microphone; }
+    PcScreen *pcScreen() const { return m_pcScreen; }
     QObject *controlsObject() const;
     QObject *transfersObject() const;
     QObject *notificationsObject() const;
@@ -112,6 +119,7 @@ public:
     QObject *mirrorObject() const;
     QObject *cameraObject() const;
     QObject *microphoneObject() const;
+    QObject *pcScreenObject() const;
 
     const Id &id() const { return m_id; }
     QString hexId() const { return toHex(m_id); }
@@ -186,6 +194,7 @@ private:
     PhoneCast *m_mirror;
     PhoneCast *m_camera;
     PhoneCast *m_microphone;
+    PcScreen *m_pcScreen;
 };
 
 class Phones : public QObject {

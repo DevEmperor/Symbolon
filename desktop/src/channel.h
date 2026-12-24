@@ -45,6 +45,7 @@ public:
     bool writeMessage(const Message &message);
     void setTimeout(int seconds);  // for reading
     bool pending() const;          // more has already arrived
+    void finish();                 // nothing more will be written. The other side still gets everything up to here
     void shutdown();               // from any thread: ends a blocked read or write
 
 private:
