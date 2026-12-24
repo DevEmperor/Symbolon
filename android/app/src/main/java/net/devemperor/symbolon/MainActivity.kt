@@ -33,6 +33,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.devemperor.symbolon.core.Button
+import net.devemperor.symbolon.net.Invitation
 import net.devemperor.symbolon.ui.AirSettings
 import net.devemperor.symbolon.ui.AppsScreen
 import net.devemperor.symbolon.ui.Bars
@@ -178,6 +179,7 @@ class MainActivity : ComponentActivity() {
 
     /** Notifications lead to a page of the app. */
     private fun follow(intent: Intent?) {
+        intent?.dataString?.let(Invitation::parse)?.let(model::invite)
         intent?.getStringExtra("screen")?.let { name -> Screen.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) model.show(it) }
         intent?.getStringExtra("tab")?.let { name -> Tab.entries.find { it.name == name } }?.let { if (model.state.value.pc != null) { model.show(Screen.MAIN); model.setTab(it) } }
         intent?.getStringExtra("command")?.let { model.hub.pcControl.asked.value = it }

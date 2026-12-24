@@ -94,7 +94,7 @@ Item {
                     onTriggered: app.current = modelData
                 }
             }
-            PopupItem { text: "Pair another phone"; iconName: "plus"; onTriggered: app.openPairing() }
+            PopupItem { text: "Pair a phone"; iconName: "plus"; onTriggered: app.openPairing() }
         }
     }
 

@@ -29,6 +29,16 @@
     <string name="connect_manual">Enter the address</string>
     <string name="connect_manual_hint">Address of the PC, e.g. 192.168.0.20</string>
     <string name="connect_manual_go">Connect</string>
+    <string name="connect_scan">Scan the code</string>
+    <string name="connect_scan_more">The code is on the PC, in Symbolon under “Pair a phone”</string>
+    <string name="scan_help">Point the camera at the code that Symbolon shows on the PC</string>
+    <string name="scan_other">This code is not from Symbolon. The right one is on the PC, under “Pair a phone”</string>
+    <string name="scan_no_camera">The camera cannot be used at the moment</string>
+    <string name="pair_with">Pair with %s?</string>
+    <string name="pair_with_more">This phone and the PC can then use each other. Only do this if the code is from a PC you trust</string>
+    <string name="pair_with_yes">Pair</string>
+    <string name="pair_expired">This code is no longer valid</string>
+    <string name="pair_expired_more">Every code works once. Scan the one the PC shows now</string>
     <string name="connect_paired">Paired</string>
     <string name="connect_new">Tap to pair</string>
     <string name="pair_asking">Asking the PC…</string>

@@ -42,7 +42,7 @@ Item {
         for (const other of app.phones)
             if (other !== phone)
                 list.push({ text: "Switch to " + other.name, kind: "Phone", icon: "phone", words: "device", run: () => app.current = other })
-        act("Pair another phone", "plus", "connect new qr", () => app.openPairing())
+        act("Pair a phone", "plus", "connect new qr", () => app.openPairing())
         act(app.paused ? "Allow mouse and keyboard again" : "Pause mouse and keyboard", "touchpad", "control stop", () => app.paused = !app.paused)
         for (const mode of [["system", "Colours as the desktop"], ["light", "Light colours"], ["dark", "Dark colours"]])
             if (settings.appearance !== mode[0])

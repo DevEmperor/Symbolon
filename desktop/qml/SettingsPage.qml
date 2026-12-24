@@ -455,7 +455,7 @@ Item {
                     }
                 }
             }
-            TextButton { text: "Pair another phone"; iconName: "plus"; emphasized: app.phones.length === 0; onClicked: app.openPairing() }
+            TextButton { text: "Pair a phone"; iconName: "plus"; emphasized: app.phones.length === 0; onClicked: app.openPairing() }
             Note { width: parent.width; text: "Every pair has its own line where the two halves meet. PC and phone draw the same one" }
         }
     }

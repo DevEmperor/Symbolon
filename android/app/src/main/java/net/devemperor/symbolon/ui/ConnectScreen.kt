@@ -1,12 +1,16 @@
 package net.devemperor.symbolon.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +36,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -48,10 +55,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import net.devemperor.symbolon.AppModel
+import net.devemperor.symbolon.Permission
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.UiState
 import net.devemperor.symbolon.core.Seam
 import net.devemperor.symbolon.net.FoundPc
+import net.devemperor.symbolon.net.Invitation
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Pairing
 import net.devemperor.symbolon.net.fromHex
@@ -61,6 +70,17 @@ import net.devemperor.symbolon.net.fromHex
 fun ConnectScreen(model: AppModel, state: UiState) {
     val pairing by model.pairing.collectAsStateWithLifecycle()
     pairing?.let { return PairingSteps(model, it) }
+
+    val invited by model.invited.collectAsStateWithLifecycle()
+    invited?.let { invitation ->
+        Question(stringResource(R.string.pair_with, invitation.pcName.ifEmpty { stringResource(R.string.pair_your_pc) }), stringResource(R.string.pair_with_more),
+            stringResource(R.string.pair_with_yes), { model.invite(null) }) { model.startPairing(invitation.addresses, invitation) }
+    }
+    val context = LocalContext.current
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    val mayLook = { context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }
+    val ask = rememberQuestion { silent -> if (mayLook()) scanning = true else if (silent) runCatching { context.startActivity(Permission.appPage(context)) } }
+    if (scanning && mayLook()) return ScanPage(model) { scanning = false }
 
     val search = remember { model.network.discover() }
     val found by search.collectAsStateWithLifecycle(emptyList())
@@ -90,8 +110,13 @@ fun ConnectScreen(model: AppModel, state: UiState) {
             second = { ThisPhone(model.hub.phoneName, Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 20.dp)) },
         )
         Spacer(Modifier.height(18.dp))
-        if (!manual) QuietButton(stringResource(R.string.connect_manual), icon = R.drawable.ic_keyboard, ground = colours.card) { manual = true }
-        else {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MainButton(stringResource(R.string.connect_scan), icon = R.drawable.ic_scan) { if (mayLook()) scanning = true else ask(listOf(Manifest.permission.CAMERA)) }
+            if (!manual) QuietButton(stringResource(R.string.connect_manual), icon = R.drawable.ic_keyboard, ground = colours.key) { manual = true }
+        }
+        Hint(stringResource(R.string.connect_scan_more), Modifier.padding(start = 4.dp, top = 12.dp))
+        if (manual) {
+            Spacer(Modifier.height(18.dp))
             var address by rememberSaveable { mutableStateOf("") }
             val go = { if (address.isNotBlank()) model.startPairing(listOf(address.trim())) }
             Field(
@@ -99,8 +124,40 @@ fun ConnectScreen(model: AppModel, state: UiState) {
                 keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), actions = KeyboardActions(onGo = { go() }),
             )
             Spacer(Modifier.height(10.dp))
-            MainButton(stringResource(R.string.connect_manual_go), enabled = address.isNotBlank(), onClick = go)
+            QuietButton(stringResource(R.string.connect_manual_go), enabled = address.isNotBlank(), ground = colours.key, onClick = go)
         }
+    }
+}
+
+/** The camera looks through the half of the PC, since that is what is still missing. */
+@Composable
+private fun ScanPage(model: AppModel, close: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    var problem by remember { mutableStateOf<Int?>(null) }
+    BackHandler(onBack = close)
+    Page(stringResource(R.string.connect_scan), close) {
+        Joint(
+            Seam.plain, false, Modifier.fillMaxWidth(), firstColour = colours.pc,
+            first = {
+                Box(Modifier.padding(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 4.dp).fillMaxWidth().aspectRatio(if (isLandscape()) 2.2f else 1f).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
+                    if (problem != R.string.scan_no_camera) Scanner(Modifier.fillMaxSize(), { problem = R.string.scan_no_camera }) { text ->
+                        val invitation = Invitation.parse(text)
+                        if (invitation == null) problem = R.string.scan_other
+                        else if (model.pairing.value == null) {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            close()
+                            model.startPairing(invitation.addresses, invitation)
+                        }
+                    }
+                }
+            },
+            second = {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ic(R.drawable.ic_phone, null, size = 30.dp, tint = colours.phoneMark)
+                    Text(stringResource(problem ?: R.string.scan_help), Modifier.padding(start = 16.dp), fontSize = 15.sp, lineHeight = 21.sp)
+                }
+            },
+        )
     }
 }
 
@@ -144,13 +201,15 @@ private fun PairingSteps(model: AppModel, pairing: Pairing) {
     val name = (now as? Pairing.State.Done)?.pc?.name ?: (now as? Pairing.State.Compare)?.pcName ?: ""
     val seam = remember(now is Pairing.State.Done) { (now as? Pairing.State.Done)?.let { Seam.of(it.pc.key.fromHex()) } ?: Seam.plain }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        if (now is Pairing.State.Closed || now is Pairing.State.Refused || now is Pairing.State.NoAnswer) {
+        if (now is Pairing.State.Closed || now is Pairing.State.Refused || now is Pairing.State.Expired || now is Pairing.State.NoAnswer) {
             Empty(R.drawable.ic_monitor, Hue.AMBER, stringResource(when (now) {
                 Pairing.State.Closed -> R.string.pair_closed
                 Pairing.State.Refused -> R.string.pair_refused
+                Pairing.State.Expired -> R.string.pair_expired
                 else -> R.string.pair_no_answer
             }), when (now) {
                 Pairing.State.Closed -> stringResource(R.string.pair_closed_more)
+                Pairing.State.Expired -> stringResource(R.string.pair_expired_more)
                 Pairing.State.NoAnswer -> stringResource(R.string.pair_no_answer_more)
                 else -> null
             }) { QuietButton(stringResource(R.string.back), ground = colours.key, onClick = model::endPairing) }

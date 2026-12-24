@@ -35,7 +35,15 @@ somebody in between has one guess in a million and cannot search for matching co
 * `pairKey = HKDF-SHA256(ikm = ECDH, salt = phoneNonce ‖ pcNonce, info = "symbolon pair", 32)`
 * `code = first 4 bytes of SHA-256("symbolon code" ‖ phonePub ‖ pcPub ‖ phoneNonce ‖ pcNonce ‖ phoneId ‖ pcId) mod 1 000 000`
 * mac of PAIR_REVEAL: `HMAC(pairKey, "phone" ‖ phoneId ‖ confirmed)`; mac of PAIR_STATE: `HMAC(pairKey, "pc" ‖ phoneId ‖ state)`
-* Both people-facing sides confirm the code. The PC keeps the key once both have; the phone once it receives state 1.
+* **With the QR code** nobody compares anything. It says
+  `symbolon:pair?id=<pcId>&key=<secret>&port=47820&at=<addresses, comma>&name=<name>`, `id` and `key` as base64url
+  without padding. The secret is 16 random bytes, works once, and is replaced whenever pairing opens or it was used.
+  * PAIR_REVEAL gets 32 more bytes: `HMAC(secret, "scanned" ‖ phonePub ‖ pcPub ‖ phoneNonce ‖ pcNonce ‖ phoneId ‖ pcId)`,
+    with confirmed = 1. If the proof is right, the PC accepts at once. If not, it answers state 2: the code is not valid any more.
+  * PAIR_STATE gets 32 more bytes: `HMAC(secret, "shown" ‖ the same ‖ state)`. The phone believes state 1 only with this proof.
+  * The phone ignores answers from any other pcId than the one in the code.
+  * A `symbolon:` link can be opened by any app or website, so the phone asks before it pairs that way.
+* Without the QR code, both people-facing sides confirm the code. The PC keeps the key once both have; the phone once it receives state 1.
 * The phone repeats its packets; the PC only answers.
 * After five attempts that lead to nothing, the PC closes pairing until it is opened there again.
 

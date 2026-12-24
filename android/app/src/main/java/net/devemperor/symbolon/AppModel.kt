@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import net.devemperor.symbolon.core.TextMirror
 import net.devemperor.symbolon.net.Link
 import net.devemperor.symbolon.net.LinkState
+import net.devemperor.symbolon.net.Invitation
 import net.devemperor.symbolon.net.Pairing
 import net.devemperor.symbolon.net.Pc
 
@@ -98,6 +99,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
     }
     val state: StateFlow<UiState> = mutableState
     val pairing = MutableStateFlow<Pairing?>(null)
+    val invited = MutableStateFlow<Invitation?>(null)
 
     private val mirror = TextMirror()
     private var visible = false
@@ -173,9 +175,15 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         if (next == null) mutableState.update { it.copy(screen = Screen.CONNECT, pcs = emptyList(), keyboard = false) }
     }
 
-    fun startPairing(addresses: List<String>) {
+    fun startPairing(addresses: List<String>, invitation: Invitation? = null) {
         pairing.value?.cancel()
-        pairing.value = Pairing(viewModelScope, network, hub.phoneId, hub.phoneName, addresses)
+        pairing.value = Pairing(viewModelScope, network, hub.phoneId, hub.phoneName, addresses, invitation)
+    }
+
+    /** A link of the kind that is in the QR codes of the PCs. Any app and any website can open it, so it only asks. */
+    fun invite(invitation: Invitation?) {
+        invited.value = invitation
+        if (invitation != null) show(Screen.CONNECT)
     }
 
     fun endPairing() {

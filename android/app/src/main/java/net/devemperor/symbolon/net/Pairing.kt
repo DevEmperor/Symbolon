@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** Gets to know a PC: both sides show the same six digits, and somebody confirms that on both. */
+/**
+ * Gets to know a PC: both sides show the same six digits, and somebody confirms that on both. With an [invitation]
+ * from the QR code of the PC nobody has to compare anything, since both sides prove that they know its secret.
+ */
 class Pairing(
     scope: CoroutineScope,
     private val network: LocalNetwork,
@@ -22,6 +25,7 @@ class Pairing(
     private val phoneName: String,
     /** All addresses the PC was heard from, for example cable and Wi-Fi. Not each of them has to work. */
     private val addresses: List<String>,
+    private val invitation: Invitation? = null,
 ) {
     sealed interface State {
         data object Asking : State
@@ -32,6 +36,9 @@ class Pairing(
         data object Closed : State
         data object NoAnswer : State
         data object Refused : State
+
+        /** The QR code was used before, or the PC shows a new one by now. */
+        data object Expired : State
     }
 
     private val mutableState = MutableStateFlow<State>(State.Asking)
@@ -92,7 +99,9 @@ class Pairing(
         val began = Link.now()
         while (isActive && answer == null) {
             val content = ask(start, Wire.PAIR_ANSWER)
-            if (content != null) {
+            // in another network, the same address may belong to another PC
+            val other = content != null && invitation != null && content.duplicate().run { get(); take(16).toHex() } != invitation.pcId
+            if (content != null && !other) {
                 // closed: keep asking, the user is just opening the pairing on the PC
                 closed = content.get().toInt() != 0
                 if (!closed) answer = content
@@ -114,19 +123,25 @@ class Pairing(
         val key = Crypto.hkdf(keys.agree(pcPublic), nonce + pcNonce, "symbolon pair", 32)
         val digest = Crypto.sha256("symbolon code".toByteArray(), keys.publicBytes, pcPublic, nonce, pcNonce, phoneId, pcId)
         val number = (ByteBuffer.wrap(digest).getInt().toLong() and 0xffffffffL) % 1_000_000
-        mutableState.value = State.Compare("%06d".format(number), pcName, false)
+        if (invitation == null) mutableState.value = State.Compare("%06d".format(number), pcName, false)
+        fun prove(who: String, state: ByteArray = ByteArray(0)) =
+            Crypto.hmac(invitation!!.secret, who.toByteArray(), keys.publicBytes, pcPublic, nonce, pcNonce, phoneId, pcId, state)
 
         var lastAnswer = Link.now()
         while (isActive) {
-            val yes = byteArrayOf(if (confirmed) 1 else 0)
+            val yes = byteArrayOf(if (confirmed || invitation != null) 1 else 0)
             val reveal = Wire.packet(Wire.PAIR_REVEAL) {
                 put(phoneId).put(keys.publicBytes).put(nonce).put(yes)
                 put(Crypto.hmac(key, "phone".toByteArray(), phoneId, yes))
+                if (invitation != null) put(prove("scanned"))
             }
             val state = ask(reveal, Wire.PAIR_STATE)
-            if (state != null && state.remaining() == 33) {
+            if (state != null && state.remaining() == if (invitation == null) 33 else 65) {
                 val value = state.take(1)
-                if (Crypto.same(state.take(32), Crypto.hmac(key, "pc".toByteArray(), phoneId, value))) {
+                val same = Crypto.same(state.take(32), Crypto.hmac(key, "pc".toByteArray(), phoneId, value))
+                // Without this proof somebody in between could have answered. A refusal comes without it if the code has expired.
+                val proven = invitation == null || value[0].toInt() == 2 || Crypto.same(state.take(32), prove("shown", value))
+                if (same && proven) {
                     lastAnswer = Link.now()
                     when (value[0].toInt()) {
                         1 -> {
@@ -134,7 +149,7 @@ class Pairing(
                             return
                         }
                         2 -> {
-                            mutableState.value = State.Refused
+                            mutableState.value = if (invitation == null) State.Refused else State.Expired
                             return
                         }
                     }

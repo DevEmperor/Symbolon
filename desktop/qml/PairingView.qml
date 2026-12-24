@@ -110,7 +110,7 @@ Item {
                     width: parent.width - 30
                     spacing: 14
                     Icon { anchors.horizontalCenter: parent.horizontalCenter; iconName: "clock"; size: 34; color: Theme.textFaint }
-                    TextButton { anchors.horizontalCenter: parent.horizontalCenter; text: "Connect a phone"; emphasized: true; onClicked: app.openPairing() }
+                    TextButton { anchors.horizontalCenter: parent.horizontalCenter; text: "Pair a phone"; emphasized: true; onClicked: app.openPairing() }
                 },
                 Column {
                     visible: view.asking
