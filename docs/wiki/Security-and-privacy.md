@@ -37,6 +37,9 @@ the camera, unlocking, and the terminal. The last four are off, or the PC asks f
 the [helper](Apps-in-windows#start-the-helper) was started once. From then on the PC can show it without a question, unless you switch off
 **Show the screen without asking**. A notification on the phone always says that it is shown.
 
+If you let the PC [start the helper over Wi-Fi](Apps-in-windows#keep-it-running), wireless debugging is on for a few seconds each time, and only
+in networks that you have allowed on the phone. Only PCs that you have allowed over the cable can use it.
+
 ## App lock
 
 *More*, *App lock* lets Symbolon open only with your fingerprint or the PIN of the phone. Widgets, sharing and the clipboard button ask as

@@ -302,6 +302,9 @@ fun RightsSettings(model: AppModel, state: UiState) {
             Entry(stringResource(if (runs) R.string.helper_runs else R.string.helper_off), stringResource(if (runs) R.string.helper_runs_more else R.string.helper_off_more), R.drawable.ic_wand) {
                 if (runs) QuietButton(stringResource(R.string.helper_stop), onClick = helper::stopHelper)
             }
+            // both are only possible with its rights
+            helper.stays.collectAsStateWithLifecycle().value?.let { stays -> if (runs) Choice(R.string.helper_stays, R.string.helper_stays_more, stays, R.drawable.ic_lock, helper::stay) }
+            if (helper.fromAfar != null && (runs || s.helperWireless)) Choice(R.string.helper_wireless, R.string.helper_wireless_more, s.helperWireless, R.drawable.ic_wifi) { on -> helper.startFromAfar(on) }
             if (runs || helper.known) {
                 Choice(R.string.feature_windows, R.string.feature_windows_more, s.windows, R.drawable.ic_open) { on -> change { it.copy(windows = on) } }
                 if (s.windows) Choice(R.string.feature_windows_locked, R.string.feature_windows_locked_more, s.windowsLocked, R.drawable.ic_lock) { on -> change { it.copy(windowsLocked = on) } }

@@ -88,6 +88,8 @@ data class Settings(
     val windows: Boolean = true,
     /** Even while this phone is locked. */
     val windowsLocked: Boolean = false,
+    /** A PC may start the helper over the Wi-Fi, for which wireless debugging is on for a moment. */
+    val helperWireless: Boolean = false,
     /** On the screen of the PC, a finger moves the pointer instead of being it. */
     val screenPointer: Boolean = false,
     /** The screen of the PC comes with its sound. */
@@ -114,6 +116,7 @@ data class Settings(
         putBoolean("apps", apps)
         putBoolean("windows", windows)
         putBoolean("windowsLocked", windowsLocked)
+        putBoolean("helperWireless", helperWireless)
         putFloat("pointerSpeed", pointerSpeed)
         putBoolean("tapToClick", tapToClick)
         putFloat("scrollSpeed", scrollSpeed)
@@ -166,6 +169,7 @@ data class Settings(
                 apps = store.getBoolean("apps", apps),
                 windows = store.getBoolean("windows", windows),
                 windowsLocked = store.getBoolean("windowsLocked", windowsLocked),
+                helperWireless = store.getBoolean("helperWireless", helperWireless),
                 pointerSpeed = store.getFloat("pointerSpeed", pointerSpeed),
                 tapToClick = store.getBoolean("tapToClick", tapToClick),
                 scrollSpeed = store.getFloat("scrollSpeed", scrollSpeed),

@@ -89,7 +89,7 @@ const QVariantHash kDefaults = {
     {QStringLiteral("appSound"), true},                        // the phone plays here while an app has a window
     {QStringLiteral("mirrorAbove"), false},                    // the window with its screen stays in front of the others
     {QStringLiteral("mirrorDark"), false},                     // and the screen of the phone itself goes dark meanwhile
-    {QStringLiteral("helperByItself"), true},                  // starts the helper again when the phone is on the cable, see phonehelper.h
+    {QStringLiteral("helperByItself"), true},                  // starts the helper again over the Wi-Fi or the cable, see phonehelper.h
     {QStringLiteral("helperHint"), true},                      // says on the page with the apps that there is one
     // its photos
     {QStringLiteral("showNewPhotos"), false},                  // a pop-up for each that is taken

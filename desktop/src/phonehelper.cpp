@@ -7,12 +7,18 @@
 #include <QStandardPaths>
 #include <QTcpSocket>
 
+#include <algorithm>
+
 namespace symbolon {
 
 namespace {
 constexpr int kLookAgain = 1500;         // ms
 constexpr int kForTheCable = 180'000;
 constexpr int kForThePhone = 15'000;
+constexpr int kForTheWay = 25'000;       // over the Wi-Fi, without a question on the phone
+constexpr int kForTheAnswer = 65'000;    // and with one
+constexpr int kFirstRetry = 60'000;
+constexpr int kLastRetry = 1'800'000;
 constexpr quint16 kAdbPort = 5037;
 
 // It goes on without the cable. A phone without the app says so.
@@ -27,27 +33,63 @@ PhoneHelper::PhoneHelper(Phone *phone) : Feature(phone)
     connect(&m_again, &QTimer::timeout, this, &PhoneHelper::look);
     m_patience.setSingleShot(true);
     connect(&m_patience, &QTimer::timeout, this, [this] {
-        finish(m_waits == QLatin1String("phone") ? tr("The helper did not start on the phone. Unplug the phone, plug it in again and try once more.")
+        finish(m_waits == QLatin1String("phone") ? (m_remote.isEmpty() ? tr("The helper did not start on the phone. Unplug the phone, plug it in again and try once more.")
+                                                                       : tr("The helper did not start on the phone. Try it with the cable."))
                : m_waits == QLatin1String("allow") ? tr("Nobody has allowed this PC on the phone")
-                                                   : tr("No phone was found on the cable. Some cables only charge, so another one may help."));
+               : m_waits == QLatin1String("wireless") ? tr("The phone did not let this PC in over the Wi-Fi. Try it with the cable.")
+                                                      : tr("No phone was found on the cable. Some cables only charge, so another one may help."));
+    });
+    m_retry.setSingleShot(true);
+    connect(&m_retry, &QTimer::timeout, this, [this] {
+        if (m_state == QLatin1String("gone") && m_services.settings->on("helperByItself"))
+            begin(true);
     });
     connect(phone, &Phone::changed, this, [this] {
+        if (m_phone->connected() && !m_changes.isEmpty()) {
+            const bool done = m_changes == QLatin1String("wireless") ? wireless() : m_phone->can()[QStringLiteral("helper-ends")].toString() == QLatin1String("no");
+            if (done) {
+                m_changes.clear();
+                emit changed();
+            }
+        }
+        const bool plugged = !std::exchange(m_charging, m_phone->charging()) && m_charging;
         const QString now = m_phone->connected() ? m_phone->can()[QStringLiteral("helper")].toString() : m_state;
-        if (now == m_state)
+        if (now == m_state) {
+            // this may be the cable to this PC, which adb sees a moment later
+            if (plugged && now == QLatin1String("gone") && !m_starting && m_services.settings->on("helperByItself")) {
+                m_returns = true;
+                begin(true);
+            }
             return;
+        }
         const bool came = now == QLatin1String("yes");
+        m_returns = m_state == QLatin1String("yes");
         m_state = now;
         if (came) {
             m_tried = false;
+            m_later = 0;
+            m_retry.stop();
             finish();
         }
         emit changed();
         if (came)
             emit ready();
-        // after a restart of the phone, it is enough that the phone is on the cable
+        // after a restart of the phone, it is enough that the phone is on the cable, or lets this PC in over the Wi-Fi
         if (now == QLatin1String("gone") && !m_tried && m_services.settings->on("helperByItself"))
             begin(true);
     });
+}
+
+bool PhoneHelper::wireless() const { return m_phone->can()[QStringLiteral("helper-wireless")].toString() == QLatin1String("yes"); }
+
+void PhoneHelper::change(const QString &what)
+{
+    if (!m_phone->connected() || m_state != QLatin1String("yes") || !m_changes.isEmpty())
+        return;
+    m_changes = what;
+    m_problem.clear();
+    send(QStringLiteral("helper-change"), {{QStringLiteral("what"), what}, {QStringLiteral("on"), true}});
+    emit changed();
 }
 
 // Whoever builds apps for Android often has it, but not where other programs look.
@@ -82,6 +124,8 @@ void PhoneHelper::begin(bool quietly)
     m_starting = true;
     m_begun.clear();
     m_secret.clear();
+    m_asked = false;
+    m_remote.clear();
     ++m_round;
     m_problem.clear();
     if (!m_services.dryRun) {
@@ -96,6 +140,13 @@ void PhoneHelper::begin(bool quietly)
 
 bool PhoneHelper::received(const Message &message)
 {
+    if (message.type() == QLatin1String("helper-refused")) {
+        if (std::exchange(m_changes, QString()).isEmpty())
+            return true;
+        m_problem = tr("Wireless debugging was not allowed on the phone, or this phone does not have it");
+        emit changed();
+        return true;
+    }
     if (message.type() != QLatin1String("helper-secret"))
         return false;
     // it ends up in a command line on the phone
@@ -103,8 +154,35 @@ bool PhoneHelper::received(const Message &message)
     if (const QString secret = message.text("secret"); m_starting && m_secret.isEmpty() && plain.match(secret).hasMatch()) {
         m_secret = secret;
         look();
+    } else if (m_starting && m_asked && m_remote.isEmpty() && m_waits == QLatin1String("wireless")) {
+        if (const int port = message.body[QStringLiteral("port")].toInt(); port > 1023 && port < 65536) {
+            m_remote = m_phone->address() + QLatin1Char(':') + QString::number(port);
+            reach(port, 0);
+        } else if (m_quietly) {
+            finish();
+        } else {
+            // the cable always works
+            wait(QStringLiteral("cable"));
+            m_patience.start(kForTheCable);
+        }
     }
     return true;
+}
+
+// The phone has opened a door for this PC, for which it was allowed over the cable once.
+void PhoneHelper::reach(int port, int tries)
+{
+    run({QStringLiteral("connect"), m_remote}, [this, port, tries](const QString &said) {
+        if (said.contains(QLatin1String("connected to")))
+            return look();
+        if (said.contains(QLatin1String("authenticate")))
+            return finish(tr("The phone does not know this PC any more. Connect it with the cable once."));
+        if (tries < 5)
+            QTimer::singleShot(kLookAgain, this, [this, port, tries, round = m_round] {
+                if (m_starting && round == m_round)
+                    reach(port, tries + 1);
+            });
+    });
 }
 
 void PhoneHelper::run(const QStringList &arguments, std::function<void(const QString &)> done)
@@ -149,8 +227,14 @@ void PhoneHelper::look()
         }
         if (forbidden && m_begun.isEmpty())
             return finish(tr("This PC may not talk to the phone on the cable. On Debian and Ubuntu, the package android-sdk-platform-tools-common helps, and then plugging the phone in again."));
-        if (m_begun.isEmpty()) {
-            if (m_quietly)
+        if (m_begun.isEmpty() && !asks && !m_asked && wireless()) {
+            m_asked = true;
+            wait(QStringLiteral("wireless"));
+            m_patience.start(m_quietly ? kForTheWay : kForTheAnswer);
+            send(QStringLiteral("helper-wanted"), {{QStringLiteral("wireless"), true}, {QStringLiteral("quiet"), m_quietly}});
+        } else if (m_begun.isEmpty() && m_waits != QLatin1String("wireless")) {
+            // what has ended the helper may also have ended the way to the phone, and only for a moment
+            if (m_quietly && !m_returns)
                 return finish();
             wait(asks ? QStringLiteral("allow") : QStringLiteral("cable"));
         }
@@ -191,6 +275,13 @@ void PhoneHelper::finish(const QString &problem)
     // the helper does not need it any more, and nobody else has asked for it
     if (std::exchange(m_ownServer, false))
         QProcess::startDetached(m_adb, {QStringLiteral("kill-server")});
+    else if (!m_remote.isEmpty())
+        QProcess::startDetached(m_adb, {QStringLiteral("disconnect"), m_remote});
+    // the phone may just have been asleep, or on its way into the Wi-Fi
+    if (m_quietly && m_state == QLatin1String("gone") && m_phone->connected() && wireless()) {
+        m_later = std::clamp(m_later * 2, kFirstRetry, kLastRetry);
+        m_retry.start(m_later);
+    }
     emit changed();
 }
 
@@ -206,6 +297,9 @@ void PhoneHelper::cancel()
 void PhoneHelper::disconnected()
 {
     m_tried = false;
+    m_later = 0;
+    m_retry.stop();
+    m_changes.clear();
     if (m_starting)
         finish(tr("The connection to the phone was interrupted"));
 }

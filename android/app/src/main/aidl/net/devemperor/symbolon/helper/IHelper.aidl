@@ -43,4 +43,13 @@ interface IHelper {
      * pipe any more.
      */
     @nullable ParcelFileDescriptor sound();
+    /**
+     * What the phone offers on every cable as soon as it is unlocked, as Android counts it: 0 is nothing but charging, -1 is not
+     * known. Whenever that changes, Android begins USB debugging anew, and everything ends that was started with it.
+     */
+    long usbDefault();
+    /** This may be the end of the helper. */
+    void setUsbDefault(long functions);
+    /** Lets this app change the settings of Android that need a PC, such as wireless debugging. It stays like that. */
+    boolean allowSettings();
 }

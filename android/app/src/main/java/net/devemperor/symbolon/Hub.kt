@@ -400,8 +400,9 @@ class Hub(val app: Application) {
         val can = Permission.entries.associate { it.key to if (off[it] == true) "off" else if (it.granted(app)) "yes" else "permission" } +
             // for these, somebody agrees each time, except for the screen if the helper was here once
             ("casts" to if (s.casts) "yes" else "off") + ("screen-asks" to if (!s.screenAtOnce) "chosen" else if (Casts.unasked(app)) "no" else "yes") + ("apps" to if (s.apps) "yes" else "off") +
-            // these need the helper that a PC starts by cable. "gone" is one that was there before
+            // these need the helper that a PC starts. "gone" is one that was there before
             ("helper" to if (helper.running.value != null) "yes" else if (helper.known) "gone" else "none") + ("windows" to if (s.windows) "yes" else "off") +
+            ("helper-ends" to if (helper.stays.value == false) "yes" else "no") + ("helper-wireless" to when (helper.fromAfar) { null -> "none"; true -> "yes"; false -> "no" }) +
             ("dark" to if (helper.can("dark")) "yes" else "none") + ("windowSound" to if (helper.can("sound")) "yes" else "none")
         if (link == null && can == told) return
         told = can

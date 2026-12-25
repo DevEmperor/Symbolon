@@ -156,8 +156,9 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | Message | Content |
 |---|---|
 | `hello` | name, model, version |
-| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app). `helper` is `yes`, `gone` (there was one until the phone restarted) or `none`, see below. `screen-asks` is `yes` if Android asks before the screen is shown, `no` once the helper has put an end to that, and `chosen` if somebody wants to be asked. `dark` (its light can go out while the PC shows it) and `windowSound` (the sound of its apps can go to the PC) are only `yes` while the helper runs, and only if this phone can do that |
-| `helper-secret` | secret: 32 hexadecimal digits, the answer to `helper-wanted` |
+| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app). `helper` is `yes`, `gone` (there was one until the phone ended it) or `none`, see below. While it runs, `helper-ends` is `yes` if locking the phone will end it. `helper-wireless` says whether it can be started over the Wi-Fi: `yes`, `no` (not allowed yet) or `none` (this phone cannot). `screen-asks` is `yes` if Android asks before the screen is shown, `no` once the helper has put an end to that, and `chosen` if somebody wants to be asked. `dark` (its light can go out while the PC shows it) and `windowSound` (the sound of its apps can go to the PC) are only `yes` while the helper runs, and only if this phone can do that |
+| `helper-secret` | secret: 32 hexadecimal digits, the answer to `helper-wanted`. If that was `wireless`, also the port where the phone lets the PC in, 0 = it does not |
+| `helper-refused` | nobody has allowed what `helper-change` wanted |
 | `sims` | sims: the SIM cards (id, name). sms, call: the ids of the ones the phone usually takes. Empty without the permission for calls. mms: how many bytes a picture message may have, 0 = the phone cannot send any |
 | `phone-screen` | width, height |
 | `phone-shape` | what the phone looks like, for the drawing on the PC, and its wallpaper as a small picture |
@@ -208,7 +209,8 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `stream` | ticket: the phone opens a connection with it |
 | `clipboard`, `clipboard-wanted`, `text`, `link`, `ping`, `ring`, `pc-ringing` | as above |
 | `ask-permission` | permission that is missing for something the user wants to do on the PC |
-| `helper-wanted` | the PC is about to start the helper over the cable |
+| `helper-wanted` | the PC is about to start the helper. With wireless, it has found no cable and wants to come over the Wi-Fi. With quiet, nobody waits for it, so the phone does not ask anybody |
+| `helper-change` | what, on: `stay` (locking the phone does not end it any more) or `wireless` (it may be started over the Wi-Fi). Only while the helper runs. The answer is a new `can`, or `helper-refused` |
 | `ask-picture` | what: photo or scan. The phone opens its camera. What is taken there comes as `files` with `asked`, and the PC also puts a photo on the clipboard, but only if it has asked within the last half hour |
 | `notification-dismiss`, `notification-action`, `notification-reply` | key, index, text |
 | `pc-notification` | id, app, title, text, and a PNG |
@@ -360,6 +362,18 @@ the PC starts it with `adb shell` and `app_process`:
 
 It goes on without the cable, until the phone restarts, USB debugging is switched off or somebody stops it in the app. After an
 update of the app, it starts the new version of itself.
+
+Android ends everything that was started with `adb` whenever it changes what USB does. If file transfer is the default for new
+connections, this happens each time the phone is locked and unlocked. `helper-change` with `stay` sets this default to nothing, and
+keeps the old one to put it back.
+
+Without a cable, the PC can also come over the Wi-Fi. For this, the helper gives the app the right `WRITE_SECURE_SETTINGS` when
+somebody switches `wireless` on:
+
+1. The PC says `helper-wanted` with `wireless`. The app switches on wireless debugging. In a new network, Android asks first.
+2. The app finds the port and sends it with `helper-secret`. The PC goes there with `adb connect`. Android only lets it in if it was
+   allowed over the cable before.
+3. The PC starts the helper as above. The app then switches wireless debugging off again, if it was off before. The helper stays.
 
 ## Sharing with a browser
 

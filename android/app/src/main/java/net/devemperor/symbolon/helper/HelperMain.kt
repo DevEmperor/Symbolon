@@ -198,7 +198,21 @@ object HelperMain {
         override fun dark(on: Boolean): Boolean = shielded(false) { Dark.set(on) }
 
         override fun sound(): ParcelFileDescriptor? = shielded(null) { if (Build.VERSION.SDK_INT >= 31) record() else null }
+
+        override fun usbDefault(): Long = shielded(-1) { usbType.getMethod("getScreenUnlockedFunctions").invoke(usb) as Long }
+
+        override fun setUsbDefault(functions: Long) = shielded(Unit) {
+            usbType.getMethod("setScreenUnlockedFunctions", Long::class.java).invoke(usb, functions)
+            Unit
+        }
+
+        override fun allowSettings(): Boolean = shielded(false) {
+            run("pm", "grant", "--user", "${uid / 100_000}", BuildConfig.APPLICATION_ID, android.Manifest.permission.WRITE_SECURE_SETTINGS) != null
+        }
     }
+
+    private val usbType by lazy { Class.forName("android.hardware.usb.IUsbManager") }
+    private val usb by lazy { service("usb", "android.hardware.usb.IUsbManager") }
 
     /** Whoever asks gets a clear answer, whatever this phone does not know. */
     private fun <T> shielded(otherwise: T, work: () -> T): T {

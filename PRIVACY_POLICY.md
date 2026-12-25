@@ -1,6 +1,6 @@
 # Privacy Policy of Symbolon
 
-Last updated: 25 December 2026
+Last updated: 26 December 2026
 
 Symbolon (application ID `net.devemperor.symbolon`) connects your Android phone with your own Linux PC. It is made by
 DevEmperor. Questions: contact@devemperor.net
@@ -49,6 +49,10 @@ plays. If you want, the light of the phone stays off while the PC shows its scre
 the phone and only obeys Symbolon. While the phone sends its clipboard to the PC, that includes what you copy in other apps,
 without what is marked as a password. The helper also tells Android once that Symbolon may show the screen without asking each
 time. You can switch both off in the settings of the app. The helper ends when the phone restarts or when you stop it there.
+
+If you want, your PC may start the helper again over Wi-Fi. This is off at first. The app then switches on the wireless debugging
+of Android for a few seconds, and only in networks that you have allowed. It remembers these networks by the address of their
+router. This list stays on the phone.
 
 ## What is stored on the PC
 

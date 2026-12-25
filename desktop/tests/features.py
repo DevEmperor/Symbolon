@@ -3543,12 +3543,24 @@ def helper(pc, phone, desktop):
     phone.say("can", helper="gone", windows="yes")
     expect(phone.wait("helper-wanted")[0], "after it has gone, the PC tries by itself")
     phone.say("helper-secret", secret=secret)
-    expect(until(lambda: read("starting") is False, 5) and read("problem") == "", "and does not talk about it when there is no cable")
+    # what ends the helper often ends the way over the cable as well, which is back a moment later
+    expect(until(lambda: called().count("devices") > 1, 4) and read("starting"), "a cable may only be away for a moment")
+    expect(until(lambda: read("starting") is False, 10) and read("problem") == "", "and does not talk about it when there is no cable")
     phone.say("can", helper="none", windows="yes")
     until(lambda: read("state") == "none")
     phone.say("can", helper="gone", windows="yes")
     until(lambda: read("state") == "gone")
     expect(not phone.wait("helper-wanted", 0.4)[0], "once for each connection")
+    phone.say("battery", level=50, charging=False)
+    expect(not phone.wait("helper-wanted", 0.4)[0], "a phone without a cable is left alone")
+    phone.say("battery", level=50, charging=True)
+    expect(phone.wait("helper-wanted")[0], "and when it is plugged in, this may be the cable")
+    phone.say("helper-secret", secret=secret)
+    before = called().count("devices")
+    expect(until(lambda: called().count("devices") > before + 1, 4) and read("starting"), "which adb sees a moment later")
+    pc.call("helper", "cancel")
+    phone.say("battery", level=51, charging=True)
+    expect(not phone.wait("helper-wanted", 0.4)[0], "but not again with every percent")
 
     # --- what can go wrong
     def attempt():
@@ -3571,6 +3583,71 @@ def helper(pc, phone, desktop):
     expect(code == 0, "the guide can be seen " + text)
     pc.call("helper", "cancel")
     expect(not read("starting") and read("problem") == "", "it can be left")
+
+    # --- what keeps it running
+    state = {"helper": "yes", "windows": "yes", "helper-ends": "yes", "helper-wireless": "no"}
+    pc.call("helper", "change", "stay")
+    expect(not phone.wait("helper-change", 0.3)[0], "nothing can be changed without it")
+    phone.say("can", **state)
+    until(lambda: read("state") == "yes")
+    code, text = pc.command("test-shot", "apps", pc.folder + "/offers.png", "900", "640")
+    expect(code == 0, "the guide offers both " + text)
+    pc.call("helper", "change", "stay")
+    expect(phone.wait("helper-change", what="stay", on=True)[0] and read("changes") == "stay", "locking the phone need not end it")
+    phone.say("can", **(state | {"helper-ends": "no"}))
+    expect(until(lambda: read("changes") == ""), "the phone says that it has done it")
+    pc.call("helper", "change", "wireless")
+    expect(phone.wait("helper-change", what="wireless", on=True)[0] and read("changes") == "wireless", "it can come without a cable")
+    phone.say("helper-refused")
+    expect(until(lambda: read("changes") == "") and "not allowed" in read("problem"), "unless somebody says no there")
+    pc.call("helper", "change", "wireless")
+    state |= {"helper-ends": "no", "helper-wireless": "yes"}
+    phone.say("can", **state)
+    expect(until(lambda: read("changes") == "") and read("problem") == "", "or yes")
+
+    # --- without a cable
+    def afar(port, says):
+        """It is gone, there is no cable, and the phone opens this port."""
+        cable("", says)
+        phone.arrived.clear()
+        os.path.exists(log) and os.remove(log)
+        phone.say("can", **(state | {"helper": "gone"}))
+        phone.wait("helper-wanted")
+        phone.say("helper-secret", secret=secret)
+        wanted = phone.wait("helper-wanted", wireless=True)[0]
+        expect(wanted and until(lambda: read("waits") == "wireless"), "without a cable, the phone is asked for the other way")
+        phone.say("helper-secret", secret=secret, port=port)
+        return wanted
+
+    wanted = afar(37001, "connected to 127.0.0.1:37001")
+    expect(wanted["quiet"] is True, "and hears that nobody waits for it")
+    expect(until(lambda: "connect 127.0.0.1:37001" in called()), f"the PC goes there: {called()}")
+    cable("127.0.0.1:37001\tdevice\n")
+    expect(until(lambda: any(line.startswith("-s 127.0.0.1:37001 shell ") and f"HelperMain {secret} " in line for line in called()), 4), "and starts it")
+    phone.say("can", **state)
+    expect(until(lambda: read("state") == "yes") and until(lambda: "disconnect 127.0.0.1:37001" in called()), "and leaves again")
+    for port in (0, 80, 70000, "37001; reboot"):
+        afar(port, "")
+        expect(until(lambda: not read("starting")) and not any(line.startswith("connect") for line in called()) and read("problem") == "", f"{port} is no way")
+        phone.say("can", **state)
+        until(lambda: read("state") == "yes")
+    afar(37001, "failed to authenticate to 127.0.0.1:37001")
+    until(lambda: not read("starting"), 5)
+    phone.arrived.clear()
+    pc.call("helper", "start")
+    phone.wait("helper-wanted")
+    phone.say("helper-secret", secret=secret)
+    expect(phone.wait("helper-wanted", wireless=True, quiet=False)[0], "whoever waits for it may be asked on the phone")
+    phone.say("helper-secret", secret=secret, port=37001)
+    expect(until(lambda: "does not know this PC any more" in read("problem"), 5), "a phone that has forgotten this PC is told")
+    phone.arrived.clear()
+    pc.call("helper", "start")
+    phone.wait("helper-wanted")
+    phone.say("helper-secret", secret=secret)
+    phone.wait("helper-wanted", wireless=True)
+    phone.say("helper-secret", secret=secret, port=0)
+    expect(until(lambda: read("waits") == "cable") and read("starting"), "the cable is always another way")
+    pc.call("helper", "cancel")
 
     # --- the switches that need it
     phone.say("controls", can={"wifi": "helper", "torch": "yes"}, state={"wifi": True, "torch": False})

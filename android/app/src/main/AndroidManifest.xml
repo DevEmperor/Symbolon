@@ -40,6 +40,8 @@
     <!-- the switches of the phone on the PC: silent mode, brightness, rotation -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <!-- wireless debugging for a moment, so that the PC can start the helper without a cable. Only the helper can give it -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- a photo for the PC, the code that pairs, and the phone as a webcam -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- the screen, the sound and the microphone of the phone on the PC -->

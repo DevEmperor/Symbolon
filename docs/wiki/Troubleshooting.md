@@ -119,6 +119,17 @@ setting it up. As a Flatpak or Snap, it may also need the right to use cameras.
 - On Samsung phones, the *Auto Blocker* also blocks commands over USB
 - Xiaomi phones have a second switch in the developer options, *USB debugging (Security settings)*
 
+## The helper stops
+
+Wi-Fi, Bluetooth and the hotspot ask for the helper again, although it was running?
+
+- **When the phone is locked:** it offers its files on every cable, and Android ends the helper with that. Open *More*, *Rights of the PC* on the
+  phone while the helper runs, and switch on **Keep it when the phone is locked**
+- **After a restart of the phone:** this always ends it. **Start it again without a cable** on the same page lets the PC bring it back over Wi-Fi
+- **It does not come back over Wi-Fi:** the phone asks once in each network. Its screen has to be on for that. Press *Start again* on the PC, and
+  choose *Always allow on this network* on the phone. If the PC was removed under *Revoke USB debugging authorisations*, it needs the cable once
+- **USB debugging** has to stay on
+
 ## The phone is not in the tray, or the tray is missing
 
 GNOME has no tray of its own. The extension *AppIndicator and KStatusNotifierItem Support* adds one. Without it, opening Symbolon again from the

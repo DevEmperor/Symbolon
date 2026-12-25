@@ -32,8 +32,22 @@ and Ubuntu. The page *Apps* leads through these steps:
 2. **Cable.** Connect the phone to the PC. Press **Start the helper**, and allow the PC on the phone.
 3. **Done.** You can remove the cable.
 
-The helper runs until the phone restarts or USB debugging is switched off. After a restart, it is enough to connect the cable: the PC starts it
-again by itself, unless you switch that off under *Settings*, *Connection*.
+## Keep it running
+
+When the helper runs for the first time, the PC offers two things that spare you the cable from then on. Both are also on the phone, under
+*More*, *Rights of the PC*.
+
+- **Only charge.** Many phones are set to offer their files on every cable. Android then starts USB anew each time the phone is locked and
+  unlocked, and that ends the helper. With this, the phone only charges at first. You can still choose file transfer in its notification when
+  you need it. If your phone does not have this problem, you do not see the offer.
+- **Allow Wi-Fi.** The PC can start the helper without a cable, for example after a restart of the phone. Android asks once in each network
+  whether wireless debugging is all right there. Choose *Always allow on this network*, and it does not ask again. It needs Android 11.
+
+After that, the PC brings the helper back by itself within a few seconds. Without *Allow Wi-Fi*, it does so as soon as the phone is on the cable.
+You can switch this off under *Settings*, *Connection*.
+
+> With *Allow Wi-Fi*, Symbolon switches wireless debugging on for the few seconds of the start and off again afterwards. Only PCs that you have
+> allowed over the cable get in. Android usually forgets them after seven days without a cable. This is switched off as long as you use it.
 
 > A PC that is allowed over USB can do nearly everything on the phone. Only allow your own, and never confirm that question at a public
 > charger. You can take it back in the developer options with *Revoke USB debugging authorisations*.

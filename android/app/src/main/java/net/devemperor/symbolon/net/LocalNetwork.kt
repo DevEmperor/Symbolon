@@ -50,6 +50,13 @@ class LocalNetwork(context: Context) {
 
     val available get() = wifiNetwork() != null
 
+    /** Tells this Wi-Fi from others, as well as that is possible without the right to know where the phone is. Null without one. */
+    val mark: String?
+        get() = wifiNetwork()?.let(connectivity::getLinkProperties)?.let { properties ->
+            val router = properties.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway?.hostAddress
+            "${router.orEmpty()} ${properties.domains.orEmpty()}"
+        }
+
     /** The address in the Wi-Fi, for people who look for a mistake. */
     val address get() = ownAddress()?.address?.hostAddress
 

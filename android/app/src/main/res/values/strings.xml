@@ -99,7 +99,11 @@
     <string name="feature_apps_more">It also shows which ones are installed</string>
     <string name="helper">Helper</string>
     <string name="helper_runs">The helper is running</string>
-    <string name="helper_runs_more">A PC has started it over a cable. It ends when the phone restarts.</string>
+    <string name="helper_runs_more">A PC has started it. It ends when the phone restarts.</string>
+    <string name="helper_stays">Keep it when the phone is locked</string>
+    <string name="helper_stays_more">Now it ends each time, because this phone offers its files on every cable. With this, the phone only charges until you choose file transfer on it.</string>
+    <string name="helper_wireless">Start it again without a cable</string>
+    <string name="helper_wireless_more">The PC does that over Wi-Fi. Wireless debugging is on for a moment then, and only in networks that you allow. The PCs that may debug stay allowed for good, not only for seven days.</string>
     <string name="helper_off">The helper is not running</string>
     <string name="helper_off_more">With it, the PC opens apps in windows, sees the screen without asking, gets at once what you copy, and switches Wi-Fi, Bluetooth and the hotspot. The program on the PC explains how to start it.</string>
     <string name="helper_stop">Stop</string>
