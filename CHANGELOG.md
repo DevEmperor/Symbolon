@@ -2,6 +2,30 @@
 
 What changes for the people who use Symbolon. The first list of each version is also what both programs show before they update.
 
+## 0.16.0 (25 December 2026)
+
+- Both sides say when power saving has cut the connection, and how to keep Android from that
+- Disconnect and connect a phone or a PC by hand, give each a name of your own, and reach the PC from outside over a VPN
+- Apps of the phone in windows play their sound on the PC, stay on top if you like, take files that you drop on them, and stand in the start menu
+- The screen of the phone can stay dark while the PC shows it
+- A click on a notification opens its app in a window
+- A sleep timer for the PC, and rules that begin at a time of day
+- Your own pictures on the buttons of the deck, and your own choice of quick buttons on the start page
+- The clipboard history has a shortcut, can be paused, and long texts can be read, changed and saved
+- Contacts in the search with Ctrl+K, photos that turn, and videos of the phone that play at once
+- Buttons for 10 seconds back and forward in films and music, on the phone, in its notifications and on the PC
+- The volume keys of the phone always change the volume of the PC in steps of 5 %
+- The app has a scroll strip on the touchpad, tiles for the quick settings, and "Send to PC" in the menu for marked text
+- The phone says when the battery of the PC is low
+- Photos keep the place where they were taken, and files keep their date
+- Settings can be saved to a file and loaded again, and pages that you do not need can be hidden
+- Both programs have a page with what is new, and the PC program has more commands for the terminal
+- The app says when a firewall or a VPN holds back only the touchpad, and what helps
+- The windows for choosing a file stay in front of the PC program
+
+The sound of the apps, the dark screen and apps in windows need the helper, see
+[Apps in windows](https://github.com/DevEmperor/Symbolon/wiki/Apps-in-windows#start-the-helper).
+
 ## 0.15.1 (25 December 2026)
 
 - The buttons that minimize, maximize and close the window of the PC program work again
