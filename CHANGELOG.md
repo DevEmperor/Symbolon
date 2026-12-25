@@ -2,19 +2,32 @@
 
 What changes for the people who use Symbolon. The first list of each version is also what both programs show before they update.
 
+## 0.16.1 (25 December 2026)
+
+- The button for play and pause no longer flickers, on the phone and on the PC
+- Covers and the music controls of Android stay still as well
+- The time of a film waits while it is still loading
+- What an update brings is behind a button and no longer fills the start page
+
 ## 0.16.0 (25 December 2026)
 
-- Both sides say when power saving has cut the connection, and how to keep Android from that
-- Disconnect and connect a phone or a PC by hand, give each a name of your own, and reach the PC from outside over a VPN
-- Apps of the phone in windows play their sound on the PC, stay on top if you like, take files that you drop on them, and stand in the start menu
+- Buttons for 10 seconds back and forward in films and music
+- The volume keys of the phone go in steps of 5 %
+- Phone apps in windows play their sound on the PC
 - The screen of the phone can stay dark while the PC shows it
-- A click on a notification opens its app in a window
 - A sleep timer for the PC, and rules that begin at a time of day
-- Your own pictures on the buttons of the deck, and your own choice of quick buttons on the start page
-- The clipboard history has a shortcut, can be paused, and long texts can be read, changed and saved
+- Your own pictures on the buttons of the deck
+- A shortcut for the clipboard history
+- Help when power saving cuts the connection
+
+Also new:
+
+- Disconnect and connect a phone or a PC by hand, give each a name of your own, and reach the PC from outside over a VPN
+- Phone apps in windows stay on top if you like, take files that you drop on them, and stand in the start menu
+- A click on a notification opens its app in a window
+- Your own choice of quick buttons on the start page
+- The clipboard history can be paused, and long texts can be read, changed and saved
 - Contacts in the search with Ctrl+K, photos that turn, and videos of the phone that play at once
-- Buttons for 10 seconds back and forward in films and music, on the phone, in its notifications and on the PC
-- The volume keys of the phone always change the volume of the PC in steps of 5 %
 - The app has a scroll strip on the touchpad, tiles for the quick settings, and "Send to PC" in the menu for marked text
 - The phone says when the battery of the PC is low
 - Photos keep the place where they were taken, and files keep their date
@@ -29,12 +42,16 @@ The sound of the apps, the dark screen and apps in windows need the helper, see
 ## 0.15.1 (25 December 2026)
 
 - The buttons that minimize, maximize and close the window of the PC program work again
-- The PC program no longer crashes when an app window, the screen or the camera of the phone is closed at the wrong moment, or when you log out
+- The PC program no longer crashes when a window of the phone closes
 - The app notices within ten seconds that the PC is gone
-- Screen, app windows, camera and microphone go on by themselves after an interruption, and files go on sooner
-- The PC program needs a good deal less memory, and nothing is drawn while nothing changes
+- Screen, app windows, camera and microphone go on after an interruption
+- The PC program needs a good deal less memory
 - The sound of the PC on the phone no longer stops after a quiet moment
 - The page that ends the ringing of the phone appears again
+
+Also better:
+
+- Files go on sooner after an interruption
 - A phone that only vibrates stays that way after a call that was silenced from the PC
 - Declined calls are no longer reported as missed, and photos keep their names when you send them
 - Files open with the program that you have chosen for them
