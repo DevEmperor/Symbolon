@@ -97,21 +97,21 @@ class LocalNetwork(context: Context) {
 
     /**
      * Without this, Android sends through the mobile network as soon as the Wi-Fi has no internet.
-     * Addresses outside of the home network (Tailscale and the like) keep the normal way.
+     * Addresses outside of the home network (Tailscale and the like) keep the normal way, and so does everything that is meant for [away].
      */
-    fun openSocket(target: String?): DatagramSocket {
+    fun openSocket(target: String?, away: Boolean = false): DatagramSocket {
         val socket = DatagramSocket()
         runCatching { socket.trafficClass = 0xb8 }  // Wi-Fi sends these packets first
         socket.broadcast = true
-        val home = target == null || runCatching { toEndpoint(target).address.isSiteLocalAddress }.getOrDefault(false)
+        val home = !away && (target == null || runCatching { toEndpoint(target).address.isSiteLocalAddress }.getOrDefault(false))
         if (home) runCatching { wifiNetwork()?.bindSocket(socket) }
         return socket
     }
 
     /** The same for a TCP connection. An address of the home network is not looked for in the mobile network. */
-    fun openStream(target: InetAddress): Socket {
+    fun openStream(target: InetAddress, away: Boolean = false): Socket {
         val socket = Socket()
-        if (!target.isSiteLocalAddress) return socket
+        if (away || !target.isSiteLocalAddress) return socket
         val wifi = wifiNetwork()
         if (wifi != null) runCatching { wifi.bindSocket(socket) } else if (onlyMobile()) throw IOException("No Wi-Fi")
         return socket
@@ -153,14 +153,18 @@ class LocalNetwork(context: Context) {
         }
     }.getOrNull()
 
-    /** Calls [onChange] whenever a Wi-Fi appears or goes. */
-    fun watch(onChange: () -> Unit) {
+    /**
+     * Calls [onChange] whenever a Wi-Fi appears or goes, and [onHeld] when Android takes the network away from this app or gives
+     * it back. It does so while the screen is off, to save power, unless the app is an exception.
+     */
+    fun watch(onChange: () -> Unit, onHeld: (Boolean) -> Unit) {
         val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
         connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = onChange()
             override fun onLost(network: Network) = onChange()
             override fun onLinkPropertiesChanged(network: Network, properties: android.net.LinkProperties) = onChange()
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) = onHeld(blocked)
         })
     }
 

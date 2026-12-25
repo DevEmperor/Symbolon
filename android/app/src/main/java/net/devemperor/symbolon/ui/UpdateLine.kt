@@ -1,16 +1,23 @@
 package net.devemperor.symbolon.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +30,7 @@ import java.util.Date
 import java.util.Locale
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.R
+import net.devemperor.symbolon.core.News
 import net.devemperor.symbolon.features.Updates
 import net.devemperor.symbolon.features.Updates.State
 
@@ -50,6 +58,22 @@ fun UpdateEntry(model: AppModel) {
             else -> stringResource(R.string.update_newest_on, then.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)))
         },
     ) { QuietButton(stringResource(R.string.update_check), enabled = now.state == State.IDLE) { updates.look() } }
+}
+
+/** What has changed in this version and the ones before it. */
+@Composable
+fun NewsScreen(model: AppModel) = Page(stringResource(R.string.news), model::back) {
+    val context = LocalContext.current
+    val versions = remember { runCatching { News.read(context.assets.open("CHANGELOG.md").use { it.readBytes().decodeToString() }) }.getOrDefault(emptyList()) }
+    for ((i, news) in versions.withIndex()) {
+        Row(Modifier.padding(start = 4.dp, top = if (i == 0) 6.dp else 24.dp, bottom = 9.dp).semantics(true) { heading() }, Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.news_version, news.version), Modifier.alignByBaseline(), color = if (i == 0) colours.accent else colours.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Hint(news.date, Modifier.alignByBaseline())
+        }
+        Column(Modifier.fillMaxWidth().background(colours.card, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(9.dp)) {
+            for (note in news.notes) Text(note, fontSize = 15.sp, lineHeight = 21.sp)
+        }
+    }
 }
 
 /** A newer version: what is new in it, and the way to it. */

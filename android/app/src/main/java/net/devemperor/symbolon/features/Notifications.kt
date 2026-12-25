@@ -195,6 +195,8 @@ class Notifications(hub: Hub) : Feature(hub) {
         val notification = note.notification
         val app = appName(context, note.packageName)
         val body = JSONObject().put("key", note.key).put("package", note.packageName).put("app", app).put("time", note.postTime).put("clearable", note.isClearable)
+            // Android itself also tells something, and there is nothing to open then
+            .put("launch", context.packageManager.getLaunchIntentForPackage(note.packageName) != null)
         val ranking = NotificationListenerService.Ranking()
         val ranked = runCatching { listener?.currentRanking?.getRanking(note.key, ranking) }.getOrNull() == true
         if (ranked && ranking.importance <= NotificationManager.IMPORTANCE_LOW) body.put("silent", true)

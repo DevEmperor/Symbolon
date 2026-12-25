@@ -106,6 +106,7 @@ fun MorePage(model: AppModel, state: UiState) {
         Section(R.string.set_app)
         Group(Modifier.padding(bottom = 24.dp)) {
             UpdateEntry(model)
+            Entry(stringResource(R.string.news), stringResource(R.string.news_more), onClick = { model.show(Screen.NEWS) }) { Ic(R.drawable.ic_forward, size = 20.dp) }
             Choice(R.string.set_updates, R.string.set_updates_more, state.settings.updates) { on -> model.change { it.copy(updates = on) } }
         }
     }

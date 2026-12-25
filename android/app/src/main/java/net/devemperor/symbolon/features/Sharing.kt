@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
@@ -215,14 +216,20 @@ class Sharing(hub: Hub) : Feature(hub) {
                 cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED).takeIf { it >= 0 }?.let { time = cursor.getLong(it) * 1000 }
                 if (time == 0L) cursor.getColumnIndex("last_modified").takeIf { it >= 0 }?.let { time = cursor.getLong(it) }
             }
-            picked(uri)?.let { (own, changed) ->
-                name = own
-                time = changed
+            val picked = picked(uri)
+            if (picked != null) {
+                name = picked.name
+                time = picked.time
             }
             if (!name.contains('.')) {
                 context.contentResolver.getType(uri)?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType)?.let { name += ".$it" }
             }
-            val file = context.contentResolver.openAssetFileDescriptor(uri, "r") ?: return@runCatching null
+            var file = context.contentResolver.openAssetFileDescriptor(uri, "r") ?: return@runCatching null
+            // it was opened as it came, so the one who shares it may see it, and the original has not lost the place where it was taken
+            if (picked != null) runCatching { context.contentResolver.openAssetFileDescriptor(picked.item, "r") }.getOrNull()?.let { original ->
+                file.close()
+                file = original
+            }
             if (file.length >= 0) return@runCatching Source(name, file.length, time, file)
             // the app does not say how long the file is: copy it first
             val copy = File.createTempFile("share", null, context.cacheDir)
@@ -233,17 +240,19 @@ class Sharing(hub: Hub) : Feature(hub) {
         }.getOrNull()
     }
 
+    private class Picked(val item: Uri, val name: String, val time: Long)
+
     /**
-     * The name of a picture from the picker of Android, and when it was changed. The picker only gives it a number, such as "22.jpg".
+     * What a picture from the picker of Android really is. The picker only gives it a number, such as "22.jpg", and takes the place out of it.
      * Whoever may see the pictures anyway can look it up. Null for everything else.
      */
-    private fun picked(uri: Uri): Pair<String, Long>? {
+    private fun picked(uri: Uri): Picked? {
         val path = uri.pathSegments
         if (uri.authority != MediaStore.AUTHORITY || path.size < 4 || !path[0].startsWith("picker") || path[path.size - 3] != "com.android.providers.media.photopicker") return null
         val item = ContentUris.withAppendedId(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), path.last().toLongOrNull() ?: return null)
         val columns = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_MODIFIED)
         return runCatching {
-            context.contentResolver.query(item, columns, null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { name -> name to it.getLong(1) * 1000 } else null }
+            context.contentResolver.query(item, columns, null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { name -> Picked(item, name, it.getLong(1) * 1000) } else null }
         }.getOrNull()
     }
 
@@ -457,15 +466,21 @@ class Sharing(hub: Hub) : Feature(hub) {
                 resolver.delete(uri, null, null)
                 return known
             }
-            val finished = ContentValues().apply {
-                put(MediaStore.MediaColumns.IS_PENDING, 0)
-                file.optLong("time").takeIf { it > 0 }?.let { put(MediaStore.MediaColumns.DATE_MODIFIED, it / 1000) }
-            }
-            resolver.update(uri, finished, null, null)
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            file.optLong("time").takeIf { it > 0 }?.let { date(uri, it) }
             return uri
         } catch (e: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
+        }
+    }
+
+    /** A file keeps the date it had on the PC. Android does not take it from an app, only from the file itself. */
+    private fun date(uri: Uri, time: Long) {
+        runCatching {
+            @Suppress("DEPRECATION")
+            val path = context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: return
+            if (File(path).setLastModified(time)) MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
         }
     }
 

@@ -1,5 +1,6 @@
 package net.devemperor.symbolon.helper;
 
+import android.os.ParcelFileDescriptor;
 import android.view.InputEvent;
 import android.view.Surface;
 import net.devemperor.symbolon.helper.IHelperClient;
@@ -30,4 +31,16 @@ interface IHelper {
     String clip();
     /** Whether Android lets this app show the screen without asking each time. It stays like that after the helper has gone. */
     void screenAtOnce(boolean on);
+
+    // new ones only at the end: a helper of an older version is still asked for its version, and to begin anew
+
+    /** What this phone knows of "dark" and "sound", with spaces between. */
+    String able();
+    /** The screen goes dark, but the phone stays awake, and the PC still sees everything. */
+    boolean dark(boolean on);
+    /**
+     * Everything the phone plays, with 48 kHz, 16 bit and two channels. The phone itself is silent until nobody reads from this
+     * pipe any more.
+     */
+    @nullable ParcelFileDescriptor sound();
 }

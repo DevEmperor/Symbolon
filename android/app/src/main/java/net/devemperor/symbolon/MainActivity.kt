@@ -54,6 +54,7 @@ import net.devemperor.symbolon.ui.LockScreen
 import net.devemperor.symbolon.ui.LockSettings
 import net.devemperor.symbolon.ui.LookSettings
 import net.devemperor.symbolon.ui.MainScreen
+import net.devemperor.symbolon.ui.NewsScreen
 import net.devemperor.symbolon.ui.NoteScreen
 import net.devemperor.symbolon.ui.NotesScreen
 import net.devemperor.symbolon.ui.NoticesSettings
@@ -167,6 +168,7 @@ class MainActivity : ComponentActivity() {
                         Screen.SET_LOCK -> LockSettings(model, state)
                         Screen.SET_WIDGETS -> WidgetSettings(model, state)
                         Screen.GESTURES -> GesturesScreen(model)
+                        Screen.NEWS -> NewsScreen(model)
                     } }
                 } }
                 BackHandler(enabled = state.canGoBack) { model.back() }
@@ -263,8 +265,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Air mouse: the volume keys are mouse buttons, felt without looking. Otherwise they change the PC's volume. */
-    private fun volumeKey(code: Int, down: Boolean, repeated: Boolean): Boolean {
+    private fun volumeKey(code: Int, down: Boolean, repeats: Int = 0): Boolean {
         val state = model.state.value
+        val repeated = repeats > 0
         val up = code == KeyEvent.KEYCODE_VOLUME_UP
         if (!up && code != KeyEvent.KEYCODE_VOLUME_DOWN || !state.open) return false
         // during a talk they turn the slides on every page
@@ -274,9 +277,17 @@ class MainActivity : ComponentActivity() {
         }
         if (state.screen != Screen.MAIN || !state.settings.volumeKeys) return false
         if (state.link != net.devemperor.symbolon.net.LinkState.CONNECTED) return false
-        if (repeated) return true
-        if (state.tab == Tab.AIR) pad?.press(if (up) Button.LEFT else Button.RIGHT, down)
-        else model.link.key(if (up) Keys.VOLUME_UP else Keys.VOLUME_DOWN, down)
+        if (state.tab == Tab.AIR) {
+            if (!repeated) pad?.press(if (up) Button.LEFT else Button.RIGHT, down)
+            return true
+        }
+        // every other repetition while it is held is fast enough
+        if (!down || repeats % 2 != 0) return true
+        val pc = state.pc?.let { model.hub.link(it.id) }
+        val volume = pc?.let { model.hub.media.sound.value[it.id]?.output?.volume }
+        // louder than 100 % is up to the PC itself, and so is everything if it says nothing about its speakers
+        if (pc == null || volume == null || volume > 100 || volume == 100 && up) model.press(if (up) Keys.VOLUME_UP else Keys.VOLUME_DOWN)
+        else model.hub.media.step(pc, up)
         return true
     }
 
@@ -287,8 +298,8 @@ class MainActivity : ComponentActivity() {
     override fun dispatchGenericMotionEvent(event: MotionEvent) = gamepad?.motion(event) == true || super.dispatchGenericMotionEvent(event)
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent) =
-        volumeKey(keyCode, true, event.repeatCount > 0) || super.onKeyDown(keyCode, event)
+        volumeKey(keyCode, true, event.repeatCount) || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent) =
-        volumeKey(keyCode, false, false) || super.onKeyUp(keyCode, event)
+        volumeKey(keyCode, false) || super.onKeyUp(keyCode, event)
 }

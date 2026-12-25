@@ -8,6 +8,7 @@
     <string name="done">Done</string>
     <string name="more">More</string>
     <string name="open">Open</string>
+    <string name="save">Save</string>
     <string name="save_to">Save to…</string>
     <string name="share">Share</string>
     <string name="remove">Remove</string>
@@ -160,12 +161,22 @@
     <!-- status -->
     <string name="status_connected">Connected</string>
     <string name="status_connecting">Connecting…</string>
+    <string name="status_apart">Disconnected</string>
     <string name="status_not_paired">Not paired any more</string>
     <string name="status_paused">Paused on the PC</string>
     <string name="status_ms">%1$d ms</string>
     <string name="overlay_connecting">Looking for %1$s</string>
     <string name="overlay_connecting_help">Is the PC on, and is Symbolon running there?</string>
     <string name="overlay_not_paired">%1$s does not know this phone any more</string>
+    <string name="overlay_apart">%1$s is disconnected</string>
+    <string name="overlay_apart_more">It stays so until you connect it again</string>
+    <string name="overlay_refused">%1$s has disconnected this phone</string>
+    <string name="overlay_refused_more">Connect it again in Symbolon on the PC</string>
+    <string name="overlay_half">The touchpad does not reach %1$s</string>
+    <string name="overlay_half_more">Everything else works. A firewall or a VPN lets only a part through, and port 47820 has to be open for UDP as well. On the PC, Settings and then Connection shows what helps.</string>
+    <string name="held_title">Android has cut the connection</string>
+    <string name="held_more">It does so to save power while the screen is off. Allow Symbolon to stay connected, then the PC keeps reaching this phone.</string>
+    <string name="held_leave">Leave it so</string>
     <string name="overlay_pair_again">Pair again</string>
     <string name="overlay_other_pc">Choose another PC</string>
     <string name="overlay_wake">Wake the PC</string>
@@ -252,6 +263,8 @@
     <string name="remote_continue">Continue on this phone</string>
     <string name="remote_track_next">Next track</string>
     <string name="remote_track_previous">Previous track</string>
+    <string name="remote_back_10">10 seconds back</string>
+    <string name="remote_forward_10">10 seconds forward</string>
     <string name="remote_volume_up">Louder</string>
     <string name="remote_volume_down">Quieter</string>
     <string name="remote_mute">Mute</string>
@@ -456,6 +469,17 @@
     <string name="power_restart_ask">Restart the PC?</string>
     <string name="power_shutdown_ask">Shut down the PC?</string>
     <string name="power_ask_more">Unsaved work on the PC may be lost</string>
+    <string name="plan">Sleep timer</string>
+    <string name="plan_more">The PC does it by itself when the time is up</string>
+    <string name="plan_pause">Pause the music</string>
+    <string name="plan_minutes">Minutes from now</string>
+    <string name="plan_start">Start</string>
+    <plurals name="plan_in">
+        <item quantity="one">In %1$d minute</item>
+        <item quantity="other">In %1$d minutes</item>
+    </plurals>
+    <string name="pc_low">The battery of %1$s is low</string>
+    <string name="pc_low_more">%1$d%% are left, and it is not plugged in</string>
     <string name="pc_more">This PC</string>
     <string name="pc_lock">Lock the PC</string>
     <string name="pc_ring">Find the PC</string>
@@ -488,6 +512,11 @@
     <string name="waiting_ever">Always</string>
     <string name="waiting_for_more">Files, links and texts wait this long and are sent as soon as it is back</string>
     <string name="waiting_for_never">Nothing can be sent until it is back</string>
+
+    <!-- in the quick settings of Android, and in its menu for marked text -->
+    <string name="tile_play">Play or pause</string>
+    <string name="tile_connection">Connection to the PC</string>
+    <string name="send_text">Send to PC</string>
 
     <!-- sharing -->
     <string name="send_where">Send to</string>
@@ -562,7 +591,7 @@
     <string name="permission_notifications">Read notifications</string>
     <string name="permission_notifications_why">Shows the notifications and the music of this phone on the PC. The connection then lasts without a notification of its own.</string>
     <string name="permission_files">All files</string>
-    <string name="permission_files_why">Opens the folders and photos of this phone on the PC. Sending files works without it.</string>
+    <string name="permission_files_why">Opens the folders and photos of this phone on the PC. Sending works without it, but Android then takes the place out of photos.</string>
     <string name="permission_overlay">Display over other apps</string>
     <string name="permission_overlay_why">Opens links and apps from the PC at once, and a page with a button to stop the ringing when the PC looks for this phone</string>
     <string name="permission_control">Accessibility</string>
@@ -584,6 +613,8 @@
     <string name="feature_notifications">Show notifications on the PC</string>
     <string name="feature_calls">Show calls on the PC</string>
     <string name="feature_calls_more">You can accept and decline them there</string>
+    <string name="feature_pc_battery">Say when the battery of the PC is low</string>
+    <string name="feature_pc_battery_more">Once at 15%, if it is not plugged in</string>
     <string name="feature_sms">Text messages on the PC</string>
     <string name="feature_sms_more">You can read and write SMS and MMS there</string>
     <string name="feature_pc_media">Show what the PC plays</string>
@@ -681,7 +712,10 @@
     <string name="update_question">Install Symbolon %1$s</string>
     <string name="update_question_more">Android asks once more before it does</string>
     <string name="update_done">Symbolon is now version %1$s</string>
-    <string name="update_done_more">The update is complete</string>
+    <string name="update_done_more">Tap to see what is new</string>
+    <string name="news">What is new</string>
+    <string name="news_more">In this version and the ones before it</string>
+    <string name="news_version">Version %1$s</string>
     <string name="update_unreachable">GitHub could not be reached: %1$s</string>
     <string name="update_interrupted">The download was interrupted: %1$s</string>
     <string name="update_not_signed">The answer was not signed by the developer of Symbolon, so it is ignored</string>
@@ -693,6 +727,8 @@
     <string name="set_scroll_speed">Scrolling speed</string>
     <string name="set_scroll_natural">Scroll like on a phone</string>
     <string name="set_scroll_natural_more">The page follows the fingers. Off: like a mouse wheel.</string>
+    <string name="set_scroll_edge">Scroll along the right edge</string>
+    <string name="set_scroll_edge_more">With one finger, as on many laptops</string>
     <string name="set_tap">Tap to click</string>
     <string name="set_tap_more">Off: only the two buttons below the surface click</string>
     <string name="set_haptics">Vibrate on clicks</string>
@@ -739,6 +775,19 @@
     <string name="set_pc_add">Add a PC</string>
     <string name="pc_used">In use</string>
     <string name="pc_use">Use this PC</string>
+    <string name="pc_connect">Connect</string>
+    <string name="pc_disconnect">Disconnect</string>
+    <string name="pc_apart_here">Disconnected here</string>
+    <string name="pc_apart_there">Disconnected on the PC</string>
+    <string name="pc_name">Rename</string>
+    <string name="pc_name_title">Name on this phone</string>
+    <string name="pc_name_more">The PC itself keeps its name. If you leave this empty, you see that one again.</string>
+    <string name="pc_far">Address outside your home</string>
+    <string name="pc_far_title">Address outside your home</string>
+    <string name="pc_far_more">Symbolon goes directly to your PC, never over a server of others. If both are in a VPN such as Tailscale or WireGuard, enter the address that the PC has there. It is used when the PC does not answer in the Wi-Fi.</string>
+    <string name="pc_far_hint">For example 100.101.102.103</string>
+    <string name="way_far">Connected from outside</string>
+    <string name="way_far_more">Over the address %1$s</string>
     <string name="pc_remove">Remove</string>
     <string name="pc_remove_title">Remove %1$s?</string>
     <string name="pc_remove_text">To use this PC again, you have to pair it once more</string>

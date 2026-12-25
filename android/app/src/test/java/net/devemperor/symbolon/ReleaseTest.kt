@@ -2,7 +2,9 @@ package net.devemperor.symbolon
 
 import java.security.KeyPairGenerator
 import java.security.Signature
+import net.devemperor.symbolon.core.News
 import net.devemperor.symbolon.core.Release
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +36,16 @@ class ReleaseTest {
         assertFalse(Release.signed("{}", sign("{}"), pair.public))
         assertFalse(Release.signed("{}", ByteArray(0), pair.public))
         assertFalse(Release.signed("{}", good.copyOf(100), pair.public))
+    }
+
+    @Test
+    fun `the news of each version are its first list`() {
+        val text = "# Changelog\n\nWhat changes.\n\n## 0.3.0 (1 May 2026)\n\n- One\n- Two\n\nMore about it:\n\n- not this\n\n## Without a date\n\n- nor this\n\n## 0.2.0 (1 April 2026)\n\nThe first one.\n\n- Three\n"
+        assertEquals(listOf(News("0.3.0", "1 May 2026", listOf("One", "Two")), News("0.2.0", "1 April 2026", listOf("Three"))), News.read(text))
+        assertEquals(1, News.read(text, 1).size)
+        val real = News.read(java.io.File("../../CHANGELOG.md").readText())
+        assertEquals("the newest version stands first", java.io.File("../../VERSION").readText().trim(), real.first().version)
+        assertTrue(real.all { news -> news.notes.none { it.endsWith(".") } })
     }
 
     @Test

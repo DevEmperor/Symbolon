@@ -39,6 +39,7 @@ class AppCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject) :
             build()
             if (display < 0) return@post end("failed")
             if (!hub.apps.startOn(helper!!, app, display)) return@post end("notHere")
+            listen()
             work.postDelayed(::look, 3000)
         } catch (e: Exception) {
             Log.w("Symbolon", "The window failed", e)
@@ -72,7 +73,41 @@ class AppCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject) :
         helper!!.resize(display, size.width, size.height, dots(size), on?.surface)
     }
 
-    private fun tellFormat(size: Size) = sender.format(JSONObject().put("width", size.width).put("height", size.height).put("sound", false))
+    private fun tellFormat(size: Size) = sender.format(JSONObject().put("width", size.width).put("height", size.height).put("sound", sound != null))
+
+    private var sound: SoundCapture? = null
+    private var wantsSound = request.optBoolean("sound")
+    /** It did not work, and will not the next time. */
+    private var deaf = false
+
+    /** Somebody else has begun or ended with the sound of the phone. */
+    fun checkSound() = work.post(::listen).let { }
+
+    /** Android cannot tell the sound of one display from the others, so one window gets all of it. */
+    private fun listen() {
+        val on = wantsSound && !released && !deaf && hub.helper.can("sound") && hub.casts.takeSound(this)
+        if (on == (sound != null)) return
+        if (on) {
+            sound = SoundCapture.ofHelper(helper!!, { data, at -> sender.send(Kind.SOUND, data, at) }) {
+                work.post {
+                    deaf = true
+                    listen()
+                }
+            }
+            if (sound == null) {
+                deaf = true
+                return hub.casts.leaveSound(this)
+            }
+        } else {
+            sound?.close()
+            sound = null
+            hub.casts.leaveSound(this)
+        }
+        if (released) return
+        encoder?.let { tellFormat(it.size) }
+        // after a format, the PC waits for a picture that stands on its own
+        wantKey()
+    }
 
     private fun retry() {
         if (released) return
@@ -120,6 +155,10 @@ class AppCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject) :
             runCatching { draw(if (paused) null else encoder) }
             if (!paused) wantKey()
         }
+        if (what.has("sound")) {
+            wantsSound = what.getBoolean("sound")
+            listen()
+        }
         val w = what.optInt("width", width).coerceIn(LEAST, MOST)
         val h = what.optInt("height", height).coerceIn(LEAST, MOST)
         val d = what.optInt("density", density).coerceIn(80, 640)
@@ -133,6 +172,7 @@ class AppCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject) :
     override fun release() {
         work.post {
             released = true
+            listen()
             if (display >= 0) runCatching { helper?.close(display) }
             encoder?.close()
         }

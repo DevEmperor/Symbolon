@@ -1,5 +1,6 @@
 package net.devemperor.symbolon.ui
 
+import android.os.SystemClock
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.Canvas
@@ -34,8 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +69,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.DateFormat
+import kotlinx.coroutines.delay
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.HomeCard
 import net.devemperor.symbolon.Identity
@@ -94,8 +99,10 @@ fun HomePage(model: AppModel, state: UiState) {
     val pair: @Composable ColumnScope.() -> Unit = {
         Header(model, state, link, there)
         TheJoint(model, state, link, there)
+        val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
+        infos[link.id]?.takeIf { there && it.plan.isNotEmpty() }?.let { info -> Column(Modifier.padding(top = 10.dp)) { Planned(info) { model.hub.pcControl.plan(link, "", 0) } } }
         UpdateCard(model)
-        MissingPermissions(model)
+        if (!HeldBack(model)) MissingPermissions(model)
     }
     val rest: @Composable ColumnScope.() -> Unit = {
         Waits(model, link)
@@ -134,14 +141,20 @@ private fun Header(model: AppModel, state: UiState, link: PcLink, there: Boolean
             val word = if (there && state.link == LinkState.CONNECTING) stringResource(R.string.status_connected) else connectionWord(state)
             Hint(if (battery == null) word else stringResource(R.string.home_status, word, battery))
         }
-        if (state.pcs.size > 1) Box {
-            IconAction(R.drawable.ic_device, stringResource(R.string.overlay_other_pc), tint = colours.text) { menu = true }
+        Box {
+            val several = state.pcs.size > 1
+            IconAction(if (several) R.drawable.ic_device else R.drawable.ic_more, stringResource(if (several) R.string.overlay_other_pc else R.string.more), tint = colours.text) { menu = true }
             Menu(menu, { menu = false }) {
-                for (pc in state.pcs) MenuItem(pc.name, R.drawable.ic_monitor, pc.id == link.id) {
+                if (several) for (pc in state.pcs) MenuItem(pc.name, R.drawable.ic_monitor, pc.id == link.id) {
                     menu = false
                     if (pc.id != link.id) model.use(pc)
                 }
                 MenuItem(stringResource(R.string.set_pc_add), R.drawable.ic_plus) { menu = false; model.show(Screen.CONNECT) }
+                MenuItem(stringResource(if (link.pc.apart) R.string.pc_connect else R.string.pc_disconnect), if (link.pc.apart) R.drawable.ic_link else R.drawable.ic_unlink) {
+                    menu = false
+                    model.part(link.pc, !link.pc.apart)
+                }
+                MenuItem(stringResource(R.string.set_connection), R.drawable.ic_wifi) { menu = false; model.show(Screen.SET_CONNECTION) }
             }
         }
     }
@@ -152,7 +165,7 @@ private fun TheJoint(model: AppModel, state: UiState, link: PcLink, there: Boole
     val seam = remember(link.pc.key) { Seam.of(link.pc.key.fromHex()) }
     val transfers by model.hub.sharing.transfers.collectAsStateWithLifecycle()
     Joint(
-        seam, there, Modifier.fillMaxWidth(), searching = !there, progress = transfers.find { it.state == Transfer.State.RUNNING }?.progress,
+        seam, there, Modifier.fillMaxWidth(), searching = !there && !state.apart, progress = transfers.find { it.state == Transfer.State.RUNNING }?.progress,
         first = {
             Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 8.dp)) {
                 if (there) PcHalf(model, link) else Column(Modifier.padding(6.dp)) { Apart(model, state, TextAlign.Start) }
@@ -177,12 +190,12 @@ private fun PcHalf(model: AppModel, link: PcLink) {
         if (info.locked && "unlock" in info.power) tile(R.drawable.ic_unlock, R.string.tool_unlock) {
             Identity.confirm(context, context.getString(R.string.pc_unlock_who, link.pc.name)) { model.hub.pcControl.power(link, "unlock") }
         } else tile(R.drawable.ic_lock, R.string.tool_lock) { model.hub.pcControl.power(link, "lock") }
-        if (info.power.any { it != "unlock" }) tile(R.drawable.ic_power, R.string.pc_power) { power = true }
+        if (info.power.any { it != "unlock" } || info.plans.isNotEmpty()) tile(R.drawable.ic_power, R.string.pc_power) { power = true }
         // an older PC program knows nothing about it
         if (link.id in shells) tile(R.drawable.ic_terminal, R.string.terminal) { model.show(Screen.TERMINAL) }
         tile(if (info.ringing) R.drawable.ic_stop else R.drawable.ic_bell, if (info.ringing) R.string.command_stop else R.string.tool_ring) { model.hub.pcStatus.ring(link, !info.ringing) }
     }
-    if (power) PowerDialog(info, { power = false }) { model.hub.pcControl.power(link, it) }
+    if (power) PowerDialog(info, { power = false }, { action, minutes -> model.hub.pcControl.plan(link, action, minutes) }) { model.hub.pcControl.power(link, it) }
 }
 
 /** What the PC plays, and how loudly. The rest is on the page of the remote control. */
@@ -197,18 +210,22 @@ private fun Playing(model: AppModel, link: PcLink) {
     if (player != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { model.open(Tab.REMOTE) }.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val cover = covers[player.art]
-            if (cover != null) Image(cover.asImageBitmap(), null, Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-            else Box(Modifier.size(58.dp).background(colours.pcTile, RoundedCornerShape(12.dp)), Alignment.Center) { Ic(R.drawable.ic_music, tint = colours.pcMark) }
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(player.title.ifEmpty { player.name }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val who = player.artist.ifEmpty { player.album }.ifEmpty { player.name }
-                Text(who, color = colours.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // with three buttons and large letters, the title needs the place more
+            val covered = !player.lengthy || LocalDensity.current.fontScale <= 1.15f
+            if (covered && cover != null) Image(cover.asImageBitmap(), null, Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+            else if (covered) Box(Modifier.size(58.dp).background(colours.pcTile, RoundedCornerShape(12.dp)), Alignment.Center) { Ic(R.drawable.ic_music, tint = colours.pcMark) }
+            Column(Modifier.padding(start = if (covered) 12.dp else 4.dp)) {
+                Text(player.title.ifEmpty { player.name }, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = if (player.lengthy) 2 else 1, overflow = TextOverflow.Ellipsis)
+                val who = player.artist.ifEmpty { player.album }.ifEmpty { if (player.title.isEmpty()) "" else player.name }
+                if (who.isNotEmpty()) Text(who,color = colours.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        if (player.lengthy) SkipAction(media, link, player, false, colours.pcMark)
         Box(Modifier.size(52.dp).press(CircleShape) { media.control(link, player, "play-pause") }.background(colours.pcTile), Alignment.Center) {
             Ic(if (player.playing) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (player.playing) R.string.remote_pause else R.string.remote_play), size = 26.dp, tint = colours.pcMark)
         }
-        IconAction(R.drawable.ic_next, stringResource(R.string.remote_track_next), tint = colours.pcMark, enabled = player.canNext) { media.control(link, player, "next") }
+        if (player.lengthy) SkipAction(media, link, player, true, colours.pcMark)
+        else IconAction(R.drawable.ic_next, stringResource(R.string.remote_track_next), tint = colours.pcMark, enabled = player.canNext) { media.control(link, player, "next") }
     }
     val output = sounds[link.id]?.output
     if (output != null) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -239,9 +256,47 @@ private val POWER = listOf(
     Triple("restart", R.string.power_restart, R.drawable.ic_refresh), Triple("shutdown", R.string.power_shutdown, R.drawable.ic_power),
 )
 
+private val PLANS = listOf(
+    Triple("pause", R.string.plan_pause, R.drawable.ic_pause), Triple("screen-off", R.string.power_screen_off, R.drawable.ic_monitor), Triple("lock", R.string.tool_lock, R.drawable.ic_lock),
+    Triple("sleep", R.string.power_sleep, R.drawable.ic_moon), Triple("shutdown", R.string.power_shutdown, R.drawable.ic_power),
+)
+
+/** What the PC does by itself after a while. */
+@Composable
+private fun SleepTimer(info: PcInfo, close: () -> Unit, plan: (String, Int) -> Unit) = Sheet(stringResource(R.string.plan), close) {
+    val able = PLANS.filter { it.first in info.plans }
+    var action by rememberSaveable { mutableStateOf(able.first().first) }
+    var minutes by rememberSaveable { mutableIntStateOf(30) }
+    Hint(stringResource(R.string.plan_more), Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp))
+    Group { for ((id, name, icon) in able) Option(stringResource(name), action == id, icon) { action = id } }
+    Hint(stringResource(R.string.plan_minutes), Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 8.dp))
+    Joined(listOf(15, 30, 45, 60, 90, 120).map { Triple(it, "$it", null) }, minutes, Modifier.fillMaxWidth()) { minutes = it }
+    Spacer(Modifier.height(16.dp))
+    MainButton(stringResource(R.string.plan_start), Modifier.fillMaxWidth(), R.drawable.ic_clock) {
+        plan(action, minutes)
+        close()
+    }
+}
+
+/** What the PC is about to do, and how to keep it from that. */
+@Composable
+private fun Planned(info: PcInfo, cancel: () -> Unit) {
+    val plan = PLANS.find { it.first == info.plan } ?: return
+    var left by remember { mutableIntStateOf(0) }
+    LaunchedEffect(info.planAt) {
+        while (true) {
+            left = ((info.planAt - SystemClock.elapsedRealtime() + 59_999) / 60_000).toInt().coerceAtLeast(1)
+            delay(5000)
+        }
+    }
+    Group { Entry(stringResource(plan.second), pluralStringResource(R.plurals.plan_in, left, left), plan.third) { QuietButton(stringResource(R.string.cancel), onClick = cancel) } }
+}
+
 /** What cannot be taken back asks once more. */
 @Composable
-fun PowerDialog(info: PcInfo, close: () -> Unit, act: (String) -> Unit) {
+fun PowerDialog(info: PcInfo, close: () -> Unit, plan: (String, Int) -> Unit, act: (String) -> Unit) {
+    var timer by remember { mutableStateOf(false) }
+    if (timer) return SleepTimer(info, close, plan)
     var sure by remember { mutableStateOf<Pair<String, Int>?>(null) }
     sure?.let { (action, name) ->
         return Question(stringResource(if (action == "restart") R.string.power_restart_ask else R.string.power_shutdown_ask), stringResource(R.string.power_ask_more), stringResource(name), close) { act(action) }
@@ -256,6 +311,10 @@ fun PowerDialog(info: PcInfo, close: () -> Unit, act: (String) -> Unit) {
                 }
             }
         }
+        if (info.plans.isEmpty()) return@Sheet
+        Spacer(Modifier.height(4.dp))
+        if (info.plan.isNotEmpty()) Planned(info) { plan("", 0) }
+        else Group { Entry(stringResource(R.string.plan), stringResource(R.string.plan_more), R.drawable.ic_clock, onClick = { timer = true }) { Ic(R.drawable.ic_forward, size = 20.dp) } }
     }
 }
 
@@ -288,6 +347,28 @@ private fun PhoneHalf(model: AppModel, link: PcLink, there: Boolean) {
 }
 
 // --- below --------------------------------------------------------------------------------------------------
+
+/** Android has cut the connection while the screen was off, and there is a way to keep it from that. */
+@Composable
+private fun HeldBack(model: AppModel): Boolean {
+    val held by model.hub.held.collectAsStateWithLifecycle()
+    val battery = rememberPermissions(Permission.BATTERY)
+    if (!held || battery.granted) return false
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colours.card).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Plate(R.drawable.ic_bolt, tint = colours.warn)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(stringResource(R.string.held_title), fontSize = 16.sp, lineHeight = 21.sp)
+                Hint(stringResource(R.string.held_more))
+            }
+        }
+        Row(Modifier.align(Alignment.End).padding(top = 10.dp), Arrangement.spacedBy(4.dp)) {
+            WordButton(stringResource(R.string.held_leave)) { model.hub.setHeld(false) }
+            QuietButton(stringResource(R.string.allow), onClick = battery.ask)
+        }
+    }
+    return true
+}
 
 /** Shown until everything is allowed or somebody does not want to see it any more. */
 @Composable

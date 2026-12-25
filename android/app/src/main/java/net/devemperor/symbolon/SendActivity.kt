@@ -85,7 +85,8 @@ class SendActivity : ComponentActivity() {
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
         }
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        // text that was marked somewhere comes under another name
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
         if (uris.isNotEmpty()) {
             val sources = withContext(Dispatchers.IO) { hub.sharing.openSources(uris).also { hub.sharing.send(pc, it) } }
             if (there && sources.isNotEmpty()) Toast.makeText(this, getString(R.string.sending_to, pc.pc.name), Toast.LENGTH_SHORT).show()

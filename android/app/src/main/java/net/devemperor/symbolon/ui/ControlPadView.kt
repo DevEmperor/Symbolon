@@ -48,6 +48,8 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
             val holdBefore = field.airHold
             field = value
             applySettings()
+            fitDots()
+            invalidate()
             if (value.airHold != holdBefore) updateMode()
         }
 
@@ -67,6 +69,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
             field = value
             updateMode()
             updateSensors()
+            fitDots()
             invalidate()
         }
 
@@ -150,7 +153,11 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     // --- touch ----------------------------------------------------------------------------------------------
 
-    private enum class Zone { SURFACE, LEFT, WHEEL, RIGHT }
+    private enum class Zone { SURFACE, EDGE, LEFT, WHEEL, RIGHT }
+
+    /** How wide the strip is on which one finger scrolls, if there is one. */
+    private val edge get() = if (settings.scrollEdge && !airMode) 36 * dp else 0f
+
     private val zones = HashMap<Int, Zone>()
     private var wheelY = 0f
     private var wheelStartY = 0f
@@ -202,7 +209,8 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
                 val y = event.getY(index)
                 val zone = when {
                     x < 0 || y < 0 || x > width || y > height -> null
-                    y <= surface.bottom + 4 * dp -> Zone.SURFACE
+                    // a second finger there belongs to a gesture of both
+                    y <= surface.bottom + 4 * dp -> if (x > surface.right - edge && !zones.containsValue(Zone.SURFACE)) Zone.EDGE else Zone.SURFACE
                     x < wheel.left - 4 * dp -> Zone.LEFT
                     x > wheel.right + 4 * dp -> Zone.RIGHT
                     else -> Zone.WHEEL
@@ -215,7 +223,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
                     }
                     Zone.LEFT -> press(Button.LEFT, true, time)
                     Zone.RIGHT -> press(Button.RIGHT, true, time)
-                    Zone.WHEEL -> {
+                    Zone.WHEEL, Zone.EDGE -> {
                         touchpad.stopGliding()
                         // the thumb on the wheel turns the phone as well
                         if (follows) synchronized(airLock) { air.lock() }
@@ -248,6 +256,11 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
                         }
                         if (follows) synchronized(airLock) { air.released(time) }
                     }
+                    // a tap there is still a click
+                    Zone.EDGE -> if (!wheelMoved && settings.tapToClick && time - wheelStart < 200_000) {
+                        press(Button.LEFT, true, time)
+                        press(Button.LEFT, false, time)
+                    }
                     null -> {}
                 }
                 glow.remove(id)
@@ -270,7 +283,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
                     glow[id]?.let { it[0] = x(i); it[1] = y(i) }
                     onSurface = true
                 }
-                Zone.WHEEL -> turnWheel(y(i), time)
+                Zone.WHEEL, Zone.EDGE -> turnWheel(y(i), time)
                 else -> {}
             }
         }
@@ -425,13 +438,14 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
     private fun fitDots() {
         val gap = 22 * dp
-        val columns = (surface.width() / gap).toInt() - 1
+        val wide = surface.width() - edge
+        val columns = (wide / gap).toInt() - 1
         val rows = (surface.height() / gap).toInt() - 1
         if (columns < 1 || rows < 1) {
             dots = FloatArray(0)
             return
         }
-        val x = surface.centerX() - (columns - 1) * gap / 2
+        val x = surface.left + wide / 2 - (columns - 1) * gap / 2
         val y = surface.centerY() - (rows - 1) * gap / 2
         dots = FloatArray(columns * rows * 2) { i -> if (i % 2 == 0) x + i / 2 % columns * gap else y + i / 2 / columns * gap }
     }
@@ -443,6 +457,7 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
 
         if (airMode) drawAim(canvas, follows || glow.isNotEmpty())
         else if (hints == null || glow.isNotEmpty()) canvas.drawPoints(dots, dotPaint)
+        if (edge > 0) drawEdge(canvas)
         canvas.save()
         canvas.clipRect(surface)
         for (point in glow.values) {
@@ -490,6 +505,22 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
         for (i in -1..1) {
             val y = wheel.centerY() + i * gap + shift
             canvas.drawLine(wheel.centerX() - 8 * dp, y, wheel.centerX() + 8 * dp, y, line)
+        }
+    }
+
+    /** The same notches as on the wheel, all along the strip. */
+    private fun drawEdge(canvas: Canvas) {
+        val active = zones.containsValue(Zone.EDGE)
+        line.strokeWidth = 2.5f * dp
+        line.color = if (active) accent else rest
+        val gap = 12 * dp
+        val top = surface.top + 26 * dp
+        val bottom = surface.bottom - 26 * dp
+        val x = surface.right - edge / 2
+        var y = top + if (active) ((wheelY % gap) + gap) % gap else 0f
+        while (y <= bottom) {
+            canvas.drawLine(x - 5 * dp, y, x + 5 * dp, y, line)
+            y += gap
         }
     }
 

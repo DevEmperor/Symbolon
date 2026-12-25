@@ -158,6 +158,32 @@ class Casts(hub: Hub) : Feature(hub) {
 
     override fun disconnected(pc: PcLink) = all.value.filter { it.pc == pc && it.waiting }.forEach { it.end("lost") }
 
+    // --- the sound of the phone -----------------------------------------------------------------------------
+
+    /** It can only go one way: to the window of the screen, or to one of the windows of its apps. */
+    private var loud: Cast? = null
+
+    /** Whether it is the turn of this one. The screen goes before the apps, and an app waits until another one ends. */
+    fun takeSound(cast: Cast): Boolean {
+        val before = synchronized(this) {
+            val now = loud
+            if (now === cast) return true
+            if (now is ScreenCast || (now != null && cast is AppCast)) return false
+            loud = cast
+            now
+        }
+        (before as? AppCast)?.checkSound()
+        return true
+    }
+
+    fun leaveSound(cast: Cast) {
+        synchronized(this) {
+            if (loud !== cast) return
+            loud = null
+        }
+        for (other in all.value) if (other !== cast) (other as? AppCast)?.checkSound()
+    }
+
     // --- when the network is gone for a moment --------------------------------------------------------------
 
     /**

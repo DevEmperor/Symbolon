@@ -4,6 +4,26 @@ import java.security.GeneralSecurityException
 import java.security.PublicKey
 import java.security.Signature
 
+/** What was new in a version. */
+data class News(val version: String, val date: String, val notes: List<String>) {
+    companion object {
+        private val HEADING = Regex("## (\\S+) \\((.+)\\)")
+
+        /** The newest versions out of `CHANGELOG.md`. Only the first list of each is meant for this. The PC program reads it the same way. */
+        fun read(changelog: String, most: Int = 8): List<News> {
+            val all = mutableListOf<News>()
+            for (part in changelog.split(Regex("(?m)^(?=## )"))) {
+                val lines = part.lines()
+                val heading = HEADING.matchEntire(lines.first()) ?: continue
+                val notes = lines.drop(1).dropWhile { !it.startsWith("- ") }.takeWhile { it.startsWith("- ") }.map { it.drop(2) }
+                if (notes.isNotEmpty()) all += News(heading.groupValues[1], heading.groupValues[2], notes)
+                if (all.size == most) break
+            }
+            return all
+        }
+    }
+}
+
 /** A version of this app at GitHub. */
 data class Release(val version: String, val notes: List<String>, val file: String, val size: Long, val sha256: String) {
     /** Nothing that comes from outside may name another place or leave something out. */

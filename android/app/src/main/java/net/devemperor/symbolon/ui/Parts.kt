@@ -56,6 +56,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.mutableFloatStateOf
@@ -69,6 +70,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -89,7 +92,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -131,10 +138,10 @@ fun Modifier.press(shape: Shape, enabled: Boolean = true, role: Role = Role.Butt
 
 /** A round place for a sign that does something. Who does not know it holds the finger on it, and reads its name. */
 @Composable
-fun IconAction(icon: Int, name: String, modifier: Modifier = Modifier, tint: Color = colours.dim, enabled: Boolean = true, onClick: () -> Unit) =
+fun IconAction(icon: Int, name: String, modifier: Modifier = Modifier, tint: Color = colours.dim, enabled: Boolean = true, symbol: Dp = 24.dp, onClick: () -> Unit) =
     Box(modifier.size(48.dp)) {
         Named(name) {
-            Box(Modifier.fillMaxSize().press(CircleShape, enabled, onClick = onClick), Alignment.Center) { Ic(icon, name, tint = if (enabled) tint else tint.copy(alpha = 0.4f)) }
+            Box(Modifier.fillMaxSize().press(CircleShape, enabled, onClick = onClick), Alignment.Center) { Ic(icon, name, size = symbol, tint = if (enabled) tint else tint.copy(alpha = 0.4f)) }
         }
     }
 
@@ -359,6 +366,32 @@ fun Question(title: String, text: String?, yes: String, close: () -> Unit, act: 
     dismissButton = { WordButton(stringResource(R.string.cancel), onClick = close) },
 )
 
+/** Asks for one line of text. */
+@Composable
+fun Ask(title: String, text: String?, value: String, hint: String, yes: String, close: () -> Unit, kind: KeyboardType = KeyboardType.Text, act: (String) -> Unit) {
+    var written by rememberSaveable { mutableStateOf(value) }
+    val focus = remember { FocusRequester() }
+    val finish = {
+        close()
+        act(written.trim())
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(title, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
+                if (text != null) Text(text, fontSize = 15.sp, lineHeight = 21.sp)
+                Field(written, { written = it }, hint, Modifier.focusRequester(focus), ground = colours.tile,
+                    keyboard = KeyboardOptions(keyboardType = kind, imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { finish() }))
+            }
+        },
+        shape = RoundedCornerShape(24.dp), containerColor = colours.top, titleContentColor = colours.text, textContentColor = colours.dim,
+        confirmButton = { MainButton(yes, onClick = finish) },
+        dismissButton = { WordButton(stringResource(R.string.cancel), onClick = close) },
+    )
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
 // --- switches and sliders -----------------------------------------------------------------------------------
 
 /** Only the picture of a switch: the row around it is what one taps. */
@@ -400,10 +433,14 @@ fun Choice(title: Int, more: Int?, value: Boolean, icon: Int? = null, onChange: 
 
 /** One of several, of which exactly one is chosen. */
 @Composable
-fun Option(title: String, chosen: Boolean, onChoose: () -> Unit) = Row(
+fun Option(title: String, chosen: Boolean, icon: Int? = null, onChoose: () -> Unit) = Row(
     Modifier.row().selectable(chosen, role = Role.RadioButton, onClick = onChoose).heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
+    if (icon != null) {
+        Ic(icon, null, size = 21.dp, tint = if (chosen) colours.accent else colours.dim)
+        Spacer(Modifier.width(14.dp))
+    }
     Text(title, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, color = if (chosen) colours.accent else colours.text, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
     if (chosen) Ic(R.drawable.ic_check, tint = colours.accent)
 }
@@ -480,20 +517,25 @@ fun Empty(icon: Int, title: String, text: String? = null, modifier: Modifier = M
 fun Field(
     value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, icon: Int? = null, ground: Color = colours.card,
     keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, single: Boolean = true,
-) = BasicTextField(
-    value, onChange, modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = LocalTextStyle.current.copy(color = colours.text, fontSize = 16.sp, lineHeight = 22.sp),
-    singleLine = single, keyboardOptions = keyboard, keyboardActions = actions, cursorBrush = SolidColor(colours.accent),
-) { field ->
-    Row(Modifier.background(ground, RoundedCornerShape(15.dp)).heightIn(min = 52.dp).padding(horizontal = 15.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) {
-            Ic(icon, null, size = 21.dp)
-            Spacer(Modifier.width(11.dp))
+) {
+    // what is there already is written on at its end
+    var kept by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    BasicTextField(
+        if (kept.text == value) kept else kept.copy(value), { kept = it; if (it.text != value) onChange(it.text) }, modifier.fillMaxWidth().semantics { contentDescription = hint },
+        textStyle = LocalTextStyle.current.copy(color = colours.text, fontSize = 16.sp, lineHeight = 22.sp),
+        singleLine = single, keyboardOptions = keyboard, keyboardActions = actions, cursorBrush = SolidColor(colours.accent),
+    ) { field ->
+        Row(Modifier.background(ground, RoundedCornerShape(15.dp)).heightIn(min = 52.dp).padding(horizontal = 15.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Ic(icon, null, size = 21.dp)
+                Spacer(Modifier.width(11.dp))
+            }
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) Text(hint, color = colours.dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                field()
+            }
+            if (value.isNotEmpty() && single) Box(Modifier.size(28.dp).press(CircleShape) { onChange("") }, Alignment.Center) { Ic(R.drawable.ic_close, stringResource(R.string.clear), size = 18.dp) }
         }
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, color = colours.dim, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            field()
-        }
-        if (value.isNotEmpty() && single) Box(Modifier.size(28.dp).press(CircleShape) { onChange("") }, Alignment.Center) { Ic(R.drawable.ic_close, stringResource(R.string.clear), size = 18.dp) }
     }
 }
 

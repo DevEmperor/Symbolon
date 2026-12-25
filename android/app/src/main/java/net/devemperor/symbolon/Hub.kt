@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings as SystemSettings
 import androidx.core.content.edit
 import java.net.DatagramPacket
@@ -136,7 +137,10 @@ class Hub(val app: Application) {
         get() = SystemSettings.Global.getString(app.contentResolver, SystemSettings.Global.DEVICE_NAME) ?: Build.MODEL
 
     init {
-        network.watch { if (running) links.value.forEach { it.wake() } }
+        network.watch({ if (running) links.value.forEach { it.wake() } }) { taken ->
+            // while the app is on the screen, or if Android lets it be an exception, this never happens
+            if (!taken) links.value.forEach { it.wake() } else if (running && stays && !Permission.BATTERY.granted(app)) setHeld(true)
+        }
         network.onCleared = { id -> links.value.filter { it.id == id }.forEach(PcLink::probe) }
         notifications.onListening = {
             media.listening(it != null)
@@ -154,6 +158,7 @@ class Hub(val app: Application) {
         links.value.forEach { it.wake() }
         look()
         // the user may come back from the system settings
+        if (held.value && Permission.BATTERY.granted(app)) setHeld(false)
         tellPermissions()
         features.forEach { it.appeared() }
     }
@@ -175,6 +180,26 @@ class Hub(val app: Application) {
         }
     }
 
+    /** The screen of the phone goes on: what was lost is looked for at once, and a connection that only seems to be there is found out. */
+    fun roused() {
+        if (!running || visible) return
+        links.value.forEach { it.wake() }
+        scope.launch {
+            repeat(4) {
+                links.value.forEach(PcLink::probe)
+                delay(3000)
+            }
+        }
+    }
+
+    /** Android has taken the network away from this app to save power, until somebody has seen that. */
+    val held = MutableStateFlow(store.getBoolean("held", false))
+
+    fun setHeld(on: Boolean) {
+        held.value = on
+        store.edit { putBoolean("held", on) }
+    }
+
     fun disappeared(screen: Any) {
         val last = synchronized(screens) { screens.remove(screen) && screens.isEmpty() }
         if (last) {
@@ -192,7 +217,7 @@ class Hub(val app: Application) {
 
     /** Android hands the notifications of the phone to this app, and lets it run for that. */
     @Volatile private var bound = false
-    private val stays get() = settings.value.background && links.value.isNotEmpty()
+    private val stays get() = settings.value.background && links.value.any { !it.pc.apart }
     /** Otherwise only a service with a notification of its own keeps an app alive that is not on the screen. */
     val needsService get() = stays && (!bound || settings.value.statusNote)
 
@@ -212,11 +237,27 @@ class Hub(val app: Application) {
             features.forEach { it.start() }
             links.value.forEach { it.start() }
             listen()
+            freezing = scope.launch { noticeFreezing() }
         } else {
+            freezing?.cancel()
             links.value.forEach { it.stop() }
             features.forEach { it.stop() }
             listener?.close()
             listener = null
+        }
+    }
+
+    private var freezing: Job? = null
+
+    /**
+     * Some phones, Samsung's among them, simply stop an app that is not on the screen, and do not tell it. It shows afterwards: the processor
+     * was awake for longer than this has waited. Time in which the whole phone sleeps counts for neither.
+     */
+    private suspend fun noticeFreezing() {
+        while (true) {
+            val before = SystemClock.uptimeMillis()
+            delay(FREEZE_LOOK)
+            if (SystemClock.uptimeMillis() - before > FREEZE_LOOK + FREEZE && stays && !Permission.BATTERY.granted(app)) setHeld(true)
         }
     }
 
@@ -254,10 +295,14 @@ class Hub(val app: Application) {
         val known = links.value.find { it.id == pc.id }
         val link = if (known != null && known.pc.key == pc.key) {
             // the search says where it is, which is only believed once the connection has worked there
-            known.also { it.wake(pc.address) }
+            known.also {
+                it.part(false)
+                it.wake(pc.address)
+            }
         } else {
             known?.end()
-            PcLink(this, pc)
+            // paired once more: what was chosen for it here stays
+            PcLink(this, if (known == null) pc else pc.copy(far = known.pc.far, name = if (known.pc.ownName.isEmpty()) pc.name else known.pc.name, ownName = if (known.pc.ownName.isEmpty()) "" else pc.name))
         }
         links.update { list -> listOf(link) + list.filter { it.id != pc.id } }
         savePcs()
@@ -268,10 +313,22 @@ class Hub(val app: Application) {
 
     fun link(id: String?) = links.value.find { it.id == id }
 
+    /** The PCs that have disconnected this phone by hand. */
+    val refused = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Disconnects a PC by hand, or connects it again. */
+    @Synchronized
+    fun part(link: PcLink, apart: Boolean) {
+        link.part(apart)
+        if (!apart && running) link.start()
+        keep()
+    }
+
     @Synchronized
     fun remove(link: PcLink) {
         link.end()
         links.update { it - link }
+        refused.update { it - link.id }
         store.edit { remove("commands ${link.id}") }
         sharing.forget(link.id)
         outbox.forget(link.id)
@@ -287,7 +344,8 @@ class Hub(val app: Application) {
     private fun loadPcs(): List<Pc> = runCatching {
         val list = JSONArray(store.getString("pcs", "[]"))
         (0 until list.length()).map { list.getJSONObject(it) }.map {
-            Pc(it.getString("id"), it.getString("name"), it.getString("address"), it.getString("key"), it.optString("macs").split(' ').filter(String::isNotEmpty))
+            Pc(it.getString("id"), it.getString("name"), it.getString("address"), it.getString("key"), it.optString("macs").split(' ').filter(String::isNotEmpty),
+                it.optBoolean("apart"), it.optString("far"), it.optString("ownName"))
         }
     }.getOrDefault(emptyList())
 
@@ -295,7 +353,8 @@ class Hub(val app: Application) {
         val list = JSONArray()
         pcs.value = links.value.map { it.pc }
         for (pc in pcs.value) with(pc) {
-            list.put(JSONObject().put("id", id).put("name", name).put("address", address).put("key", key).put("macs", macs.joinToString(" ")))
+            list.put(JSONObject().put("id", id).put("name", name).put("address", address).put("key", key).put("macs", macs.joinToString(" "))
+                .put("apart", apart).put("far", far).put("ownName", ownName))
         }
         store.edit { putString("pcs", list.toString()) }
         Widgets.refresh(app)
@@ -342,7 +401,8 @@ class Hub(val app: Application) {
             // for these, somebody agrees each time, except for the screen if the helper was here once
             ("casts" to if (s.casts) "yes" else "off") + ("screen-asks" to if (!s.screenAtOnce) "chosen" else if (Casts.unasked(app)) "no" else "yes") + ("apps" to if (s.apps) "yes" else "off") +
             // these need the helper that a PC starts by cable. "gone" is one that was there before
-            ("helper" to if (helper.running.value != null) "yes" else if (helper.known) "gone" else "none") + ("windows" to if (s.windows) "yes" else "off")
+            ("helper" to if (helper.running.value != null) "yes" else if (helper.known) "gone" else "none") + ("windows" to if (s.windows) "yes" else "off") +
+            ("dark" to if (helper.can("dark")) "yes" else "none") + ("windowSound" to if (helper.can("sound")) "yes" else "none")
         if (link == null && can == told) return
         told = can
         for (to in link?.let(::listOf) ?: links.value) to.send("can", JSONObject(can))
@@ -373,6 +433,10 @@ class Hub(val app: Application) {
     }
 
     companion object {
+        /** In milliseconds: how often it is looked whether the app was stopped, and what is more than a busy moment. */
+        private const val FREEZE_LOOK = 20_000L
+        private const val FREEZE = 40_000L
+
         fun of(context: Context) = (context.applicationContext as SymbolonApp).hub
     }
 }

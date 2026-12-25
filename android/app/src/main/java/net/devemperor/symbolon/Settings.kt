@@ -36,6 +36,8 @@ data class Settings(
     val tapToClick: Boolean = true,
     val scrollSpeed: Float = 1f,
     val scrollNatural: Boolean = true,
+    /** One finger on the right edge of the surface scrolls. */
+    val scrollEdge: Boolean = false,
     val haptics: Boolean = true,
     val volumeKeys: Boolean = true,
     // air mouse
@@ -60,6 +62,8 @@ data class Settings(
     /** So many hours, something waits for a PC that is away. -1 is for ever, 0 not at all. */
     val waitFor: Int = 24,
     val notifications: Boolean = true,
+    /** Says when the battery of the PC runs low. */
+    val pcBattery: Boolean = true,
     val calls: Boolean = true,
     val messages: Boolean = true,
     /** The PC may look at the files of the phone. */
@@ -114,6 +118,8 @@ data class Settings(
         putBoolean("tapToClick", tapToClick)
         putFloat("scrollSpeed", scrollSpeed)
         putBoolean("scrollNatural", scrollNatural)
+        putBoolean("scrollEdge", scrollEdge)
+        putBoolean("pcBattery", pcBattery)
         putBoolean("haptics", haptics)
         putBoolean("volumeKeys", volumeKeys)
         putFloat("airSpeed", airSpeed)
@@ -164,6 +170,8 @@ data class Settings(
                 tapToClick = store.getBoolean("tapToClick", tapToClick),
                 scrollSpeed = store.getFloat("scrollSpeed", scrollSpeed),
                 scrollNatural = store.getBoolean("scrollNatural", scrollNatural),
+                scrollEdge = store.getBoolean("scrollEdge", scrollEdge),
+                pcBattery = store.getBoolean("pcBattery", pcBattery),
                 haptics = store.getBoolean("haptics", haptics),
                 volumeKeys = store.getBoolean("volumeKeys", volumeKeys),
                 airSpeed = store.getFloat("airSpeed", airSpeed),

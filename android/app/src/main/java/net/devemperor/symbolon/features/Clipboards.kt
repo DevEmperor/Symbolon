@@ -10,8 +10,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PersistableBundle
-import android.service.quicksettings.Tile
-import android.service.quicksettings.TileService
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
@@ -201,26 +199,5 @@ class Clipboards(hub: Hub) : Feature(hub) {
          * age of that. If nobody knows it, only something fresh does.
          */
         fun newer(age: Long, own: Long?) = age < (own ?: 600_000)
-    }
-}
-
-/** "Send clipboard" in the quick settings. */
-class ClipboardTile : TileService() {
-    override fun onStartListening() {
-        qsTile?.apply {
-            state = if (Hub.of(this@ClipboardTile).links.value.any { it.connected }) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            updateTile()
-        }
-    }
-
-    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
-    override fun onClick() {
-        val tap = Tap(Tool.SEND_CLIPBOARD)
-        if (android.os.Build.VERSION.SDK_INT >= 34) {
-            startActivityAndCollapse(tap.on(this))
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(tap.screen(this))
-        }
     }
 }

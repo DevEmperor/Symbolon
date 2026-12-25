@@ -90,7 +90,7 @@ enum class Tool(val group: Group, val title: Int, val label: Int, val icon: Int)
             LOUDER, QUIETER, MUTE -> {
                 val output = hub.media.sound.value[link.id]?.output ?: return tell(hub, R.string.tool_impossible, link)
                 if (this == MUTE) hub.media.setVolume(link, output, muted = !output.muted)
-                else hub.media.setVolume(link, output, volume = (output.volume + if (this == LOUDER) STEP else -STEP).coerceIn(0, 100), muted = false.takeIf { output.muted })
+                else hub.media.step(link, this == LOUDER)
             }
             else -> {
                 val action = power ?: return
@@ -100,9 +100,6 @@ enum class Tool(val group: Group, val title: Int, val label: Int, val icon: Int)
     }
 
     companion object {
-        /** Of the volume, in percent. */
-        private const val STEP = 5
-
         fun named(name: String?) = entries.find { it.name == name }
         fun tell(hub: Hub, text: Int, link: PcLink) = Toast.makeText(hub.app, hub.app.getString(text, link.pc.name), Toast.LENGTH_SHORT).show()
     }

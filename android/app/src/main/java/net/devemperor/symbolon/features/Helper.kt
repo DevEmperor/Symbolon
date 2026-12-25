@@ -34,6 +34,11 @@ class Helper(hub: Hub) : Feature(hub) {
     /** Null while there is none. */
     val running = MutableStateFlow<IHelper?>(null)
 
+    @Volatile private var able = emptySet<String>()
+
+    /** Whether it runs and this phone lets it do that: "dark" or "sound", see [IHelper.able]. */
+    fun can(what: String) = running.value != null && what in able
+
     /** There was one before, so whoever misses it knows what it is. */
     val known get() = hub.store.getBoolean(KNOWN, false)
 
@@ -73,9 +78,13 @@ class Helper(hub: Hub) : Feature(hub) {
             return Log.w("Symbolon", "The helper has gone again", e).let { }
         }
         hub.store.edit { putBoolean(KNOWN, true) }
+        able = emptySet()
         running.value = helper
         hub.permissionsChanged()
         screenAtOnce()
+        // it has to try that first, which takes a moment
+        able = runCatching { helper.able() }.getOrDefault("").split(' ').toSet()
+        hub.tellPermissions()
     }
 
     /** Tells Android what the switch for it says. It remembers that, also without the helper. */

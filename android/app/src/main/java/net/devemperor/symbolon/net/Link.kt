@@ -16,8 +16,20 @@ import kotlin.math.roundToInt
 import net.devemperor.symbolon.core.PadState
 import net.devemperor.symbolon.core.PointerSink
 
-/** A PC this phone is paired with. [macs] are the numbers of its network cards, to wake it. */
-data class Pc(val id: String, val name: String, val address: String, val key: String, val macs: List<String> = emptyList())
+/** A PC this phone is paired with. */
+data class Pc(
+    val id: String, val name: String, val address: String, val key: String,
+    /** The numbers of its network cards, to wake it. */
+    val macs: List<String> = emptyList(),
+    /** Disconnected by hand, until somebody connects it again. */
+    val apart: Boolean = false,
+    /** Another address, for when it does not answer in the Wi-Fi: its name in a VPN, for example. */
+    val far: String = "",
+    /** What it calls itself, if it has got another [name] here. */
+    val ownName: String = "",
+) {
+    fun isOutside(way: String) = far.isNotEmpty() && far != address && way == far
+}
 
 enum class LinkState { OFF, CONNECTING, CONNECTED, NOT_PAIRED }
 
@@ -55,6 +67,8 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
     private val work = lock.newCondition()
 
     private var pc: Pc? = null
+    /** Where the PC is reached at the moment. */
+    @Volatile var way: (Pc) -> String = Pc::address
     private var runner: Thread? = null
     @Volatile private var generation = 0
 
@@ -218,11 +232,14 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
     private fun greet(mine: Int): Session? {
         val pc = pc ?: return null
         val key = pc.key.fromHex()
-        val socket = network.openSocket(pc.address)
+        // the control connection has found out which way leads to the PC
+        val address = way(pc)
+        val away = pc.isOutside(address)
+        val socket = network.openSocket(address, away)
         try {
             socket.soTimeout = 120
             // the known address stays in the round: what the search hears does not have to be reachable
-            val addresses = arrayListOf(LocalNetwork.toEndpoint(pc.address))
+            val addresses = arrayListOf(LocalNetwork.toEndpoint(address))
             var next = 0
             val keys = ExchangeKeys()
             val nonce = Crypto.randomBytes(16)
@@ -244,6 +261,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
             }
             val buffer = ByteArray(2048)
             while (generation == mine) {
+                if (way(pc) != address) return null
                 val time = now()
                 if (time - lastHello > (if (time - began < 1_500_000) 150_000 else 700_000)) {
                     lastHello = time
@@ -282,7 +300,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                         socket.soTimeout = 0
                         network.heard(pc)
                         val now = LocalNetwork.toText(from)
-                        if (now != pc.address) {
+                        if (!away && now != pc.address) {
                             this.pc = pc.copy(address = now)
                             listener.moved(pc.copy(address = now))
                         }

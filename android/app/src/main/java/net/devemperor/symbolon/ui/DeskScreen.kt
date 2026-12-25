@@ -275,11 +275,13 @@ private fun Tray(model: AppModel, link: PcLink?, night: Boolean, touched: () -> 
                     touched()
                     model.hub.media.control(link, player, action)
                 }
-                IconAction(R.drawable.ic_previous, stringResource(R.string.remote_track_previous), tint = colours.text, enabled = player.canPrevious) { act("previous") }
+                if (player.lengthy) SkipAction(model.hub.media, link, player, false, colours.text, done = touched)
+                else IconAction(R.drawable.ic_previous, stringResource(R.string.remote_track_previous), tint = colours.text, enabled = player.canPrevious) { act("previous") }
                 Box(Modifier.size(48.dp).press(CircleShape) { act("play-pause") }.background(colours.pcTile), Alignment.Center) {
                     Ic(if (player.playing) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (player.playing) R.string.remote_pause else R.string.remote_play), tint = colours.pcMark)
                 }
-                IconAction(R.drawable.ic_next, stringResource(R.string.remote_track_next), tint = colours.text, enabled = player.canNext) { act("next") }
+                if (player.lengthy) SkipAction(model.hub.media, link, player, true, colours.text, done = touched)
+                else IconAction(R.drawable.ic_next, stringResource(R.string.remote_track_next), tint = colours.text, enabled = player.canNext) { act("next") }
             }
             if (output != null) {
                 val name = stringResource(R.string.remote_volume)

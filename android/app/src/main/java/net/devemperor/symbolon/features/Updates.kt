@@ -36,6 +36,7 @@ import net.devemperor.symbolon.Hub
 import net.devemperor.symbolon.MainActivity
 import net.devemperor.symbolon.Notes
 import net.devemperor.symbolon.R
+import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.core.Release
 import org.json.JSONException
 import org.json.JSONObject
@@ -238,7 +239,7 @@ class Updates(hub: Hub) : Feature(hub) {
         Notes.show(context, NOTE, Notes.builder(context, Notes.UPDATES)
             .setContentTitle(context.getString(R.string.update_done, version))
             .setContentText(context.getString(R.string.update_done_more))
-            .setContentIntent(open())
+            .setContentIntent(PendingIntent.getActivity(context, Notes.OPEN_NEWS, Intent(context, MainActivity::class.java).putExtra("screen", Screen.NEWS.name), PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
             .setTimeoutAfter(10 * 60_000)
             .build())

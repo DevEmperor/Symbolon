@@ -8,6 +8,10 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
@@ -42,6 +46,8 @@ import net.devemperor.symbolon.BuildConfig
 object HelperMain {
     const val TAG = "SymbolonHelper"
     const val HERE = "net.devemperor.symbolon.HELPER"
+    /** Out of android.media.AudioSystem. */
+    private const val DEVICE_OUT_REMOTE_SUBMIX = 0x8000
     /** Only the system and USB debugging have it, so nobody else can pretend to be the helper. */
     const val RIGHT = "android.permission.INTERACT_ACROSS_USERS_FULL"
 
@@ -54,6 +60,7 @@ object HelperMain {
 
     @JvmStatic
     fun main(args: Array<String>) {
+        if (args.size == 2 && args[0] == Dark.WORD) Dark.main(args[1])
         try {
             secret = args[0]
             @Suppress("DEPRECATION")
@@ -124,7 +131,10 @@ object HelperMain {
         }
 
         override fun stop() {
-            main.post { exitProcess(0) }
+            main.post {
+                runCatching { Dark.set(false) }
+                exitProcess(0)
+            }
         }
 
         override fun open(surface: Surface, width: Int, height: Int, density: Int, name: String): Int = shielded(-1) {
@@ -182,6 +192,12 @@ object HelperMain {
         override fun screenAtOnce(on: Boolean) {
             shielded("") { run("cmd", "appops", "set", "--user", "${uid / 100_000}", BuildConfig.APPLICATION_ID, "PROJECT_MEDIA", if (on) "allow" else "default") }
         }
+
+        override fun able(): String = shielded("") { listOfNotNull("dark".takeIf { Dark.possible }, "sound".takeIf { Build.VERSION.SDK_INT >= 31 }).joinToString(" ") }
+
+        override fun dark(on: Boolean): Boolean = shielded(false) { Dark.set(on) }
+
+        override fun sound(): ParcelFileDescriptor? = shielded(null) { if (Build.VERSION.SDK_INT >= 31) record() else null }
     }
 
     /** Whoever asks gets a clear answer, whatever this phone does not know. */
@@ -200,6 +216,7 @@ object HelperMain {
     /** The app is gone, and with it everybody who looks. */
     private fun left() {
         client = null
+        runCatching { Dark.set(false) }
         synchronized(displays) { displays.values.toList().also { displays.clear() } }.forEach { runCatching { it.release() } }
         offer()
     }
@@ -295,6 +312,55 @@ object HelperMain {
         type.getMethod("startTethering", Int::class.java, java.util.concurrent.Executor::class.java, answer).invoke(manager, wifi, here, listener)
         return done.await(8, TimeUnit.SECONDS) && worked
     }
+
+    // --- sound ----------------------------------------------------------------------------------------------
+
+    /** Android then plays everything into this recording instead of the speaker. */
+    @RequiresApi(31)
+    @SuppressLint("MissingPermission")
+    private fun record(): ParcelFileDescriptor {
+        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(48_000).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
+        val record = AudioRecord.Builder().setContext(context).setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX).setAudioFormat(format).setBufferSizeInBytes(1920 * 8).build()
+        record.startRecording()
+        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            record.release()
+            throw IllegalStateException("Android does not record")
+        }
+        val (end, start) = ParcelFileDescriptor.createPipe()
+        thread(name = "sound") {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+            // writing fails as soon as the app has closed its end, or is gone
+            runCatching {
+                ParcelFileDescriptor.AutoCloseOutputStream(start).use { out ->
+                    val packet = ByteArray(1920)
+                    var packets = 0
+                    var loud = false
+                    while (true) {
+                        val got = record.read(packet, 0, packet.size)
+                        if (got <= 0) break
+                        out.write(packet, 0, got)
+                        // Android may need a moment to turn the sound over to this
+                        if (!loud && packets < 200 && packets++ % 10 == 0) loud = loud()
+                    }
+                }
+            }
+            runCatching { record.stop() }
+            record.release()
+        }
+        return end
+    }
+
+    /**
+     * Android has a volume of its own for what is recorded like this, and it begins low. The PC can make it quieter better than louder.
+     * Nothing happens as long as the sound still comes out of something else, because that would become loud. False: not yet.
+     */
+    private fun loud(): Boolean = runCatching {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val devices = AudioManager::class.java.getMethod("getDevicesForStream", Int::class.java).invoke(audio, AudioManager.STREAM_MUSIC)
+        if (devices != DEVICE_OUT_REMOTE_SUBMIX) return false
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0)
+        true
+    }.onFailure { Log.w(TAG, "The volume stays as it is", it) }.getOrDefault(true)
 
     // --- clipboard ------------------------------------------------------------------------------------------
 

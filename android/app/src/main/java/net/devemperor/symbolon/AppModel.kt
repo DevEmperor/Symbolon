@@ -76,6 +76,8 @@ enum class Screen(val parent: Screen? = null) {
     SET_LOCK(MAIN),
     SET_WIDGETS(MAIN),
     GESTURES(SET_TOUCHPAD),
+    /** What has changed in each version. */
+    NEWS(MAIN),
 }
 
 /** The places of the main screen. Those that [steer] the PC are one in the bar. */
@@ -100,8 +102,13 @@ data class UiState(
     val touched: Boolean = false,
     /** Not locked. */
     val open: Boolean = true,
+    /** The PCs that have disconnected this phone by hand. */
+    val refused: Set<String> = emptySet(),
 ) {
     val pc get() = pcs.firstOrNull()
+
+    /** Disconnected by hand, on one side or the other. */
+    val apart get() = pc?.apart == true || pc?.id in refused
 
     /** Pointer, pen or keys are in use, so every swipe belongs to the PC. */
     val steering get() = open && (screen == Screen.TABLET || screen == Screen.GAMEPAD || screen == Screen.DECK || screen == Screen.PC_SCREEN || screen == Screen.MAIN && (tab == Tab.TOUCHPAD || tab == Tab.AIR))
@@ -139,7 +146,9 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
     init {
         viewModelScope.launch { hub.pcs.collect { pcs -> mutableState.update { it.copy(pcs = pcs) } } }
         viewModelScope.launch { hub.settings.collect { settings -> mutableState.update { it.copy(settings = settings) } } }
+        viewModelScope.launch { hub.refused.collect { refused -> mutableState.update { it.copy(refused = refused) } } }
         viewModelScope.launch { hub.lock.open.collect(::locked) }
+        link.way = { pc -> hub.link(pc.id)?.way ?: pc.address }
     }
 
     /** The app lock has opened or closed. */
@@ -149,8 +158,8 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
             releaseHolds()
             endPairing()
             link.disconnect()
-        } else if (visible && !state.value.open) {
-            hub.pcs.value.firstOrNull()?.let(link::connect)
+        } else if (!state.value.open) {
+            reach()
         }
         mutableState.update { it.copy(open = open) }
         if (open && keyboardLater) openKeyboard()
@@ -177,7 +186,23 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         visible = true
         hub.appeared(this)
         network.stayAwake(true)
-        if (hub.lock.isOpen) hub.pcs.value.firstOrNull()?.let(link::connect)
+        reach()
+    }
+
+    /** Pointer and keys have a connection of their own while the app is on the screen. */
+    private fun reach() {
+        val pc = hub.pcs.value.firstOrNull() ?: return
+        if (visible && hub.lock.isOpen && !pc.apart) link.connect(pc)
+    }
+
+    /** Disconnects a PC by hand, or connects it again. */
+    fun part(pc: Pc, apart: Boolean) {
+        hub.link(pc.id)?.let { hub.part(it, apart) }
+        if (pc.id != state.value.pc?.id) return
+        if (apart) {
+            releaseHolds()
+            link.disconnect()
+        } else reach()
     }
 
     fun disappeared() {
@@ -208,7 +233,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
             else -> Screen.MAIN
         }
         mutableState.update { it.copy(screen = next, pcs = hub.pcs.value, roundTrip = null, paused = false, holds = emptyMap()) }
-        if (visible) link.connect(pc)
+        reach()
     }
 
     /** Forgets a PC. */
@@ -217,9 +242,8 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         hub.link(pc.id)?.let(hub::remove)
         if (!current) return
         link.disconnect()
-        val next = hub.pcs.value.firstOrNull()
-        if (next != null && visible) link.connect(next)
-        if (next == null) mutableState.update { it.copy(screen = Screen.CONNECT, pcs = emptyList(), keyboard = false) }
+        reach()
+        if (hub.pcs.value.isEmpty()) mutableState.update { it.copy(screen = Screen.CONNECT, pcs = emptyList(), keyboard = false) }
     }
 
     fun startPairing(addresses: List<String>, invitation: Invitation? = null) {

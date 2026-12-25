@@ -126,6 +126,7 @@ object Notes {
     const val OPEN_SLIDES = 6
     const val OPEN_PERMISSIONS = 7
     const val OPEN_INSTALLER = 8
+    const val OPEN_NEWS = 9
 
     fun createChannels(context: Context) {
         fun channel(id: String, name: Int, importance: Int, change: NotificationChannel.() -> Unit = {}) =

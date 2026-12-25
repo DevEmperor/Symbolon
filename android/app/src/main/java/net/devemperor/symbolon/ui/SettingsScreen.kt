@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -162,11 +164,12 @@ fun TouchpadSettings(model: AppModel, state: UiState) {
             Speed(R.string.set_pointer_speed, s.pointerSpeed) { value -> change { it.copy(pointerSpeed = value) } }
             Speed(R.string.set_scroll_speed, s.scrollSpeed) { value -> change { it.copy(scrollSpeed = value) } }
             Choice(R.string.set_scroll_natural, R.string.set_scroll_natural_more, s.scrollNatural) { on -> change { it.copy(scrollNatural = on) } }
+            Choice(R.string.set_scroll_edge, R.string.set_scroll_edge_more, s.scrollEdge) { on -> change { it.copy(scrollEdge = on) } }
             Choice(R.string.set_tap, R.string.set_tap_more, s.tapToClick) { on -> change { it.copy(tapToClick = on) } }
             Choice(R.string.set_haptics, null, s.haptics) { on -> change { it.copy(haptics = on) } }
             Choice(R.string.set_volume_keys, R.string.set_volume_keys_more, s.volumeKeys) { on -> change { it.copy(volumeKeys = on) } }
         }
-        Reset(s, { it.copy(pointerSpeed = 1f, scrollSpeed = 1f, scrollNatural = true, tapToClick = true, haptics = true, volumeKeys = true) }, change)
+        Reset(s, { it.copy(pointerSpeed = 1f, scrollSpeed = 1f, scrollNatural = true, scrollEdge = false, tapToClick = true, haptics = true, volumeKeys = true) }, change)
         Spacer(Modifier.height(10.dp))
         Group { Entry(stringResource(R.string.set_gestures), stringResource(R.string.set_gestures_more), R.drawable.ic_finger, onClick = { model.show(Screen.GESTURES) }) { Ic(R.drawable.ic_forward, size = 20.dp) } }
     }
@@ -246,6 +249,8 @@ fun NoticesSettings(model: AppModel, state: UiState) {
             PermissionChoice(R.string.feature_sms, R.string.feature_sms_more, s.messages, Permission.SMS, icon = R.drawable.ic_message) { on -> change { it.copy(messages = on) } }
             PermissionChoice(R.string.feature_calls, R.string.feature_calls_more, s.calls, Permission.CALLS, icon = R.drawable.ic_call) { on -> change { it.copy(calls = on) } }
         }
+        Spacer(Modifier.height(10.dp))
+        Group { Choice(R.string.feature_pc_battery, R.string.feature_pc_battery_more, s.pcBattery, R.drawable.ic_bolt) { on -> change { it.copy(pcBattery = on) } } }
     }
 }
 
@@ -325,7 +330,8 @@ fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.
                 }
             }
         }
-        if (state.settings.background && !battery.granted) Entry(stringResource(R.string.set_battery), stringResource(R.string.set_battery_more)) { QuietButton(stringResource(R.string.allow), onClick = battery.ask) }
+        val held by model.hub.held.collectAsStateWithLifecycle()
+        if (state.settings.background && !battery.granted) Entry(stringResource(if (held) R.string.held_title else R.string.set_battery), stringResource(if (held) R.string.held_more else R.string.set_battery_more)) { QuietButton(stringResource(R.string.allow), onClick = battery.ask) }
     }
     Section(R.string.set_pcs)
     Group {
@@ -338,8 +344,8 @@ fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.
 @Composable
 private fun Way(model: AppModel, state: UiState) {
     val pc = state.pc ?: return
-    val there = state.link == LinkState.CONNECTED
     val links by model.hub.links.collectAsStateWithLifecycle()
+    val there = links.find { it.id == pc.id }?.state?.collectAsStateWithLifecycle()?.value == LinkState.CONNECTED
     val result = model.hub.speed.result.collectAsStateWithLifecycle().value?.takeIf { it.pc == pc.id }
     val measuring = result?.state == SpeedTest.State.MEASURING
     val measured = result?.state == SpeedTest.State.DONE
@@ -375,7 +381,9 @@ private fun Way(model: AppModel, state: UiState) {
         }
         Finding(address != null, stringResource(if (address != null) R.string.way_wifi else R.string.way_no_wifi), address?.let { stringResource(R.string.way_address, it) } ?: stringResource(R.string.way_no_wifi_more))
         if (vpn) Finding(there, stringResource(R.string.way_vpn), stringResource(if (there) R.string.way_vpn_fine else R.string.way_vpn_more))
-        if (!there && address != null) Finding(false, stringResource(R.string.way_silent, pc.name), stringResource(R.string.way_silent_more))
+        if (there && links.find { it.id == pc.id }?.away == true) Finding(true, stringResource(R.string.way_far), stringResource(R.string.way_far_more, pc.far))
+        if (movesBlocked(model, state)) Finding(false, stringResource(R.string.overlay_half, pc.name), stringResource(R.string.overlay_half_more))
+        if (!there && !state.apart && address != null) Finding(false, stringResource(R.string.way_silent, pc.name), stringResource(R.string.way_silent_more))
     }
 }
 
@@ -398,16 +406,25 @@ private fun Finding(fine: Boolean, title: String, text: String) = Entry(title, t
 private fun PcEntry(model: AppModel, pc: Pc, used: Boolean) {
     var menu by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
-    Entry(pc.name, if (used) stringResource(R.string.pc_used) else pc.address, R.drawable.ic_monitor, onClick = if (used) null else ({ model.use(pc) })) {
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var reaching by rememberSaveable { mutableStateOf(false) }
+    val refused by model.hub.refused.collectAsStateWithLifecycle()
+    val how = if (pc.apart) stringResource(R.string.pc_apart_here) else if (pc.id in refused) stringResource(R.string.pc_apart_there) else if (used) stringResource(R.string.pc_used) else pc.address
+    Entry(pc.name, how, R.drawable.ic_monitor, onClick = if (used) null else ({ model.use(pc) })) {
         Box {
             IconAction(R.drawable.ic_more, stringResource(R.string.more)) { menu = true }
             Menu(menu, { menu = false }) {
                 if (!used) MenuItem(stringResource(R.string.pc_use), R.drawable.ic_check) { menu = false; model.use(pc) }
+                MenuItem(stringResource(if (pc.apart) R.string.pc_connect else R.string.pc_disconnect), if (pc.apart) R.drawable.ic_link else R.drawable.ic_unlink) { menu = false; model.part(pc, !pc.apart) }
+                MenuItem(stringResource(R.string.pc_name), R.drawable.ic_edit) { menu = false; naming = true }
+                MenuItem(stringResource(R.string.pc_far), R.drawable.ic_globe) { menu = false; reaching = true }
                 MenuItem(stringResource(R.string.pc_remove), R.drawable.ic_trash) { menu = false; asking = true }
             }
         }
     }
     if (asking) Question(stringResource(R.string.pc_remove_title, pc.name), stringResource(R.string.pc_remove_text), stringResource(R.string.remove), { asking = false }) { model.remove(pc) }
+    if (naming) Ask(stringResource(R.string.pc_name_title), stringResource(R.string.pc_name_more), pc.name, pc.ownName.ifEmpty { pc.name }, stringResource(R.string.save), { naming = false }) { name -> model.hub.link(pc.id)?.call(name) }
+    if (reaching) Ask(stringResource(R.string.pc_far_title), stringResource(R.string.pc_far_more), pc.far, stringResource(R.string.pc_far_hint), stringResource(R.string.save), { reaching = false }, KeyboardType.Uri) { far -> model.hub.link(pc.id)?.reach(far) }
 }
 
 /** Not everybody knows where Android hides them. */

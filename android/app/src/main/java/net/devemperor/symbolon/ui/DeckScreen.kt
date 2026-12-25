@@ -2,6 +2,7 @@ package net.devemperor.symbolon.ui
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -35,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -131,12 +136,16 @@ fun DeckKey(model: AppModel, link: PcLink, button: PcCommand, enabled: Boolean, 
     val hue = colours.pen(button.hue)
     val plate = colours.penPlate(button.hue)
     val ground by animateColorAsState(if (on) hue else plate, label = "deck")
-    val sign = if (mine != null && mine.code == null) R.drawable.ic_sync else if (mine != null && fresh > 0) (if (mine.code == 0) R.drawable.ic_check else R.drawable.ic_warning) else iconOf(button.icon)
+    val sign = if (mine != null && mine.code == null) R.drawable.ic_sync else if (mine != null && fresh > 0) (if (mine.code == 0) R.drawable.ic_check else R.drawable.ic_warning) else null
+    val pictures by control.pictures.collectAsStateWithLifecycle()
+    val picture = pictures[button.picture]
     Column(
         modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f).press(RoundedCornerShape(20.dp), enabled, onClick = onClick).background(ground).padding(13.dp).semantics { if (on) selected = true },
         Arrangement.SpaceBetween,
     ) {
-        Ic(sign, null, size = icon, tint = if (on) plate else hue)
+        // a picture may be a little larger than a line drawing, and the row stays as high as with one
+        if (sign == null && picture != null) Image(picture.asImageBitmap(), null, Modifier.size(icon + 6.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit)
+        else Box(Modifier.height(if (button.picture.isEmpty()) icon else icon + 6.dp), Alignment.CenterStart) { Ic(sign ?: iconOf(button.icon), null, size = icon, tint = if (on) plate else hue) }
         Text(
             button.name, Modifier.heightIn(min = 18.dp).padding(top = 8.dp), color = if (on) plate else colours.text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
             maxLines = 2, overflow = TextOverflow.Ellipsis,

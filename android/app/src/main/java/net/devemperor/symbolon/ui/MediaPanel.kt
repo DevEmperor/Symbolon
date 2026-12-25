@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,12 +73,17 @@ fun MediaPanel(model: AppModel, link: PcLink?, enabled: Boolean) {
     if (link != null && player != null) Column(Modifier.fillMaxWidth().background(colours.pc, RoundedCornerShape(24.dp)).padding(16.dp)) {
         NowPlaying(media, link, player, players) { chosen = it }
         Position(media, link, player)
-        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            IconAction(R.drawable.ic_previous, stringResource(R.string.remote_track_previous), Modifier.size(56.dp), colours.pcMark, enabled && player.canPrevious) { act("previous", Keys.PREVIOUS_TRACK) }
+        // five of them need 276 dp, which narrow phones just have
+        val gap = if (player.canSeek) Arrangement.SpaceBetween else Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally)
+        Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 340.dp).fillMaxWidth().padding(vertical = 2.dp), gap, Alignment.CenterVertically) {
+            val side = if (player.canSeek) 48.dp else 56.dp
+            IconAction(R.drawable.ic_previous, stringResource(R.string.remote_track_previous), Modifier.size(side), colours.pcMark, enabled && player.canPrevious) { act("previous", Keys.PREVIOUS_TRACK) }
+            if (player.canSeek) SkipAction(media, link, player, false, colours.pcMark, Modifier.size(56.dp), 32.dp, enabled)
             Box(Modifier.size(68.dp).press(CircleShape, enabled) { act("play-pause", Keys.PLAY_PAUSE) }.background(colours.pcTile), Alignment.Center) {
                 Ic(if (player.playing) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (player.playing) R.string.remote_pause else R.string.remote_play), size = 34.dp, tint = colours.pcMark)
             }
-            IconAction(R.drawable.ic_next, stringResource(R.string.remote_track_next), Modifier.size(56.dp), colours.pcMark, enabled && player.canNext) { act("next", Keys.NEXT_TRACK) }
+            if (player.canSeek) SkipAction(media, link, player, true, colours.pcMark, Modifier.size(56.dp), 32.dp, enabled)
+            IconAction(R.drawable.ic_next, stringResource(R.string.remote_track_next), Modifier.size(side), colours.pcMark, enabled && player.canNext) { act("next", Keys.NEXT_TRACK) }
         }
         if (sound?.output != null) Volume(media, link, sound)
     } else {
@@ -93,6 +100,14 @@ fun MediaPanel(model: AppModel, link: PcLink?, enabled: Boolean) {
         IconKey(R.drawable.ic_louder, R.string.remote_volume_up, enabled) { model.press(Keys.VOLUME_UP) }
     }
 }
+
+/** 10 seconds back or [forward]. */
+@Composable
+fun SkipAction(media: Media, link: PcLink, player: Player, forward: Boolean, tint: Color, modifier: Modifier = Modifier, symbol: Dp = 28.dp, enabled: Boolean = true, done: () -> Unit = {}) =
+    IconAction(if (forward) R.drawable.ic_forward_10 else R.drawable.ic_back_10, stringResource(if (forward) R.string.remote_forward_10 else R.string.remote_back_10), modifier, tint, enabled, symbol) {
+        media.skip(link, player, forward)
+        done()
+    }
 
 @Composable
 private fun NowPlaying(media: Media, link: PcLink, player: Player, all: List<Player>, choose: (String) -> Unit) {

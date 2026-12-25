@@ -15,6 +15,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -46,11 +47,15 @@ data class Player(
     val canNext: Boolean,
     val canPrevious: Boolean,
     val canSeek: Boolean,
+    /** The PC counts jumps by itself. Older ones have to be told where to go. */
+    val canSkip: Boolean,
     /** The page of a video, to go on watching here. */
     val url: String?,
     val art: String,
 ) {
     val now get() = (if (playing) position + SystemClock.elapsedRealtime() - since else position).coerceIn(0, if (length > 0) length else Long.MAX_VALUE)
+    /** A film or an episode. Where there is room for three buttons, these are 10 seconds back and forward instead of previous and next. */
+    val lengthy get() = canSeek && (length >= 10 * 60_000 || !canNext && !canPrevious)
 }
 
 /** A loudspeaker or headphone of the PC. */
@@ -85,7 +90,7 @@ class Media(hub: Hub) : Feature(hub) {
                     Player(
                         p.getString("id"), p.optString("name"), p.optString("title"), p.optString("artist"), p.optString("album"), p.optBoolean("playing"),
                         p.optLong("length"), p.optLong("position"), now, p.optBoolean("next"), p.optBoolean("previous"), p.optBoolean("seek"),
-                        p.optString("url").ifEmpty { null }, p.optString("art"),
+                        p.optBoolean("skip"), p.optString("url").ifEmpty { null }, p.optString("art"),
                     )
                 }
                 players.update { it + (pc.id to all) }
@@ -140,10 +145,37 @@ class Media(hub: Hub) : Feature(hub) {
     fun control(pc: PcLink, player: Player, action: String, value: Long = 0) =
         pc.send("player", JSONObject().put("id", player.id).put("action", action).put("value", value))
 
-    fun setVolume(pc: PcLink, output: Output, volume: Int? = null, muted: Boolean? = null) {
+    /** 10 seconds back or forward. */
+    fun skip(pc: PcLink, player: Player, forward: Boolean) {
+        val by = if (forward) SKIP else -SKIP
+        val target = (player.now + by).coerceIn(0, if (player.length > 0) player.length else Long.MAX_VALUE)
+        if (player.canSkip) control(pc, player, "skip", by) else control(pc, player, "position", target)
+        // the line moves at once, and the PC corrects it a moment later
+        val there = player.copy(position = target, since = SystemClock.elapsedRealtime())
+        players.update { all -> all + (pc.id to all[pc.id].orEmpty().map { if (it.id == player.id) there else it }) }
+        main.post(::showSession)
+    }
+
+    /** Where the volume keys are going, and when the last one was pressed. The PC may still be telling about the one before. */
+    private var going = 0
+    private var pressed = 0L
+
+    /** One press of a volume key. The PC shows it on its screen, like that of a key of its own. */
+    fun step(pc: PcLink, louder: Boolean) {
+        val output = sound.value[pc.id]?.output ?: return
+        val now = SystemClock.elapsedRealtime()
+        val from = if (now - pressed < 400) going else output.volume
+        going = stepped(from, louder)
+        pressed = now
+        setVolume(pc, output, volume = going.takeIf { it != output.volume }, muted = false.takeIf { output.muted }, show = true)
+    }
+
+    /** [show]: a sign for it appears on the screen of the PC. */
+    fun setVolume(pc: PcLink, output: Output, volume: Int? = null, muted: Boolean? = null, show: Boolean = false) {
         val body = JSONObject().put("id", output.id)
         volume?.let { body.put("volume", it) }
         muted?.let { body.put("muted", it) }
+        if (show) body.put("show", true)
         // the slider must not jump back until the PC answers
         sound.update { all ->
             val old = all[pc.id] ?: return@update all
@@ -178,11 +210,16 @@ class Media(hub: Hub) : Feature(hub) {
         override fun onSkipToPrevious() = act("previous")
         override fun onStop() = act("stop")
         override fun onSeekTo(position: Long) = act("position", position)
+        override fun onCustomAction(action: String, extras: Bundle?) = act(action)
     }
 
+    /** What the PC calls it, or [BACK] and [FORWARD]. */
     private fun act(action: String, value: Long = 0) {
-        val (pc, player) = shown ?: return
-        hub.link(pc)?.let { control(it, player, action, value) }
+        val (id, old) = shown ?: return
+        val pc = hub.link(id) ?: return
+        // after a jump, it is somewhere else than when it was shown
+        val player = players.value[id]?.find { it.id == old.id } ?: old
+        if (action == BACK || action == FORWARD) skip(pc, player, action == FORWARD) else control(pc, player, action, value)
     }
 
     /** What plays now, or what was shown last and is only paused. */
@@ -216,18 +253,27 @@ class Media(hub: Hub) : Feature(hub) {
             .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover)
             .build())
         var actions = PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_STOP
-        if (player.canNext) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
-        if (player.canPrevious) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        // Android puts previous and next right beside the play button, and what is an app's own on the places that are left
+        if (player.canNext && !player.lengthy) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
+        if (player.canPrevious && !player.lengthy) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
         if (player.canSeek) actions = actions or PlaybackState.ACTION_SEEK_TO
-        session.setPlaybackState(PlaybackState.Builder().setActions(actions)
+        val state = PlaybackState.Builder().setActions(actions)
+        fun own(name: String, text: Int, icon: Int) = state.addCustomAction(PlaybackState.CustomAction.Builder(name, context.getString(text), icon).build())
+        if (player.canSeek) {
+            own(BACK, R.string.remote_back_10, R.drawable.ic_back_10)
+            own(FORWARD, R.string.remote_forward_10, R.drawable.ic_forward_10)
+        }
+        if (player.canPrevious && player.lengthy) own("previous", R.string.remote_track_previous, R.drawable.ic_previous)
+        if (player.canNext && player.lengthy) own("next", R.string.remote_track_next, R.drawable.ic_next)
+        session.setPlaybackState(state
             .setState(if (player.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, player.position, if (player.playing) 1f else 0f, player.since)
             .build())
         val output = sound.value[pcId]?.output
-        if (output != null) session.setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100, output.volume.coerceIn(0, 100)) {
-            override fun onSetVolumeTo(volume: Int) = setVolume(pc, output, volume = volume)
+        // the slider of Android has the same steps as its keys
+        if (output != null) session.setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100 / STEP, (output.volume.coerceIn(0, 100) + STEP / 2) / STEP) {
+            override fun onSetVolumeTo(volume: Int) = setVolume(pc, output, volume = volume * STEP)
             override fun onAdjustVolume(direction: Int) {
-                val now = sound.value[pcId]?.output ?: return
-                if (direction != 0) setVolume(pc, now, volume = (now.volume + 4 * direction).coerceIn(0, 100))
+                if (direction != 0) step(pc, direction > 0)
             }
         })
         session.isActive = true
@@ -246,12 +292,20 @@ class Media(hub: Hub) : Feature(hub) {
             .setOngoing(player.playing)
             .setShowWhen(false)
             .setContentIntent(PendingIntent.getActivity(context, Notes.OPEN_MEDIA, Intent(context, MainActivity::class.java).putExtra("tab", "REMOTE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        // up to Android 12, the buttons come from here, and three of them are there when it is small
         val buttons = ArrayList<Notification.Action>()
-        if (player.canPrevious) buttons += action(R.drawable.ic_previous, R.string.remote_track_previous, "previous")
-        buttons += if (player.playing) action(R.drawable.ic_pause, R.string.remote_pause, "play-pause") else action(R.drawable.ic_play, R.string.remote_play, "play-pause")
-        if (player.canNext) buttons += action(R.drawable.ic_next, R.string.remote_track_next, "next")
+        val small = ArrayList<Int>()
+        fun add(there: Boolean, isSmall: Boolean, icon: Int, name: Int, what: String) {
+            if (there && isSmall) small += buttons.size
+            if (there) buttons += action(icon, name, what)
+        }
+        add(player.canPrevious, !player.lengthy, R.drawable.ic_previous, R.string.remote_track_previous, "previous")
+        add(player.canSeek, player.lengthy, R.drawable.ic_back_10, R.string.remote_back_10, BACK)
+        if (player.playing) add(true, true, R.drawable.ic_pause, R.string.remote_pause, "play-pause") else add(true, true, R.drawable.ic_play, R.string.remote_play, "play-pause")
+        add(player.canSeek, player.lengthy, R.drawable.ic_forward_10, R.string.remote_forward_10, FORWARD)
+        add(player.canNext, !player.lengthy, R.drawable.ic_next, R.string.remote_track_next, "next")
         buttons.forEach(note::addAction)
-        note.style = Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(*buttons.indices.toList().toIntArray())
+        note.style = Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(*small.toIntArray())
         Notes.show(context, "media", note.build())
     }
 
@@ -347,5 +401,18 @@ class Media(hub: Hub) : Feature(hub) {
             "position" -> controls.seekTo(value)
             "volume" -> controller?.playbackInfo?.let { controller?.setVolumeTo((value.coerceIn(0, 100) * it.maxVolume / 100).toInt(), 0) }
         }
+    }
+
+    companion object {
+        /** Of a volume key, in percent. */
+        private const val STEP = 5
+        /** Milliseconds. */
+        private const val SKIP = 10_000L
+        private const val BACK = "back"
+        private const val FORWARD = "forward"
+
+        /** Always ends at a full step: from 84 it is 85 or 80. Speakers that are set louder than 100 % do not become quieter by the louder key. */
+        fun stepped(volume: Int, louder: Boolean) =
+            if (louder) maxOf(volume, minOf(100, (volume / STEP + 1) * STEP)) else (((volume + STEP - 1) / STEP - 1) * STEP).coerceIn(0, 100)
     }
 }

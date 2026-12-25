@@ -120,8 +120,8 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
         private const val LARGEST = 8 * 1024 * 1024
 
         /** [ticket] is the number the PC has given for this connection, or 0. */
-        fun connect(network: LocalNetwork, to: InetSocketAddress, pc: Pc, phoneId: ByteArray, ticket: Int = 0, timeout: Int = 4000): SecureSocket {
-            val socket = network.openStream(to.address)
+        fun connect(network: LocalNetwork, to: InetSocketAddress, pc: Pc, phoneId: ByteArray, ticket: Int = 0, timeout: Int = 4000, away: Boolean = false): SecureSocket {
+            val socket = network.openStream(to.address, away)
             try {
                 socket.connect(to, timeout)
                 socket.tcpNoDelay = true

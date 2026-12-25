@@ -1,9 +1,11 @@
 package net.devemperor.symbolon.features
 
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.edit
+import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -21,6 +23,7 @@ import org.json.JSONObject
 data class PcCommand(
     val id: String, val name: String, val ask: Boolean, /** Names from the PC. */ val icon: String = "command", val colour: String = "rose",
     val page: String = "", /** A command of the PC that says something. The others press keys, open programs … */ val speaks: Boolean = true,
+    /** A picture of the user instead of the icon, by the name of its content. */ val picture: String = "",
 )
 
 data class DeckPage(val id: String, val name: String)
@@ -54,6 +57,14 @@ class PcControl(hub: Hub) : Feature(hub) {
                 // the widget shows them before the PC is connected again
                 hub.store.edit { putString("commands ${pc.id}", list.toString()) }
                 main.post(showWidget)
+                fetchPictures(pc)
+            }
+            "deck-picture" -> {
+                val name = body.optString("name")
+                val picture = Notifications.picture(message.blob, 512) ?: return true
+                if (!PICTURE.matches(name) || message.blob.size > 1_000_000) return true
+                runCatching { folder.mkdirs(); File(folder, name).writeBytes(message.blob) }
+                pictures.update { it + (name to picture) }
             }
             "lit" -> {
                 val on = body.optJSONArray("on") ?: JSONArray()
@@ -77,8 +88,26 @@ class PcControl(hub: Hub) : Feature(hub) {
 
     private fun read(list: JSONArray) =
         (0 until list.length()).map(list::getJSONObject).map {
-            PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask"), it.optString("icon", "command"), it.optString("hue"), it.optString("page"), it.optString("kind", "command") == "command")
+            PcCommand(it.getString("id"), it.getString("name"), it.optBoolean("ask"), it.optString("icon", "command"), it.optString("hue"), it.optString("page"), it.optString("kind", "command") == "command", it.optString("picture"))
         }
+
+    /** The pictures on the buttons, by their names. They stay on the phone, so that the PC sends each of them only once. */
+    val pictures = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
+    private val folder by lazy { File(context.filesDir, "deck") }
+
+    private fun fetchPictures(pc: PcLink) {
+        val names = commands.value[pc.id].orEmpty().map { it.picture }.filter(PICTURE::matches).toSet()
+        val here = names.filter { it !in pictures.value }.mapNotNull { name ->
+            runCatching { File(folder, name).readBytes() }.getOrNull()?.let { Notifications.picture(it, 512) }?.let { name to it }
+        }
+        if (here.isNotEmpty()) pictures.update { it + here }
+        val missing = names - pictures.value.keys
+        if (missing.isNotEmpty()) pc.send("deck-pictures", JSONObject().put("names", JSONArray(missing.toList())))
+        // whatever no button of any PC shows any more
+        val used = hub.links.value.flatMap { remembered(it.id) }.map { it.picture }.toSet()
+        folder.listFiles()?.filter { it.name !in used }?.forEach(File::delete)
+        pictures.update { all -> all.filterKeys(used::contains) }
+    }
 
     override fun disconnected(pc: PcLink) = commands.update { it - pc.id }
 
@@ -104,6 +133,11 @@ class PcControl(hub: Hub) : Feature(hub) {
         if (hub.lock.isOpen) pc.send("pc-power", JSONObject().put("action", action))
     }
 
+    /** The PC does it by itself after so many minutes, and with 0 not any more. Besides what [power] knows, there is "pause" for the music. */
+    fun plan(pc: PcLink, action: String, minutes: Int) {
+        if (hub.lock.isOpen) pc.send("pc-power", JSONObject().put("action", action).put("minutes", minutes))
+    }
+
     /** Moves the light spot of a presentation. */
     fun laser(pc: PcLink, on: Boolean, dx: Float = 0f, dy: Float = 0f) = pc.send("laser", JSONObject().put("on", on).put("dx", dx.toDouble()).put("dy", dy.toDouble()))
 
@@ -127,5 +161,7 @@ class PcControl(hub: Hub) : Feature(hub) {
     private companion object {
         /** How long the widget says how a command ended, in ms. */
         const val NEWS = 8000L
+        /** These become names of files. */
+        val PICTURE = Regex("[0-9a-f]{8,128}")
     }
 }

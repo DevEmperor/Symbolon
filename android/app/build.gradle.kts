@@ -88,6 +88,23 @@ android {
     }
 }
 
+// The app shows what has changed in each version, from the same file as the PC program.
+abstract class TakeChangelog : DefaultTask() {
+    @get:InputFile
+    abstract val changelog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val folder: DirectoryProperty
+
+    @TaskAction
+    fun take() = changelog.get().asFile.copyTo(folder.file("CHANGELOG.md").get().asFile, overwrite = true).let { }
+}
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<TakeChangelog>("take${variant.name.replaceFirstChar(Char::uppercase)}Changelog") { changelog = rootProject.file("../CHANGELOG.md") }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, TakeChangelog::folder)
+}
+
 // Signs the news of a release with the key that signs the app: -Psymbolon.news=FILE writes FILE.signed. See tools/release.py.
 tasks.register("signNews") {
     val news = providers.gradleProperty("symbolon.news")

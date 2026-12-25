@@ -169,6 +169,7 @@ private fun Steer(model: AppModel, state: UiState, onPad: (ControlPadView?) -> U
 @Composable
 fun connectionWord(state: UiState) = when {
     state.link == LinkState.NOT_PAIRED -> stringResource(R.string.status_not_paired)
+    state.apart -> stringResource(R.string.status_apart)
     state.link != LinkState.CONNECTED -> stringResource(R.string.status_connecting)
     state.paused -> stringResource(R.string.status_paused)
     else -> stringResource(R.string.status_connected)
@@ -249,18 +250,42 @@ private fun NotConnected(model: AppModel, state: UiState) {
     ) { Apart(model, state, TextAlign.Center) }
 }
 
+/** Movements have a way of their own to the PC. Whether something stands in it, although the PC is there. */
+@Composable
+fun movesBlocked(model: AppModel, state: UiState): Boolean {
+    val links by model.hub.links.collectAsStateWithLifecycle()
+    val there = links.find { it.id == state.pc?.id }?.state?.collectAsStateWithLifecycle()?.value == LinkState.CONNECTED
+    val half = there && state.link == LinkState.CONNECTING
+    var blocked by remember { mutableStateOf(false) }
+    LaunchedEffect(half) {
+        if (half) delay(3000) // it comes a moment later
+        blocked = half
+    }
+    return blocked && half
+}
+
 /** The PC is not there: what can be done about it. */
 @Composable
 fun Apart(model: AppModel, state: UiState, align: TextAlign) {
     val lost = state.link == LinkState.NOT_PAIRED
     val name = state.pc?.name.orEmpty()
-    Text(stringResource(if (lost) R.string.overlay_not_paired else R.string.overlay_connecting, name),
+    if (state.apart && !lost) {
+        val here = state.pc?.apart == true
+        Text(stringResource(if (here) R.string.overlay_apart else R.string.overlay_refused, name), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = align, lineHeight = 27.sp)
+        Hint(stringResource(if (here) R.string.overlay_apart_more else R.string.overlay_refused_more), Modifier.padding(top = 6.dp), align = align)
+        Spacer(Modifier.height(16.dp))
+        if (here) MainButton(stringResource(R.string.pc_connect), icon = R.drawable.ic_link) { state.pc?.let { model.part(it, false) } }
+        return WordButton(stringResource(R.string.overlay_other_pc)) { model.show(Screen.CONNECT) }
+    }
+    val blocked = movesBlocked(model, state)
+    Text(stringResource(if (lost) R.string.overlay_not_paired else if (blocked) R.string.overlay_half else R.string.overlay_connecting, name),
         fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = align, lineHeight = 27.sp)
-    if (!lost) Hint(stringResource(if (model.network.available) R.string.overlay_connecting_help else R.string.connect_no_wifi), Modifier.padding(top = 6.dp), align = align)
+    val help = if (blocked) R.string.overlay_half_more else if (model.network.available) R.string.overlay_connecting_help else R.string.connect_no_wifi
+    if (!lost) Hint(stringResource(help), Modifier.padding(top = 6.dp), align = align)
     Spacer(Modifier.height(16.dp))
     val macs = state.pc?.macs.orEmpty()
     if (lost) MainButton(stringResource(R.string.overlay_pair_again)) { model.show(Screen.CONNECT) }
-    else if (macs.isNotEmpty() && model.network.available) {
+    else if (!blocked && macs.isNotEmpty() && model.network.available) {
         // it takes the PC a while: the button says that something has happened
         var called by remember { mutableStateOf(false) }
         MainButton(stringResource(if (called) R.string.overlay_waking else R.string.overlay_wake), icon = R.drawable.ic_power, enabled = !called) {

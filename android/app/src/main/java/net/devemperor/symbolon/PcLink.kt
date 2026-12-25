@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import net.devemperor.symbolon.net.DirectWay
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.LocalNetwork
@@ -30,7 +31,8 @@ class PcLink(private val hub: Hub, pc: Pc) {
     val state = MutableStateFlow(LinkState.OFF)
     val connected get() = state.value == LinkState.CONNECTED
 
-    private class Outgoing(val message: Message?)
+    /** The last one closes the connection behind it. */
+    private class Outgoing(val message: Message?, val last: Boolean = false)
 
     private val lock = ReentrantLock()
     private val hurry = lock.newCondition()
@@ -46,6 +48,16 @@ class PcLink(private val hub: Hub, pc: Pc) {
     private val queue = LinkedBlockingQueue<Outgoing>()
     private var failures = 0
 
+    /** The PC has disconnected this phone by hand. It is asked again now and then, because it may not say when that is over. */
+    private var refused
+        get() = id in hub.refused.value
+        set(on) = hub.refused.update { if (on) it + id else it - id }
+
+    /** Where the PC is reached at the moment. */
+    @Volatile var way = pc.address
+        private set
+    val away get() = pc.isOutside(way)
+
     /** Where the PC may be now. Only a PC that proves to be the right one there gets this address written down. */
     @Volatile private var hint: String? = null
 
@@ -54,6 +66,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
 
     fun start() {
         val mine = lock.withLock {
+            if (pc.apart) return
             if (running) return wake()
             running = true
             ++round
@@ -70,6 +83,23 @@ class PcLink(private val hub: Hub, pc: Pc) {
             hurry.signalAll()
         }
         state.value = LinkState.OFF
+    }
+
+    /** Disconnects it until [part] is called with false. It hears that this is meant so. */
+    fun part(apart: Boolean) {
+        if (apart == pc.apart) return
+        pc = pc.copy(apart = apart)
+        hub.changed()
+        if (!apart) return
+        lock.withLock {
+            running = false
+            round++
+            refused = false
+            if (connected) queue.add(Outgoing(Message(JSONObject().put("type", "apart")), last = true)) else socket?.close()
+            hurry.signalAll()
+        }
+        state.value = LinkState.OFF
+        streams.forEach(SecureSocket::close)
     }
 
     /** The PC is not to have anything of this phone any more. */
@@ -97,9 +127,26 @@ class PcLink(private val hub: Hub, pc: Pc) {
     }
 
     fun rename(name: String, macs: List<String> = pc.macs) {
-        if (name.isEmpty() || name == pc.name && macs == pc.macs) return
-        pc = pc.copy(name = name, macs = macs)
+        if (name.isEmpty()) return
+        val now = if (pc.ownName.isEmpty()) pc.copy(name = name, macs = macs) else pc.copy(ownName = name, macs = macs)
+        if (now == pc) return
+        pc = now
         hub.changed()
+    }
+
+    /** Another name for it on this phone. An empty one means its own again. */
+    fun call(name: String) {
+        val own = pc.ownName.ifEmpty { pc.name }
+        val given = name.trim().take(60)
+        pc = if (given.isEmpty() || given == own) pc.copy(name = own, ownName = "") else pc.copy(name = given, ownName = own)
+        hub.changed()
+    }
+
+    /** The other address, or an empty one. */
+    fun reach(far: String) {
+        pc = pc.copy(far = far)
+        hub.changed()
+        wake()
     }
 
     fun send(type: String, body: JSONObject = JSONObject(), blob: ByteArray = ByteArray(0)) {
@@ -108,7 +155,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
 
     /** An extra connection for files, which begins with [request]. Blocks. */
     fun openStream(request: JSONObject, ticket: Int = 0): SecureSocket {
-        val stream = SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(pc.address), pc, hub.phoneId, ticket)
+        val stream = SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(way), pc, hub.phoneId, ticket, away = away)
         streams += stream
         stream.onClose = { streams -= stream }
         stream.setTimeout(60_000)
@@ -127,12 +174,16 @@ class PcLink(private val hub: Hub, pc: Pc) {
 
     private fun run(mine: Int) {
         val began = System.nanoTime()
+        var atHome = 0
+        failures = 0
         while (round == mine) {
-            val address = hint ?: pc.address
+            // at home first, and then in turns
+            val outside = hint == null && pc.far.isNotEmpty() && failures % 2 == 1
+            val address = hint ?: if (outside) pc.far else pc.address
             hint = null
             var silent = false
             val fresh = try {
-                SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(address), pc, hub.phoneId)
+                SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(address), pc, hub.phoneId, away = outside)
             } catch (_: NotPaired) {
                 // right after pairing, the PC may still be writing the key down
                 if (System.nanoTime() - began > 5_000_000_000) tell(mine, LinkState.NOT_PAIRED)
@@ -144,25 +195,33 @@ class PcLink(private val hub: Hub, pc: Pc) {
             }
             if (fresh == null) {
                 failures++
+                if (outside) {
+                    pause(mine)
+                    continue
+                }
                 if (silent && hub.network.silent(pc)) {
                     pause(mine, DirectWay.SETTLE / 1000.0 + 0.5)
                     continue
                 }
-                if (failures % 3 == 2 && hub.awake) {
+                // it may have another address now
+                if (++atHome % 3 == 2 && hub.awake) {
                     val found = hub.network.locate(id)
                     if (found != null && found != pc.address) {
                         hint = found
                         continue
                     }
                 }
-                pause(mine)
+                // the other way does not have to wait
+                pause(mine, if (pc.far.isNotEmpty() && failures == 1) 0.1 else null)
                 continue
             }
-            move(address)
+            if (!outside) move(address)
+            way = address
             failures = 0
+            atHome = 0
             hub.network.heard(pc)
             talking.withLock { serve(fresh, mine) }
-            if (failures > 0) pause(mine)
+            if (failures > 0 || refused) pause(mine)
         }
     }
 
@@ -189,6 +248,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
 
     private fun pause(mine: Int, exactly: Double? = null) = lock.withLock {
         val seconds = exactly ?: when {
+            refused -> if (hub.visible) 15.0 else 300.0
             hub.visible -> 1.5
             hub.awake -> minOf(3.0 * failures, 30.0)
             else -> minOf(10.0 * failures, 300.0)
@@ -203,18 +263,30 @@ class PcLink(private val hub: Hub, pc: Pc) {
             if (round != mine) return socket.close()
             this.socket = socket
         }
+        val first = try {
+            // the PC says something at least every 30 seconds, and hello at once
+            socket.setTimeout(45_000)
+            socket.writeMessage(Message(JSONObject().put("type", "control")))
+            socket.readMessage()
+        } catch (_: Exception) {
+            failures = 1
+            return leave(socket, mine)
+        }
+        refused = first.type == "apart"
+        if (refused) return leave(socket, mine)
         queue.clear()
         val writer = thread(name = "pc-write") {
             try {
-                socket.writeMessage(Message(JSONObject().put("type", "control")))
-                while (true) socket.writeMessage(queue.take().message ?: break)
+                while (true) {
+                    val next = queue.take()
+                    socket.writeMessage(next.message ?: break)
+                    if (next.last) socket.close()
+                }
             } catch (_: Exception) {
                 socket.close()
             }
         }
         try {
-            // the PC says something at least every 30 seconds
-            socket.setTimeout(45_000)
             asked = 0
             answers = false
             tell(mine, LinkState.CONNECTED)
@@ -222,19 +294,22 @@ class PcLink(private val hub: Hub, pc: Pc) {
             streams.filter(SecureSocket::stuck).forEach(SecureSocket::close)
             probe()
             hub.connected(this)
+            var message = first
             while (round == mine) {
-                val message = socket.readMessage()
                 asked = 0
                 when (message.type) {
                     "alive" -> if (message.body.optBoolean("answer")) answers = true else send("alive")
                     "hello" -> rename(message.text("name"), message.text("macs").split(' ').filter(String::isNotEmpty))
                     "stream" -> answerStream(message.body.getLong("ticket").toInt())
+                    // it is disconnected there. The PC closes the connection, and the loop above sees to the rest
+                    "apart" -> refused = true
                     else -> try {
                         hub.received(this, message)
                     } catch (e: Exception) {
                         Log.w("Symbolon", "Message ${message.type} failed", e)
                     }
                 }
+                message = socket.readMessage()
             }
         } catch (_: IOException) {
             // gone; the loop above starts again
@@ -245,10 +320,15 @@ class PcLink(private val hub: Hub, pc: Pc) {
             socket.close()
             queue.add(Outgoing(null))
             writer.join(1000)
-            lock.withLock { if (this.socket === socket) this.socket = null }
-            tell(mine, LinkState.CONNECTING)
+            leave(socket, mine)
             hub.disconnected(this)
         }
+    }
+
+    private fun leave(socket: SecureSocket, mine: Int) {
+        socket.close()
+        lock.withLock { if (this.socket === socket) this.socket = null }
+        tell(mine, LinkState.CONNECTING)
     }
 
     private fun answerStream(ticket: Int) {

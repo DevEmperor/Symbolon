@@ -51,6 +51,21 @@ class ScreenCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
         }
     }
 
+    private var dark = request.optBoolean("dark")
+    private var isDark = false
+
+    /** Only the light goes off, and nobody next to the phone sees what the PC does there. The helper gives it back if this app is gone. */
+    private fun darken() {
+        val on = dark && !paused && !released
+        if (on == isDark) return
+        if (hub.helper.can("dark") && runCatching { hub.helper.running.value?.dark(on) }.getOrNull() == true) isDark = on
+    }
+
+    /** A dark screen would be switched off soon after, and then the phone is locked. */
+    private fun stayLit() {
+        if (!paused && (dark || request.optBoolean("awake", true))) lit.acquire(12 * 60 * 60 * 1000L) else if (lit.isHeld) lit.release()
+    }
+
     @Suppress("DEPRECATION")
     private fun size() = Point().also { displays.getDisplay(Display.DEFAULT_DISPLAY).getRealSize(it) }
 
@@ -62,9 +77,10 @@ class ScreenCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
                 override fun onStop() = end(if (context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) "locked" else "stopped")
             }, work)
             if (request.optBoolean("sound")) listen(true)
-            if (request.optBoolean("awake", true)) lit.acquire(12 * 60 * 60 * 1000L)
+            stayLit()
             displays.registerDisplayListener(turned, work)
             build()
+            darken()
         } catch (e: Exception) {
             android.util.Log.w("Symbolon", "Screen failed", e)
             end("failed")
@@ -75,12 +91,14 @@ class ScreenCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
     private fun listen(on: Boolean) {
         if (on == (sound != null)) return
         if (on) {
+            if (!hub.casts.takeSound(this)) return
             sound = SoundCapture.ofPhone(projection!!, { data, at -> sender.send(Kind.SOUND, data, at) }) { }
-            if (sound != null) Quiet.begin(context)
+            if (sound != null) Quiet.begin(context) else hub.casts.leaveSound(this)
         } else {
             sound?.close()
             sound = null
             Quiet.end(context)
+            hub.casts.leaveSound(this)
         }
     }
 
@@ -145,8 +163,14 @@ class ScreenCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
         if (what.has("pause") && what.getBoolean("pause") != paused) {
             paused = what.getBoolean("pause")
             display?.surface = if (paused) null else encoder?.surface
-            if (paused) lit.release() else if (request.optBoolean("awake", true)) lit.acquire(12 * 60 * 60 * 1000L)
+            stayLit()
+            darken()
             if (!paused) wantKey()
+        }
+        if (what.has("dark")) {
+            dark = what.getBoolean("dark")
+            stayLit()
+            darken()
         }
         if (what.has("sound")) {
             listen(what.getBoolean("sound"))
@@ -168,6 +192,7 @@ class ScreenCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
     override fun release() {
         work.post {
             released = true
+            darken()
             displays.unregisterDisplayListener(turned)
             listen(false)
             display?.release()
