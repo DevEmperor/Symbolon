@@ -198,6 +198,10 @@ def read_log(path):
 
 
 def main():
+    if "SYMBOLON_TEST_BUS" not in os.environ:
+        # otherwise a Symbolon that is running on this PC would answer in place of the one under test
+        os.environ["SYMBOLON_TEST_BUS"] = "1"
+        os.execvp("dbus-run-session", ["dbus-run-session", "--", sys.executable, *sys.argv])
     program = sys.argv[1]
     folder = new_folder()
     log = os.path.join(folder, "log")

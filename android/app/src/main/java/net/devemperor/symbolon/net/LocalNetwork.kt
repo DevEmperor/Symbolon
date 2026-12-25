@@ -59,6 +59,42 @@ class LocalNetwork(context: Context) {
     private fun ownAddress(): LinkAddress? = wifiNetwork()?.let(connectivity::getLinkProperties)?.linkAddresses
         ?.firstOrNull { it.address is Inet4Address && !it.address.isLoopbackAddress }
 
+    private val direct = DirectWay()
+
+    /** Called with the id of a PC after the direct way to it has been cleared. */
+    @Volatile var onCleared: (String) -> Unit = {}
+
+    /** The PC has answered. */
+    fun heard(pc: Pc) = direct.heard(pc.id)
+
+    /**
+     * The PC does not answer. Clears the direct way to it, which may be the reason (see [DirectWay]), and says whether
+     * it does. That takes [DirectWay.SETTLE].
+     */
+    fun silent(pc: Pc): Boolean {
+        if (!direct.due(pc.id)) return false
+        val target = runCatching { toEndpoint(pc.address).address }.getOrNull() ?: return false
+        if (!near(target)) return false
+        thread(name = "direct-way") {
+            // after a while without an answer the phone forgets which card has this address, but the PC has told its cards
+            fun ask(on: Boolean) {
+                runCatching { wifi.setTdlsEnabled(target, on) }
+                for (mac in pc.macs) runCatching { wifi.setTdlsEnabledWithMacAddress(mac, on) }
+            }
+            ask(true)
+            Thread.sleep(DirectWay.SETTLE)
+            ask(false)
+            onCleared(pc.id)
+        }
+        return true
+    }
+
+    /** Whether nothing but the router is between the phone and this address. */
+    private fun near(target: InetAddress): Boolean {
+        val own = ownAddress()?.takeIf { it.prefixLength in 1..30 } ?: return false
+        return target is Inet4Address && (toInt(own.address) xor toInt(target)) ushr (32 - own.prefixLength) == 0
+    }
+
     /**
      * Without this, Android sends through the mobile network as soon as the Wi-Fi has no internet.
      * Addresses outside of the home network (Tailscale and the like) keep the normal way.

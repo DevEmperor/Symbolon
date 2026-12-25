@@ -1,7 +1,11 @@
 package net.devemperor.symbolon
 
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Log
 import java.io.IOException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.locks.ReentrantLock
@@ -9,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
+import net.devemperor.symbolon.net.DirectWay
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.LocalNetwork
 import net.devemperor.symbolon.net.Message
@@ -125,18 +130,24 @@ class PcLink(private val hub: Hub, pc: Pc) {
         while (round == mine) {
             val address = hint ?: pc.address
             hint = null
+            var silent = false
             val fresh = try {
                 SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(address), pc, hub.phoneId)
             } catch (_: NotPaired) {
                 // right after pairing, the PC may still be writing the key down
                 if (System.nanoTime() - began > 5_000_000_000) tell(mine, LinkState.NOT_PAIRED)
                 null
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 if (state.value != LinkState.NOT_PAIRED) tell(mine, LinkState.CONNECTING)
+                silent = gotNothing(e)
                 null
             }
             if (fresh == null) {
                 failures++
+                if (silent && hub.network.silent(pc)) {
+                    pause(mine, DirectWay.SETTLE / 1000.0 + 0.5)
+                    continue
+                }
                 if (failures % 3 == 2 && hub.awake) {
                     val found = hub.network.locate(id)
                     if (found != null && found != pc.address) {
@@ -149,13 +160,21 @@ class PcLink(private val hub: Hub, pc: Pc) {
             }
             move(address)
             failures = 0
+            hub.network.heard(pc)
             talking.withLock { serve(fresh, mine) }
             if (failures > 0) pause(mine)
         }
     }
 
-    private fun pause(mine: Int) = lock.withLock {
-        val seconds = when {
+    /** Not even a refusal has come back. */
+    private fun gotNothing(e: Exception) = e is SocketTimeoutException || e is NoRouteToHostException ||
+        generateSequence<Throwable>(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.EHOSTUNREACH }
+
+    /** Finds out whether the other end is still there: if not, writing breaks the connection off, and the loop above starts again. */
+    fun probe() = send("alive")
+
+    private fun pause(mine: Int, exactly: Double? = null) = lock.withLock {
+        val seconds = exactly ?: when {
             hub.visible -> 1.5
             hub.awake -> minOf(3.0 * failures, 30.0)
             else -> minOf(10.0 * failures, 300.0)
@@ -181,7 +200,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
         }
         try {
             // the PC says something at least every 30 seconds
-            socket.setTimeout(75_000)
+            socket.setTimeout(45_000)
             tell(mine, LinkState.CONNECTED)
             hub.connected(this)
             while (round == mine) {

@@ -249,6 +249,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                     lastHello = time
                     runCatching { socket.send(DatagramPacket(hello, hello.size, addresses[next])) }
                     next = (next + 1) % addresses.size
+                    if (time - began > SILENT_AFTER) network.silent(pc)
                 } else if (time - lastSearch > 1_500_000) {
                     // the PC may have a new address
                     lastSearch = time
@@ -279,6 +280,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                         val session = Crypto.hkdf(keys.agree(pcPublic) + key, nonce + pcNonce, "symbolon session", 64)
                         val from = received.socketAddress as InetSocketAddress
                         socket.soTimeout = 0
+                        network.heard(pc)
                         val now = LocalNetwork.toText(from)
                         if (now != pc.address) {
                             this.pc = pc.copy(address = now)
@@ -367,6 +369,8 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                 // no Wi-Fi at the moment; the silence of the PC decides when to give up
             }
             if (goodbye) return
+            // it may still come back before this session is given up
+            if (now() - session.lastHeard > SILENT_AFTER) pc?.let(network::silent)
         }
     }
 
@@ -458,6 +462,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         private const val PAD = 5000                // among what is held, beside buttons and keys
         private const val MOTION_PAUSE = 5_000L
         private const val REPEAT = 20_000L
+        private const val SILENT_AFTER = 1_200_000L  // so long that something may be wrong with the Wi-Fi
         private const val GONE_AFTER = 2_500_000L
 
         /** µs on the clock that also stamps touches. */
