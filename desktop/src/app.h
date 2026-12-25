@@ -152,7 +152,10 @@ public:
     Q_INVOKABLE QString lastSeen(const QString &id) const;
     // Tests only: a picture of the window.
     QString shoot(const QString &page, const QString &file, int width, int height);
+    QObject *mainWindow() const;
     QObject *shownPage() const;
+    // Tests only: the left button of the mouse in the window. `what` is "press", "move" or "release", or "right" for a click with the other one.
+    bool mouse(const QString &what, const QPointF &at);
 
 public slots:
     void showWindow();
@@ -246,6 +249,7 @@ private:
     QStringList m_shownAddresses;
     QByteArray m_pairingSecret;
     QTimer m_knockTimer;
+    QTimer m_leftovers;  // runs after a page or a window is gone, and then gives its memory back to the system
 
     QPointer<Phone> m_current;
     bool m_steering = false;

@@ -258,7 +258,7 @@ void WebShare::publish()
     std::shared_ptr<Shelf> shelf;
     if (m_on) {
         shelf = std::make_shared<Shelf>();
-        *shelf = {m_secret, m_items, m_text, m_receive, m_version, m_around.name(), m_around.folder()};
+        *shelf = {m_secret, m_items, m_text, m_receive, m_version, m_around.name(), m_around.folder(), m_around.colors ? m_around.colors() : QString()};
     }
     {
         const std::scoped_lock lock(m_mutex);
@@ -455,6 +455,7 @@ QByteArray WebShare::page(const Shelf &shelf) const
     // everything at once, so that nothing in a name or a text is taken for a placeholder
     const QHash<QString, QString> values{{QStringLiteral("version"), QString::number(shelf.version)},
                                          {QStringLiteral("name"), safe(shelf.name)},
+                                         {QStringLiteral("colors"), shelf.colors},
                                          {QStringLiteral("title"), only ? tr("%1 takes your files").arg(safe(shelf.name)) : shelf.items.isEmpty() && text.isEmpty() ? tr("There is nothing here yet") : tr("%1 has something for you").arg(safe(shelf.name))},
                                          {QStringLiteral("text"), text},
                                          {QStringLiteral("items"), items},

@@ -172,6 +172,8 @@ bool Remote::poke(const QStringList &words, bool call, QString &answer)
         object = m_app->services().settings;
     else if (words[0] == QLatin1String("page"))
         object = m_app->shownPage();
+    else if (words[0] == QLatin1String("main"))
+        object = m_app->mainWindow();
     else if (words[0] == QLatin1String("window"))
         object = m_app->lastApp();
     else if (QObject *part = m_app->findChild<QObject *>(words[0], Qt::FindDirectChildrenOnly))
@@ -308,6 +310,8 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         answer = m_app->shoot(rest[0], rest[1], rest[2].toInt(), rest[3].toInt());
         return answer.isEmpty() ? 0 : 1;
     }
+    if (m_app->services().dryRun && name == QLatin1String("test-mouse") && rest.size() == 3)
+        return m_app->mouse(rest[0], {rest[1].toDouble(), rest[2].toDouble()}) ? 0 : 1;
     if (m_app->services().dryRun && name == QLatin1String("test-set") && rest.size() == 2) {
         m_app->settings()->set(rest[0], rest[1] == QLatin1String("true") ? QVariant(true) : rest[1] == QLatin1String("false") ? QVariant(false) : QVariant(rest[1]));
         return 0;

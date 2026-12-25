@@ -115,8 +115,33 @@ void Look::update()
             used = tint;
         }
     }
+    m_used = used;
     emit changed();
     paintIcon(used);
+}
+
+QString Look::styleSheet() const
+{
+    const auto entry = [](const QVariantList &list, const QString &id) {
+        for (const QVariant &one : list) {
+            if (one.toMap()[kId].toString() == id)
+                return one.toMap();
+        }
+        return list.isEmpty() ? QVariantMap() : list.first().toMap();
+    };
+    const QVariantMap theme = entry(m_allThemes, m_settings->text("theme")), tint = entry(m_allTints, m_used);
+    const auto block = [&](const QString &mode) {
+        QVariantMap colors = theme[mode].toMap();
+        colors.insert(tint[mode].toMap());
+        QString text = QStringLiteral(":root{");
+        for (const auto &[name, color] : {std::pair{"ground", "ground"}, {"card", "card"}, {"tile", "tile"}, {"line", "line"}, {"text", "text"}, {"dim", "dim"}, {"pc", "pc"},
+                                          {"pc-mark", "pcMark"}, {"phone", "phone"}, {"phone-mark", "phoneMark"}, {"soft", "soft"}, {"accent", "accent"}, {"fill", "fill"}, {"over", "fillOver"}}) {
+            if (const QString value = colors[QLatin1String(color)].toString(); !value.isEmpty())
+                text += QStringLiteral("--%1:%2;").arg(QLatin1String(name), value);
+        }
+        return text + u'}';
+    };
+    return block(QStringLiteral("light")) + QStringLiteral("@media (prefers-color-scheme:dark){") + block(QStringLiteral("dark")) + u'}';
 }
 
 void Look::paintIcon(const QString &tint)

@@ -52,7 +52,7 @@ Rectangle {
         visible: card.call.state === "ringing"
         anchors { right: parent.right; rightMargin: 16; bottom: parent.bottom; bottomMargin: card.narrow ? 14 : 21 }
         spacing: 6
-        TextButton { flat: true; text: "Silence"; onClicked: card.call.act("silence") }
+        TextButton { visible: card.call.loud; flat: true; text: "Silence"; onClicked: card.call.act("silence") }
         TextButton { text: "Decline"; onClicked: card.call.act("decline") }
         TextButton { text: "Accept"; emphasized: true; onClicked: card.call.act("accept") }
     }

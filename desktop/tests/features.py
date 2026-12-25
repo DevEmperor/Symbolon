@@ -184,8 +184,15 @@ def calls(pc, phone, desktop):
     phone.say("call", state="over", number="+49301234567", name="Anna")
     expect(until(lambda: music.calls == ["Pause", "Play"]) and quiet.calls == [], "afterwards the same music goes on")
 
+    phone.say("call", state="ringing", number="0301234567", name="", quiet=True)
+    note = until(lambda: notes.find("0301234567"))
+    expect("silence" not in labels(note) and pc.read("calls", "loud") is False, "a phone that only vibrates cannot be silenced")
+    phone.say("call", state="over", number="0301234567", name="")
+    until(lambda: not notes.find("0301234567"))
     phone.say("call", state="ringing", number="0301234567", name="")
     note = until(lambda: notes.find("0301234567"))
+    expect(pc.read("calls", "loud") and pc.call("calls", "act", "silence") and phone.wait("call-action", action="silence")[0], "one that rings can")
+    expect(pc.read("calls", "loud") is False and pc.read("calls", "state") == "ringing", "once, and the call goes on")
     notes.reply(note, "I call you back")
     expect(phone.wait("call-action", action="decline-with-text", text="I call you back")[0], "declining with a message")
     phone.say("call", state="missed", number="0301234567", name="")
@@ -792,6 +799,28 @@ def pages(pc, phone, desktop):
             code, text = pc.command("test-shot", name, picture, str(width), str(height))
             expect(code == 0 and os.path.getsize(picture) > 5000, f"{name} {text}".strip())
             os.remove(picture)
+
+    # --- the strip at the top moves the window, but every button in it still has to work
+    def click(from_right):
+        for what in ("press", "release"):
+            pc.command("test-mouse", what, str(pc.read("main", "width") - from_right), "29")
+
+    pc.command("test-shot", "clipboard", picture, "1080", "720")
+    state = lambda: pc.read("main", "visibility")
+    click(67)
+    expect(until(lambda: state() == "Maximized"), "the button for the size of the screen")
+    click(67)
+    expect(until(lambda: state() == "Windowed"), "and back")
+    click(105)
+    expect(until(lambda: state() == "Minimized"), "the button that puts the window away")
+    pc.call("app", "fetchWindow")
+    expect(until(lambda: state() == "Windowed"), "and it comes back")
+    width = pc.read("main", "width")
+    for what, x in (("press", width - 29), ("move", width - 60), ("move", width - 90), ("release", width - 90)):
+        pc.command("test-mouse", what, str(x), "29")
+    expect(pc.read("main", "visible"), "whoever moves the window with a button in the hand does not press it")
+    click(29)
+    expect(until(lambda: not pc.read("main", "visible")), "the button that closes it")
     # the small panel of the tray, with a phone and without one
     for there in (True, False):
         code, text = pc.command("test-shot", "panel", picture, "0", "0")
@@ -1308,6 +1337,21 @@ def phone_files(pc, phone, desktop):
 
     pc.call("files", "open", root)
     until(names)
+
+    # --- a right click: on an entry its own menu, and everywhere else the one of the place. DCIM and Music stand above list.txt
+    picture = os.path.join(pc.folder, "files.png")
+
+    def clicked(x, y):
+        pc.command("test-shot", "files", picture, "1080", "720")  # also closes what is still open
+        until(lambda: pc.read("page", "menuOf") == "")
+        pc.command("test-mouse", "right", str(x), str(y))
+        return until(lambda: pc.read("page", "menuOf"), 1)
+
+    found = [clicked(330, y) for y in (140, 208, 260, 320, 380, 440, 500, 560, 620, 680)]
+    expect(found[:2] == [root + "/DCIM", root + "/list.txt"], f"the menu of an entry: {found[:2]}")
+    expect(found[2:] == [root] * 8, f"and the one of the place below them: {found[2:]}")
+    pc.command("window")
+
     pc.call("files", "newFolder", "New")
     expect(until(lambda: "New" in names()) and os.path.isdir(folder + "/New"), "a new folder")
     pc.call("files", "rename", root + "/New", "Newer")
@@ -1682,6 +1726,30 @@ def waiting(pc, phone, desktop):
     expect(sorted(os.listdir(pc.downloads)) == ["single (2).txt", "single.txt", "trip"] and sorted(os.listdir(pc.downloads + "/trip")) == ["x (2).txt", "x.txt", "y.txt"], "but what is different stays")
     upload(again, files)
     expect(sorted(os.listdir(pc.downloads)) == ["single (2).txt", "single (3).txt", "single.txt", "trip", "trip (2)"], "and what is sent twice on purpose is there twice")
+
+    # the network is away for a while: the phone comes back, but its old connections say nothing any more
+    half = Connection(phone.identity)
+    half.send({"kind": "files", "files": [{"name": "half.bin", "size": 20, "time": 0}]})
+    half.write(b"0123456789")
+    expect(until(lambda: os.path.exists(pc.downloads + "/half.bin.part")), "half a file")
+    stalled = []
+    again.streams += [lambda stream: (stream.receive(), stalled.append(stream)), take]
+    with open(pc.folder + "/large.bin", "wb") as file:
+        file.truncate(30_000_000)
+    arrived.clear()
+    pc.command("send", "large.bin")
+    time.sleep(4.5)
+    expect(len(stalled) == 1 and not arrived, "and one that nobody takes")
+    before, again = again, Phone(phone.identity)
+    again.streams += [take, take]
+    expect(until(lambda: not os.path.exists(pc.downloads + "/half.bin.part")), "what is stuck ends as soon as the phone is back")
+    halves = lambda: [s[1] for s in states() if s[0] == "half.bin"]
+    expect(until(lambda: halves() == ["failed"]) and until(lambda: desktop.notifications.find("half.bin was not transferred")), "it is said that the file is not there")
+    upload(again, [("half.bin", bytes(20))], again=True)
+    expect(until(lambda: halves() == ["done"]) and until(lambda: not desktop.notifications.find("half.bin was not transferred")), "and no longer once it is")
+    expect(os.path.getsize(pc.downloads + "/half.bin") == 20 and not glob.glob(pc.downloads + "/half (*"), "and the file gets the name it should have")
+    expect(until(lambda: len(arrived) == 1, 9) and arrived[0][0] is True and len(arrived[0][1]["large.bin"]) == 30_000_000, "the other one is sent once more at once")
+    before.close()
 
     # too late, or not wanted at all
     again.close()
@@ -2332,6 +2400,13 @@ def dolphin_alone(pc, phone, desktop):
     phone = Phone(phone.identity)
     phone.say("can", files="yes")
     expect(until(lambda: "<IsHidden>false</IsHidden>" in read()) and read().count("<bookmark ") == 2, "and comes back, once")
+    phone.say("hello", name="Pocket & co")
+    expect(until(lambda: "<title>Pocket &amp; co</title>" in read()) and "Test phone" not in read(), "it follows when the phone gets another name")
+    named = read().replace("Pocket &amp; co", "My phone")
+    open(places, "w").write(named)
+    phone.say("hello", name="Test phone")
+    time.sleep(0.4)
+    expect("<title>My phone</title>" in read(), "but not when somebody has given it a name in there")
     pc.command("test-set", "showInDolphin", "false")
     expect(until(lambda: read() == PLACES), "switched off, it is gone completely")
 
@@ -3217,6 +3292,25 @@ def mirror(pc, phone, desktop):
     film_.send(END, b"locked")
     expect(until(lambda: pc.read("mirror", "state") == "off") and "locked" in pc.read("mirror", "problem"), "the phone says why it has ended")
 
+    # --- It is ended while a picture is on its way, which is ready right after that. While the program saves a large one, both line up
+    large = film("2160x3840", 8)
+    for i in range(6):
+        film_ = begin()
+        film_.agree()
+        film_.format(width=2160, height=3840, sound=False)
+        film_.play(large[:3])
+        until(lambda: pc.read("mirror", "state") == "running" and len(film_.seen()) >= 4)
+        presses = [threading.Thread(target=pc.call, args=["mirror", what]) for what in ("capture", "stop")]
+        for press in presses:
+            press.start()
+            time.sleep(0.03)
+        time.sleep(0.02 * i)
+        film_.send(PICTURE, large[3], 100_000)
+        for press in presses:
+            press.join()
+        time.sleep(0.1)
+    expect(pc.read("mirror", "state") == "off", "a picture that comes too late harms nobody")
+
     # --- in a window of its own
     film_ = begin()
     film_.agree()
@@ -3239,12 +3333,40 @@ def mirror(pc, phone, desktop):
     film_.format(width=432, height=960, sound=False)
     film_.play(upright[:3])
     until(lambda: pc.read("mirror", "state") == "running")
+    pc.call("app", "openMirror")
+    before = len(films)
+    phone.streams.append(lambda stream: films.append(Film(stream)))
     film_.stream.socket.shutdown(socket.SHUT_RDWR)  # closing alone waits for the thread that reads from it
-    expect(until(lambda: "interrupted" in (pc.read("mirror", "problem") or "")), "a broken connection is told")
-    film_ = begin()
+    expect(until(lambda: "interrupted" in (pc.read("mirror", "problem") or "")) and pc.read("mirror", "waiting") is True, "a broken connection is told")
+    expect(pc.command("test-shot", "mirror", pc.folder + "/waiting.png", "0", "0")[0] == 0, "and its window stays")
+    expect(until(lambda: len(films) > before, 5), "then the phone is asked once more")
+    film_ = films[-1]
     film_.agree()
     film_.format(width=432, height=960, sound=False)
     film_.play(upright[:3])
+    expect(until(lambda: pc.read("mirror", "state") == "running") and pc.read("mirror", "waiting") is False and pc.read("mirror", "problem") == "", "and it goes on")
+
+    # the phone is away for so long that it comes back with a new connection, and this one says nothing any more
+    time.sleep(5.3)
+    before = len(films)
+    back = Phone(phone.identity)
+    back.streams.append(lambda stream: films.append(Film(stream)))
+    expect(until(lambda: len(films) > before, 3), "it goes on over the new connection at once")
+    expect(until(lambda: None in film_.kinds()) and END not in film_.kinds(), "and nobody says that the old one was stopped, or the phone would ask its user again")
+    films[-1].agree()
+    until(lambda: pc.read("mirror", "state") == "running")
+    films[-1].stream.socket.shutdown(socket.SHUT_RDWR)
+    until(lambda: pc.read("mirror", "waiting"))
+    pc.call("app", "closeMirror", False)
+    time.sleep(2)
+    expect(pc.read("mirror", "waiting") is False and pc.read("mirror", "state") == "off", "whoever closes the window does not wait for it")
+    before = len(films)
+    back.streams.append(lambda stream: films.append(Film(stream)))
+    pc.call("mirror", "start")
+    until(lambda: len(films) > before)
+    films[-1].agree()
+    films[-1].format(width=432, height=960, sound=False)
+    films[-1].play(upright[:3])
     until(lambda: pc.read("mirror", "state") == "running")
 
 
@@ -3707,12 +3829,15 @@ class Watcher:
                     self.say(SEEN, struct.pack(">I", number))
                 elif kind == SOUND:
                     self.sounds.append(packet[9:])
+                elif kind == ALIVE:
+                    self.signs += 1
                 elif kind == END:
                     self.reason = packet[9:].decode()
         except (ConnectionError, OSError):
             self.closed = True
 
     closed = False
+    signs = 0
 
     def say(self, kind, data=b""):
         self.stream.write(bytes([kind]) + data)
@@ -3816,6 +3941,11 @@ def pc_screen(pc, phone, desktop):
     expect(pc.call("pcScreen", "stop") and until(lambda: second.reason == "stopped" and second.closed), "the PC can end it")
     ear = Watcher(phone, kind="pc-sound")
     expect(ear.answer["ok"] and until(lambda: len(ear.sounds) > 30) and not ear.pictures and pc.read("pcScreen", "listening"), "only the sound")
+    # a phone says something every second here, and still wants to hear from the PC when nothing plays
+    for _ in range(12):
+        ear.say(ALIVE)
+        time.sleep(1)
+    expect(ear.signs >= 2, f"the PC shows that it is there, whatever the phone says meanwhile: {ear.signs} signs in 12 s")
     pc.command("test-set", "allowScreen", "false")
     expect(phone.wait("pc-status", screen=False)[0] and Watcher(phone).answer == {"ok": False, "error": "off"}, "it can be switched off")
     pc.command("test-set", "allowScreen", "true")

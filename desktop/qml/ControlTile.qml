@@ -50,7 +50,7 @@ AbstractButton {
             color: tile.on ? "#ffffff" : Theme.text
         }
         Text {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 4; bottomMargin: 10 }
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1; bottomMargin: 10 }
             text: tile.text
             color: tile.on ? "#ffffff" : Theme.textDim
             font.pixelSize: 12

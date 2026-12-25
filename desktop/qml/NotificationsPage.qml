@@ -16,6 +16,8 @@ Item {
     }
     // answers that are being written, by key: an entry that is scrolled away does not exist for a while
     readonly property var answers: ({})
+    // longer lines would be hard to read
+    readonly property int widest: 860
 
     PageTitle {
         id: head
@@ -60,7 +62,7 @@ Item {
             id: search
             visible: page.looksBack
             anchors { left: when.right; leftMargin: 14 }
-            width: Math.min(parent.width - when.width - 14, 720 - when.width - 14)
+            width: Math.min(parent.width, page.widest) - when.width - 14
             implicitHeight: 36
             iconName: "search"
             placeholderText: "Search"
@@ -103,7 +105,7 @@ Item {
             required property var modelData
             required property int index
             readonly property var before: index > 0 ? page.found[index - 1] : null
-            width: Math.min(pastView.width - 24, 736)
+            width: Math.min(pastView.width - 24, page.widest + 16)
             Text {
                 visible: !old.before || old.before.day !== old.modelData.day
                 leftPadding: 8
@@ -177,7 +179,7 @@ Item {
         onMovementStarted: atTop = false
         onMovementEnded: atTop = atYBeginning
         header: Item {
-            width: Math.min(view.width - 26, 720)
+            width: Math.min(view.width - 26, page.widest)
             height: page.live.length > 0 ? running.height + 16 : 0
             onHeightChanged: if (view.atTop) Qt.callLater(view.positionViewAtBeginning)
             visible: page.live.length > 0
@@ -212,7 +214,7 @@ Item {
             // what comes from the same app stands together as one piece
             readonly property bool first: index === 0 || (page.list[index - 1] ?? {}).app !== modelData.app
             readonly property bool last: index >= page.list.length - 1 || (page.list[index + 1] ?? {}).app !== modelData.app
-            width: Math.min(view.width - 26, 720)
+            width: Math.min(view.width - 26, page.widest)
             height: body.height + 30 + (last ? 10 : 1)
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(entry.modelData, null) }
 
@@ -271,7 +273,7 @@ Item {
                 }
                 Flow {
                     width: parent.width + 10
-                    x: entry.modelData.code.length > 0 ? 0 : -10
+                    x: entry.modelData.reply.length === 0 && entry.modelData.code.length > 0 ? 0 : -10  // only the first one with a colour begins at the text
                     topPadding: 4
                     spacing: 2
                     visible: !entry.replying && (entry.modelData.reply.length > 0 || entry.modelData.actions.length > 0 || entry.modelData.code.length > 0)

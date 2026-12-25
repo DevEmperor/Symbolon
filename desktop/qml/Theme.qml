@@ -47,6 +47,10 @@ QtObject {
     function pen(name) {
         return colors[name] ?? accent
     }
+    // The same words as on the phone
+    function penName(name) {
+        return {amber: "Yellow", moss: "Green", petrol: "Teal", blue: "Blue", violet: "Purple", rose: "Red"}[name] ?? "Colour of the theme"
+    }
     function penPlate(name) {
         return colors[name + "Plate"] ?? plate
     }

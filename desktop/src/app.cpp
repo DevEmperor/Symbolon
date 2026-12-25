@@ -13,6 +13,7 @@
 #include "localsend.h"
 #include "look.h"
 #include "menuicon.h"
+#include "movingstrip.h"
 #include "notes.h"
 #include "notifier.h"
 #include "pcfiles.h"
@@ -297,7 +298,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     settingChanged(QStringLiteral("downloadFolder"));
     settingChanged(QStringLiteral("allowBrowsing"));
     m_channel->setPhoneStreamHandler([this](const Id &phone, const Message &request, SecureSocket &socket) { servePhoneStream(phone, request, socket); });
-    m_web = std::make_unique<WebShare>(m_services, WebShare::Around{[this] { return addresses(); }, [this] { return pcName(); }, [this] { return m_settings->downloadFolder(); }, m_options.port ? m_options.port : kPort}, this);
+    m_web = std::make_unique<WebShare>(m_services, WebShare::Around{[this] { return addresses(); }, [this] { return pcName(); }, [this] { return m_settings->downloadFolder(); }, m_options.port ? m_options.port : kPort, [this] { return m_look->styleSheet(); }}, this);
     m_web->setObjectName(QStringLiteral("web"));
     m_channel->setWebHandler([this](PlainSocket &socket, const QString &address) { m_web->serve(socket, address); });
     // the tests have ports of their own
@@ -333,6 +334,15 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     });
     m_knockTimer.setInterval(20'000);
     connect(&m_knockTimer, &QTimer::timeout, this, &App::knock);
+    m_leftovers.setSingleShot(true);
+    m_leftovers.setInterval(3000);
+    connect(&m_leftovers, &QTimer::timeout, this, [this] {
+        if (m_window)
+            m_window->collectGarbage();
+#ifdef __GLIBC__
+        malloc_trim(0);
+#endif
+    });
     qApp->installEventFilter(this);
 }
 
@@ -370,6 +380,7 @@ void App::servePhoneStream(const Id &id, const Message &request, SecureSocket &s
     if (kind == QLatin1String("files")) {
         const auto job = std::make_shared<TransferJob>();
         job->incoming = true;
+        job->again = request.body[QStringLiteral("again")].toBool();
         job->asked = request.body[QStringLiteral("asked")].toBool();
         for (const QJsonValue file : request.body[QStringLiteral("files")].toArray()) {
             job->total += std::max<qint64>(0, file[QStringLiteral("size")].toInteger());
@@ -718,6 +729,7 @@ void App::setPage(const QString &page)
     if (page == m_page)
         return;
     m_page = page;
+    m_leftovers.start();
     emit pageChanged();
 }
 
@@ -912,6 +924,7 @@ void App::updateTray()
 
 std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name, QObject *cast)
 {
+    qmlRegisterType<MovingStrip>("Symbolon", 1, 0, "MovingStrip");
     qmlRegisterType<SyncedList>("Symbolon", 1, 0, "SyncedList");
     qmlRegisterType<QrItem>("Symbolon", 1, 0, "QrCode");
     qmlRegisterType<VideoView>("Symbolon", 1, 0, "VideoView");
@@ -951,7 +964,7 @@ void App::openMirror()
     cast->setPaused(false);
     m_mirrorWindow = load(QStringLiteral("MirrorWindow"));
     connect(cast, &PhoneCast::changed, m_mirrorWindow.get(), [this, cast] {
-        if (cast->state() != QLatin1String("off"))
+        if (cast->state() != QLatin1String("off") || cast->waiting())
             return;
         // the window goes, so something else has to say why
         if (!cast->problem().isEmpty())
@@ -969,6 +982,7 @@ void App::closeMirror(bool back)
     const QPointer<Phone> phone = std::exchange(m_mirrored, nullptr);
     // it is asked for from inside of this window
     m_mirrorWindow.release()->deleteLater();
+    m_leftovers.start();
     emit mirrorChanged();
     if (back && phone) {
         setCurrent(phone);
@@ -1011,6 +1025,7 @@ void App::closeApp(QObject *cast)
         window.cast->stop();
         window.phone->drop(window.cast);
         window.cast->deleteLater();
+        m_leftovers.start();
     });
 }
 
@@ -1069,6 +1084,7 @@ void App::closePanel()
     m_panelClosed.start();
     // it is asked for from inside of this window
     m_panel.release()->deleteLater();
+    m_leftovers.start();
 }
 
 QString App::shoot(const QString &page, const QString &file, int width, int height)
@@ -1099,9 +1115,27 @@ QString App::shoot(const QString &page, const QString &file, int width, int heig
     return window->grabWindow().save(file) ? QString() : QStringLiteral("not saved");
 }
 
+QObject *App::mainWindow() const { return m_window ? m_window->rootObjects().value(0) : nullptr; }
+
 QObject *App::shownPage() const
 {
-    return m_window && !m_window->rootObjects().isEmpty() ? m_window->rootObjects().constFirst()->property("shownPage").value<QObject *>() : nullptr;
+    const QObject *window = mainWindow();
+    return window ? window->property("shownPage").value<QObject *>() : nullptr;
+}
+
+bool App::mouse(const QString &what, const QPointF &at)
+{
+    const auto send = [](QObject *window, QEvent::Type type, const QPointF &at, Qt::MouseButton button) {
+        QMouseEvent event(type, at, at, at, type == QEvent::MouseMove ? Qt::NoButton : button, type == QEvent::MouseButtonRelease ? Qt::NoButton : button, Qt::NoModifier);
+        return QCoreApplication::sendEvent(window, &event);
+    };
+    QObject *window = mainWindow();
+    if (window && what == QLatin1String("right"))
+        return send(window, QEvent::MouseButtonPress, at, Qt::RightButton) && send(window, QEvent::MouseButtonRelease, at, Qt::RightButton);
+    const bool move = what == QLatin1String("move");
+    if (!window || (!move && what != QLatin1String("press") && what != QLatin1String("release")))
+        return false;
+    return send(window, move ? QEvent::MouseMove : what == QLatin1String("press") ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, at, Qt::LeftButton);
 }
 
 void App::showWindow()
@@ -1153,12 +1187,8 @@ void App::windowClosed()
             phone->mirror()->stop();
     }
     // the window is rarely needed; without it the program is a good deal smaller
-    QTimer::singleShot(0, this, [this] {
-        m_window.reset();
-#ifdef __GLIBC__
-        malloc_trim(0);
-#endif
-    });
+    QTimer::singleShot(0, this, [this] { m_window.reset(); });
+    m_leftovers.start();
     if (m_pairingOpen && !m_store.devices.empty())
         closePairing();
 }

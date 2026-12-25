@@ -31,6 +31,9 @@ public:
     static bool portable();
     // The part of the file that lies here while it runs: something in usr/ of the AppImage, or nothing.
     static QString part(const QString &path);
+    // Whatever ends the session ends the process that holds the file open as well, which would tear the program away from itself while it is
+    // still letting go of everything. After this, that process stays until the program has ended.
+    static void outlast();
 
     explicit Installation(const Services &services, QObject *parent = nullptr);
 

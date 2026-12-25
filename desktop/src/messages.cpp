@@ -57,6 +57,10 @@ Messages::Messages(Phone *phone) : Feature(phone)
     connect(this, &Messages::threadChanged, this, &Messages::attachedChanged);
     connect(this, &Messages::attachedChanged, this, &Messages::togetherChanged);
     connect(this, &Messages::messagesChanged, this, &Messages::togetherChanged);
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](const QWindow *window) {
+        if (window && countUnread())
+            emit threadsChanged();
+    });
 }
 
 void Messages::watch(bool on)
@@ -106,8 +110,29 @@ void Messages::show(qint64 thread, const QString &name, const QStringList &to)
     emit messagesChanged();
     emit picturesChanged();
     emit sendingChanged();
+    if (countUnread())
+        emit threadsChanged();
     if (thread > 0)
         send(QStringLiteral("sms-messages"), {{QStringLiteral("thread"), thread}});
+}
+
+bool Messages::countUnread()
+{
+    bool changed = false;
+    for (QVariant &value : m_threads) {
+        QVariantMap entry = value.toMap();
+        const qint64 id = entry[QStringLiteral("id")].toLongLong();
+        const qint64 latest = entry[QStringLiteral("latest")].toLongLong();
+        if (m_watched && id == m_thread && QGuiApplication::focusWindow())
+            m_seen[id] = latest;
+        const bool unread = entry[QStringLiteral("unreadThere")].toBool() && m_seen.value(id) < latest;
+        if (entry[QStringLiteral("unread")].toBool() == unread)
+            continue;
+        entry[QStringLiteral("unread")] = unread;
+        value = entry;
+        changed = true;
+    }
+    return changed;
 }
 
 void Messages::open(double thread)
@@ -413,8 +438,11 @@ bool Messages::received(const Message &message)
         for (const QJsonValue value : message.body[QStringLiteral("threads")].toArray()) {
             QVariantMap entry = value.toObject().toVariantMap();
             entry[QStringLiteral("time")] = timeText(value[QStringLiteral("time")].toInteger());
+            entry[QStringLiteral("latest")] = value[QStringLiteral("time")].toInteger();
+            entry[QStringLiteral("unreadThere")] = entry.value(QStringLiteral("unread"));
             m_threads.append(entry);
         }
+        countUnread();
         m_loaded = true;
         emit threadsChanged();
         // the new conversation has got its number

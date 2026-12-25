@@ -22,6 +22,8 @@ class PhoneCast : public Feature {
     Q_PROPERTY(QString state READ state NOTIFY changed)
     // Why it has ended or never began, as a sentence. Empty if it was wanted.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
+    // It broke off in the middle, and goes on as soon as the phone is back. The state is "off" until then.
+    Q_PROPERTY(bool waiting READ waiting NOTIFY changed)
     Q_PROPERTY(QSize size READ size NOTIFY changed)            // of the pictures
     Q_PROPERTY(bool hasSound READ hasSound NOTIFY changed)     // the phone sends sound along
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY changed)
@@ -41,6 +43,7 @@ public:
 
     QString state() const { return m_state; }
     QString problem() const { return m_problem; }
+    bool waiting() const { return m_waiting; }
     QSize size() const;
     bool hasSound() const { return m_format.value(QStringLiteral("sound")).toBool(); }
     bool muted() const { return m_muted; }
@@ -67,6 +70,7 @@ public:
     // Somebody looks at the pictures, or not any more.
     void watch(bool on);
 
+    void connected() override;
     void disconnected() override;
     bool received(const Message &message) override;
 
@@ -90,6 +94,8 @@ protected:
 
 private:
     QString place(QStandardPaths::StandardLocation location, const QString &ending) const;
+    void begin();
+    void goOn();
 
     const Kind m_kind;
     std::shared_ptr<CastStream> m_stream;
@@ -110,6 +116,14 @@ private:
     QTimer m_second;
     int m_count = 0;
     int m_fps = 0;
+
+    // after an interruption
+    QVariantMap m_wishes;
+    bool m_waiting = false;
+    int m_tries = 0;
+    QTimer m_soon;             // the next try
+    QTimer m_patience;         // after this, nobody expects it any more
+    QElapsedTimer m_running;
 };
 
 }  // namespace symbolon

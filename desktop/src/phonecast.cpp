@@ -3,15 +3,18 @@
 #include "notifier.h"
 #include "recorder.h"
 #include "soundpipe.h"
+#include "transfers.h"
 
 #include <QDateTime>
-#include <QDesktopServices>
 #include <QDir>
 #include <QUrl>
 
 namespace symbolon {
 
 namespace {
+constexpr int kMostTries = 5;    // in a row, without running for a while in between
+constexpr int kSteady = 10'000;  // ms: this long
+
 QString explain(const QString &reason, PhoneCast::Kind kind)
 {
     if (reason == QLatin1String("refused"))
@@ -50,7 +53,24 @@ PhoneCast::PhoneCast(Phone *phone, Kind kind) : Feature(phone), m_kind(kind)
     m_second.setInterval(1000);
     connect(&m_second, &QTimer::timeout, this, [this] {
         m_fps = std::exchange(m_count, 0);
+        if (m_running.elapsed() > kSteady)
+            m_tries = 0;
         emit ticked();
+    });
+    m_soon.setSingleShot(true);
+    connect(&m_soon, &QTimer::timeout, this, &PhoneCast::goOn);
+    m_patience.setSingleShot(true);
+    m_patience.setInterval(std::chrono::minutes(2));
+    connect(&m_patience, &QTimer::timeout, this, [this] {
+        if (!std::exchange(m_waiting, false))
+            return;
+        if (m_stream) {
+            m_tries = kMostTries;
+            m_stream->stop();
+            return ended(QStringLiteral("lost"));
+        }
+        m_problem = explain(QStringLiteral("lost"), m_kind);
+        emit changed();
     });
     m_meter.setInterval(60);
     connect(&m_meter, &QTimer::timeout, this, [this] {
@@ -87,26 +107,54 @@ void PhoneCast::start(const QVariantMap &wishes)
 {
     if (m_stream || !m_phone->connected())
         return;
+    m_wishes = wishes;
+    m_tries = 0;
+    m_patience.stop();
+    begin();
+}
+
+void PhoneCast::begin()
+{
+    m_waiting = m_tries > 0;  // until the phone answers
+    m_soon.stop();
     QVariantMap all = usual();
-    all.insert(wishes);
+    all.insert(m_wishes);
     QJsonObject request = QJsonObject::fromVariantMap(all);
     request[QStringLiteral("kind")] = m_kind == Kind::Screen ? QStringLiteral("screen") : m_kind == Kind::Camera ? QStringLiteral("camera") : m_kind == Kind::App ? QStringLiteral("app") : QStringLiteral("microphone");
     m_stream = CastStream::open(m_services.channel, m_phone->id(), request);
     m_state = QStringLiteral("asking");
-    m_problem.clear();
     m_format.clear();
     m_setting.clear();
-    m_paused = false;
-    if (m_kind == Kind::Microphone)
-        m_muted = false;
+    if (!m_waiting) {
+        m_problem.clear();
+        m_paused = false;
+        if (m_kind == Kind::Microphone)
+            m_muted = false;
+    }
     m_stream->seen = isSeen();
-    // what an earlier one still has to say is of no interest any more
-    connect(m_stream.get(), &CastStream::begun, this, [this] {
-        m_state = QStringLiteral("running");
-        m_second.start();
+    // It speaks from a thread of its own. What it says right before it is let go arrives here afterwards, in spite of disconnect(),
+    // and is neither for the next one nor for nobody.
+    const auto hear = [this, from = std::weak_ptr(m_stream)](auto signal, auto deed) {
+        connect(m_stream.get(), signal, this, [this, from, deed](const auto &...what) {
+            if (m_stream && from.lock() == m_stream)
+                deed(what...);
+        });
+    };
+    hear(&CastStream::asked, [this] {
+        m_waiting = false;
+        m_problem.clear();
         emit changed();
     });
-    connect(m_stream.get(), &CastStream::format, this, [this](const QJsonObject &format) {
+    hear(&CastStream::begun, [this] {
+        m_state = QStringLiteral("running");
+        m_second.start();
+        m_running.start();
+        m_patience.stop();
+        if (m_paused)
+            change({{QStringLiteral("pause"), true}});
+        emit changed();
+    });
+    hear(&CastStream::format, [this](const QJsonObject &format) {
         m_format = format.toVariantMap();
         static const bool allowed = !m_services.dryRun || qEnvironmentVariableIsSet("SYMBOLON_TEST_CAMERA");
         if (hasSound() && !m_pipe && allowed)
@@ -114,11 +162,11 @@ void PhoneCast::start(const QVariantMap &wishes)
         listen();
         emit changed();
     });
-    connect(m_stream.get(), &CastStream::state, this, [this](const QJsonObject &state) {
+    hear(&CastStream::state, [this](const QJsonObject &state) {
         m_setting = state.toVariantMap();
         emit settingChanged();
     });
-    connect(m_stream.get(), &CastStream::fresh, this, [this] {
+    hear(&CastStream::fresh, [this] {
         const QSize before = m_picture.size();
         m_picture = m_stream->newest();
         ++m_count;
@@ -126,7 +174,7 @@ void PhoneCast::start(const QVariantMap &wishes)
         if (before != m_picture.size())
             emit changed();
     });
-    connect(m_stream.get(), &CastStream::over, this, &PhoneCast::ended);
+    hear(&CastStream::over, [this](const QString &reason) { ended(reason); });
     emit changed();
 }
 
@@ -145,6 +193,12 @@ void PhoneCast::listen()
 
 void PhoneCast::stop()
 {
+    m_soon.stop();
+    m_patience.stop();
+    if (std::exchange(m_waiting, false)) {
+        m_problem.clear();
+        emit changed();
+    }
     if (!m_stream)
         return;
     m_stream->stop();
@@ -155,6 +209,7 @@ void PhoneCast::ended(const QString &reason)
 {
     if (!m_stream)
         return;
+    m_waiting = reason == QLatin1String("lost") && (m_state == QLatin1String("running") || m_tries > 0) && m_tries < kMostTries;
     record(false);
     m_pipe.reset();
     m_state = QStringLiteral("off");
@@ -164,10 +219,36 @@ void PhoneCast::ended(const QString &reason)
     m_second.stop();
     m_setting.clear();
     emit settingChanged();
-    m_problem = reason.isEmpty() ? QString() : explain(reason, m_kind);
+    m_problem = m_waiting ? tr("The connection was interrupted. It goes on as soon as the phone is back.") : reason.isEmpty() ? QString() : explain(reason, m_kind);
     m_picture = {};
     m_fps = m_count = 0;
+    if (m_waiting) {
+        if (!m_patience.isActive())
+            m_patience.start();
+        // the phone may be back already, or not have been away at all
+        m_soon.start(1500);
+    }
     emit changed();
+}
+
+void PhoneCast::goOn()
+{
+    if (!m_waiting || m_stream || !m_phone->connected())
+        return;
+    ++m_tries;
+    begin();
+}
+
+void PhoneCast::connected()
+{
+    // What was going on before the phone was away for a moment may not have noticed yet that it is over
+    if (m_stream && (m_state == QLatin1String("asking") ? m_tries > 0 : m_stream->silent())) {
+        const auto stream = m_stream;
+        ended(QStringLiteral("lost"));
+        stream->drop();
+    }
+    if (m_waiting)
+        m_soon.start(700);
 }
 
 // The microphone was switched on at the phone.
@@ -252,7 +333,7 @@ void PhoneCast::capture()
     }
     emit captured(path);
     m_services.notifier->show({.id = QStringLiteral("capture"), .title = tr("Picture saved"), .body = QFileInfo(path).fileName(), .image = m_picture.scaled(512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation),
-                               .actions = {{QStringLiteral("default"), tr("Open")}}, .activated = [path](const QString &, const QString &) { QDesktopServices::openUrl(QUrl::fromLocalFile(path)); }});
+                               .actions = {{QStringLiteral("default"), tr("Open")}}, .activated = [path](const QString &, const QString &) { openWithDesktop(QUrl::fromLocalFile(path)); }});
 }
 
 void PhoneCast::record(bool on)
@@ -274,7 +355,7 @@ void PhoneCast::record(bool on)
         if (const QString path = recorder->files().value(0); !path.isEmpty()) {
             emit captured(path);
             m_services.notifier->show({.id = QStringLiteral("recording"), .title = tr("Recording saved"), .body = QFileInfo(path).fileName(), .actions = {{QStringLiteral("default"), tr("Open")}},
-                                       .activated = [path](const QString &, const QString &) { QDesktopServices::openUrl(QUrl::fromLocalFile(path)); }});
+                                       .activated = [path](const QString &, const QString &) { openWithDesktop(QUrl::fromLocalFile(path)); }});
         } else {
             m_services.warn(tr("Nothing was recorded"), tr("There was no picture in this time"));
         }

@@ -6,7 +6,7 @@ Item {
     id: cover
     property var stage
     readonly property var cast: stage.cast
-    readonly property bool showing: cast.state !== "off"
+    readonly property bool showing: cast.state !== "off" || cast.waiting
     anchors.fill: parent
     visible: !stage.live
 
@@ -63,7 +63,7 @@ Item {
         }
         Text {
             width: parent.width
-            text: cover.cast.state === "asking" ? "Answer on the phone" : cover.showing ? "Waiting for the picture" : "Show the screen"
+            text: cover.cast.waiting ? "Waiting for the phone" : cover.cast.state === "asking" ? "Answer on the phone" : cover.showing ? "Waiting for the picture" : "Show the screen"
             color: "#ffffff"
             font.pixelSize: 17
             font.weight: Font.DemiBold
@@ -73,7 +73,7 @@ Item {
         Text {
             visible: text.length > 0
             width: parent.width
-            text: cover.cast.state === "asking" ? "It asks whether its screen may be shown here" : cover.cast.problem
+            text: cover.cast.state === "asking" && !cover.cast.waiting ? "It asks whether its screen may be shown here" : cover.cast.problem
             color: "#e6ffffff"
             font.pixelSize: 13
             horizontalAlignment: Text.AlignHCenter

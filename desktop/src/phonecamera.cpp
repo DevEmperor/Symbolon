@@ -191,6 +191,7 @@ void PhoneCamera::ended(const QString &reason)
 
 void PhoneCamera::connected()
 {
+    PhoneCast::connected();
     arrange();
     demand();
 }

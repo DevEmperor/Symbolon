@@ -85,7 +85,7 @@ Item {
                 Accessible.role: Accessible.PageTab
                 Accessible.name: modelData.title
                 onClicked: app.page = "settings/" + modelData.id
-                Tip { text: entry.modelData.title; wanted: entry.hovered && page.narrow }
+                Tip { text: entry.modelData.title; beside: true; wanted: entry.hovered && page.narrow }
                 background: Rectangle {
                     radius: 13
                     color: entry.active ? Theme.card : entry.pressed ? Theme.surfacePressed : entry.hovered ? Theme.surface : "transparent"
@@ -317,7 +317,7 @@ Item {
                     text: "Photos and videos"
                     detail: copies.phone && copies.phone.photos.backup.on ? copies.phone.photos.backup.text : "New ones can be copied to this PC by themselves"
                     clickable: false
-                    TextButton { implicitHeight: 34; flat: true; text: "Open"; onClicked: app.page = "photos/copy" }
+                    TextButton { implicitHeight: 34; text: "Open"; onClicked: app.page = "photos/copy" }
                 }
                 Repeater {
                     model: copies.phone ? copies.kinds : []

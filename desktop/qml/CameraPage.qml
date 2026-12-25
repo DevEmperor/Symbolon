@@ -12,10 +12,18 @@ Item {
     readonly property bool there: phone.connected
     readonly property bool running: cast.state === "running"
     readonly property bool talking: voice.state === "running"
+    readonly property bool pending: cast.state === "asking" || cast.waiting
+    readonly property bool shown: there || running || talking || cast.waiting || voice.waiting
     Component.onCompleted: cast.look()
 
+    PageTitle {
+        id: head
+        width: parent.width
+        title: "Camera"
+    }
+
     Empty {
-        visible: !page.there && !page.running
+        visible: !page.shown
         y: page.height * 0.36
         iconName: "webcam"
         title: page.phone.name + " is not connected"
@@ -24,9 +32,8 @@ Item {
 
     Flickable {
         id: flick
-        visible: page.there || page.running
-        // the buttons of the window keep their place
-        anchors { fill: parent; topMargin: 44 }
+        visible: page.shown
+        anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom }
         contentHeight: all.y + all.height + 24
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -35,7 +42,7 @@ Item {
         Column {
             id: all
             x: (flick.width - width) / 2
-            y: 8
+            y: 0
             width: Math.min(flick.width - 48, 1080)
             spacing: 14
 
@@ -71,7 +78,7 @@ Item {
                         Rectangle { anchors.fill: parent; radius: 48; color: "transparent"; border { width: 2; color: "#5a534f" } }
                         Rectangle {
                             anchors.centerIn: parent
-                            width: page.cast.state === "asking" ? 74 : 58
+                            width: page.pending ? 74 : 58
                             height: width
                             radius: width / 2
                             color: "#2c2726"
@@ -79,7 +86,7 @@ Item {
                             Icon { anchors.centerIn: parent; iconName: "webcam"; size: 30; color: "#e6dfdb" }
                         }
                         SequentialAnimation on opacity {
-                            running: page.cast.state === "asking" && !Theme.calm && page.visible
+                            running: page.pending && !Theme.calm && page.visible
                             loops: Animation.Infinite
                             onStopped: lens.opacity = 1
                             NumberAnimation { to: 0.5; duration: 800; easing.type: Easing.InOutSine }
@@ -88,7 +95,7 @@ Item {
                     }
                     Text {
                         width: parent.width
-                        text: page.cast.state === "asking" ? "Allow it on " + page.phone.name : page.cast.problem || page.phone.name + " as a camera"
+                        text: page.cast.state === "asking" && !page.cast.waiting ? "Allow it on " + page.phone.name : page.cast.problem || page.phone.name + " as a camera"
                         textFormat: Text.PlainText
                         color: "#f2edea"
                         font.pixelSize: 17
@@ -98,11 +105,11 @@ Item {
                     }
                     TextButton {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: page.cast.state === "asking" ? "Cancel" : "Start the camera"
+                        text: page.pending ? "Cancel" : "Start the camera"
                         emphasized: true
-                        fill: page.cast.state === "asking" ? "#33ffffff" : Theme.accentStrong
-                        fillOver: page.cast.state === "asking" ? "#4dffffff" : Theme.accentOver
-                        onClicked: page.cast.state === "asking" ? page.cast.stop() : page.cast.start()
+                        fill: page.pending ? "#33ffffff" : Theme.accentStrong
+                        fillOver: page.pending ? "#4dffffff" : Theme.accentOver
+                        onClicked: page.pending ? page.cast.stop() : page.cast.start()
                     }
                 }
 
@@ -221,12 +228,13 @@ Item {
                 Column {
                     id: words
                     anchors { left: plate.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                    width: Math.min(260, parent.width - 330)
+                    // the sound is drawn next to it
+                    width: page.talking ? Math.min(260, parent.width - 330) : buttons.x - x - 14
                     spacing: 2
                     Text { width: parent.width; text: "Microphone"; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
                     Text {
                         width: parent.width
-                        text: page.voice.state === "asking" ? "Allow it on the phone" : page.voice.problem || (page.talking && page.voice.setting.muted ? "It is muted on the phone" : page.talking ? "Choose “Microphone of " + page.phone.name + "” in the other program" : "Speak into the phone instead of this PC")
+                        text: page.voice.state === "asking" && !page.voice.waiting ? "Allow it on the phone" : page.voice.problem || (page.talking && page.voice.setting.muted ? "It is muted on the phone" : page.talking ? "Choose “Microphone of " + page.phone.name + "” in the other program" : "Speak into the phone instead of this PC")
                         textFormat: Text.PlainText
                         color: Theme.textDim
                         font.pixelSize: 13
@@ -271,8 +279,8 @@ Item {
                     spacing: 6
                     IconButton { visible: page.talking; iconName: page.voice.muted ? "mic-off" : "mic"; tip: page.voice.muted ? "Unmute" : "Mute"; onClicked: page.voice.muted = !page.voice.muted }
                     TextButton {
-                        text: page.voice.state === "asking" ? "Cancel" : page.talking ? "Stop" : "Start"
-                        onClicked: page.voice.state === "off" ? page.voice.start() : page.voice.stop()
+                        text: page.voice.state === "asking" || page.voice.waiting ? "Cancel" : page.talking ? "Stop" : "Start"
+                        onClicked: page.voice.state === "off" && !page.voice.waiting ? page.voice.start() : page.voice.stop()
                     }
                 }
             }

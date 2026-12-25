@@ -85,7 +85,7 @@ Item {
             iconName: "search"
             placeholderText: page.adding ? "Who else?" : "Name or number"
             onTextChanged: contactTimer.restart()
-            // Escape empties the search first, before it closes the window
+            // Escape empties the search first, before it leaves the field
             Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && (text.length > 0 || page.adding)
             Keys.onEscapePressed: {
                 page.adding = false
@@ -269,7 +269,7 @@ Item {
                         required property var modelData
                         readonly property string source: page.messages.pictures[String(modelData)] ?? ""
                         Component.onCompleted: page.messages.wantPicture(modelData)
-                        anchors.right: message.mine ? parent.right : undefined
+                        x: message.mine ? message.width - width : 0
                         width: picture.status === Image.Ready ? picture.width : 180
                         height: picture.status === Image.Ready ? picture.height + 3 : 120
                         radius: 14
@@ -301,7 +301,7 @@ Item {
                         required property var modelData
                         readonly property string sort: modelData.kind.split("/")[0]
                         readonly property string label: modelData.name || (sort === "video" ? "Video" : sort === "audio" ? "Sound" : modelData.kind.toLowerCase().includes("vcard") ? "Contact" : "File")
-                        anchors.right: message.mine ? parent.right : undefined
+                        x: message.mine ? message.width - width : 0
                         implicitWidth: Math.min(280, 58 + label_.implicitWidth)
                         implicitHeight: 46
                         hoverEnabled: true
@@ -317,7 +317,7 @@ Item {
                 }
                 Rectangle {
                     visible: bubbleText.text.length > 0
-                    anchors.right: message.mine ? parent.right : undefined
+                    x: message.mine ? message.width - width : 0
                     width: Math.min(parent.width * 0.78, bubbleText.implicitWidth + 26)
                     height: bubbleText.height + 16
                     radius: 14
@@ -343,7 +343,7 @@ Item {
                     // one time for messages that belong together
                     readonly property var next: page.messages.messages[message.index - 1] ?? null
                     visible: message.entry !== null && (message.entry.failed || !next || next.mine !== message.entry.mine || next.time - message.entry.time > 300000)
-                    anchors.right: message.mine ? parent.right : undefined
+                    x: message.mine ? message.width - width : 0
                     text: !message.entry ? "" : message.entry.failed ? "Not sent" : (message.entry.from ? message.entry.from + ", " : "") + message.entry.clock
                     color: message.entry && message.entry.failed ? Theme.accent : Theme.textFaint
                     font.pixelSize: 11

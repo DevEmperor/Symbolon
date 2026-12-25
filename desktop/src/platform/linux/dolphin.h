@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <functional>
+
 namespace symbolon {
 
 class Dolphin : public QObject {
@@ -26,9 +28,13 @@ public:
     // It leads to `link`, or without one to symbolon:/
     static QByteArray changed(QByteArray places, const QString &host, const QString &name, Place place, bool add, const QUrl &link = {});
 
+    // The phone has got another name. An entry that the user has renamed keeps theirs.
+    static QByteArray renamed(QByteArray places, const QString &host, const QString &before, const QString &name);
+
     void forget(const Phone *phone);
 
 private:
+    bool write(const std::function<QByteArray(const QByteArray &)> &how);
     void update(bool late);
     void set(const QString &host, const QString &name, Place place, const QUrl &link = {});
     QString file() const;

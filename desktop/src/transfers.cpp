@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QPointer>
+#include <QProcess>
 #include <QStorageInfo>
 #include <QThreadPool>
 
@@ -761,7 +762,9 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
         bool arrived = true;
         bool written = true;
         while (arrived && written && left > 0) {
+            socket.expect(true);
             const auto piece = socket.read();
+            socket.expect(false);
             const auto size = piece ? static_cast<qint64>(piece->size()) : 0;
             arrived = size > 0 && size <= left;
             written = !arrived || file.write(reinterpret_cast<const char *>(piece->data()), size) == size;
@@ -780,7 +783,7 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
         } else if (!arrived || !written || !file.rename(path)) {
             file.remove();
             if (!arrived)
-                return job->finish(TransferJob::Failed, QCoreApplication::translate("Transfer", "The connection was lost"));
+                return job->lose(QCoreApplication::translate("Transfer", "The connection was lost"));
             return refuse(written ? QCoreApplication::translate("Transfer", "The folder %1 cannot be written").arg(folder)
                                   : QCoreApplication::translate("Transfer", "There is not enough space on the PC"));
         }
@@ -795,6 +798,17 @@ void Transfers::receiveFiles(const Message &request, SecureSocket &socket, const
 
 Transfer *Transfers::add(std::shared_ptr<TransferJob> job)
 {
+    // the first try is no longer worth a word
+    const auto first = std::ranges::find_if(m_list, [&](const QObject *object) {
+        const auto &old = static_cast<const Transfer *>(object)->job();
+        return job->again && old->incoming && old->lost && old->names == job->names;
+    });
+    if (first != m_list.end()) {
+        auto *old = static_cast<Transfer *>(*first);
+        m_services.notifier->close(noteOf(old));
+        m_list.erase(first);
+        old->deleteLater();
+    }
     auto *transfer = new Transfer(std::move(job), this);
     connect(transfer, &Transfer::ended, this, [this, transfer] { announce(transfer); });
     m_list.prepend(transfer);
@@ -1028,9 +1042,11 @@ std::function<void(const QString &)> pretendToOpen;
 void openWithDesktop(const QUrl &url)
 {
     if (pretendToOpen)
-        pretendToOpen(QStringLiteral("open ") + url.toString());
-    else
-        QDesktopServices::openUrl(url);
+        return pretendToOpen(QStringLiteral("open ") + url.toString());
+    // Qt asks the portal, and that asks the user which program it should be, even if there is one for this kind of file
+    if (QProcess::startDetached(QStringLiteral("xdg-open"), {QString::fromLatin1(url.toEncoded())}))
+        return;
+    QDesktopServices::openUrl(url);
 }
 
 static void askFileManager(const QString &method, const QStringList &urls, const QUrl &otherwise)

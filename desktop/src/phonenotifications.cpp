@@ -14,14 +14,17 @@ namespace symbolon {
 
 PhoneNotifications::PhoneNotifications(Phone *phone) : Feature(phone)
 {
-    connect(this, &PhoneNotifications::changed, this, [this] {
-        m_list.forget();
-        m_history.forget();
-    });
     connect(m_services.settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("hiddenApps"))
-            emit changed();
+            renew();
     });
+}
+
+void PhoneNotifications::renew()
+{
+    m_list.forget();
+    m_history.forget();
+    emit changed();
 }
 
 QString PhoneNotifications::noteOf(const QString &key) const { return QStringLiteral("phone-%1-%2").arg(m_phone->hexId(), key); }
@@ -79,7 +82,7 @@ void PhoneNotifications::keep(const Entry &entry)
 void PhoneNotifications::forget()
 {
     m_earlier.clear();
-    emit changed();
+    renew();
 }
 
 void PhoneNotifications::disconnected()
@@ -91,7 +94,7 @@ void PhoneNotifications::disconnected()
     }
     m_entries.clear();
     m_live.clear();
-    emit changed();
+    renew();
     emit liveChanged();
 }
 
@@ -163,7 +166,7 @@ void PhoneNotifications::arrived(const Message &message)
     m_entries[key] = entry;
     // it was only away because the phone was
     m_earlier.removeIf([&](const Entry &before) { return before.time == entry.time && before.shown.value(QStringLiteral("key")).toString() == key; });
-    emit changed();
+    renew();
 
     const Settings &settings = *m_services.settings;
     if (!message.body[QStringLiteral("known")].toBool() && settings.on("showNotifications") && !settings.list("quietApps").contains(app) && !settings.list("hiddenApps").contains(app)
@@ -210,7 +213,7 @@ void PhoneNotifications::gone(const QString &key)
         return;
     keep(m_entries.take(key));
     m_services.notifier->close(noteOf(key));
-    emit changed();
+    renew();
 }
 
 void PhoneNotifications::dismiss(const QString &key)

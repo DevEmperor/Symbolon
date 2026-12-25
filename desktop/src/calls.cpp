@@ -189,16 +189,20 @@ void Calls::callArrived(const Message &message)
 
     if (state == QLatin1String("ringing") || state == QLatin1String("talking")) {
         m_state = state;
+        m_loud = state == QLatin1String("ringing") && !message.body[QStringLiteral("quiet")].toBool();
         if (m_services.settings->on("pauseOnCall"))
             m_services.holdMusic(m_phone->hexId(), true);
     }
     if (state == QLatin1String("ringing")) {
+        QList<std::pair<QString, QString>> actions = {{QStringLiteral("accept"), tr("Accept")}, {QStringLiteral("decline"), tr("Decline")}};
+        if (m_loud)
+            actions.append({QStringLiteral("silence"), tr("Silence")});
         m_services.notifier->show({.id = note(),
                                    .title = m_who,
                                    .body = more.isEmpty() ? tr("Incoming call") : tr("Incoming call, %1").arg(more),
                                    .image = QImage::fromData(message.blob),
                                    .icon = QStringLiteral("call-start"),
-                                   .actions = {{QStringLiteral("accept"), tr("Accept")}, {QStringLiteral("decline"), tr("Decline")}, {QStringLiteral("silence"), tr("Silence")}},
+                                   .actions = actions,
                                    .replyHint = m_number.isEmpty() ? QString() : tr("Decline with a message"),
                                    .urgent = true,
                                    .stays = true,
@@ -237,9 +241,14 @@ void Calls::callArrived(const Message &message)
 
 void Calls::act(const QString &action, const QString &text)
 {
-    if (m_state.isEmpty())
+    const bool silence = action == QLatin1String("silence");
+    if (m_state.isEmpty() || (silence && !m_loud))
         return;
     send(QStringLiteral("call-action"), {{QStringLiteral("action"), action}, {QStringLiteral("text"), text}});
+    if (silence) {
+        m_loud = false;
+        emit changed();
+    }
 }
 
 }  // namespace symbolon

@@ -4,10 +4,10 @@
 #include "installation.h"
 #include "notifier.h"
 #include "settings.h"
+#include "transfers.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
-#include <QDesktopServices>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -273,7 +273,7 @@ void Updater::openPage()
     if (m_services.dryRun)
         m_services.note(QStringLiteral("open ") + page.toString());
     else
-        QDesktopServices::openUrl(page);
+        openWithDesktop(page);
 }
 
 }  // namespace symbolon

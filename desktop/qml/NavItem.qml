@@ -16,7 +16,7 @@ AbstractButton {
     Accessible.role: Accessible.PageTab
     Accessible.name: text
     onClicked: app.page = page
-    Tip { text: item.text; wanted: item.hovered && item.narrow }
+    Tip { text: item.text; beside: true; wanted: item.hovered && item.narrow }
 
     background: Rectangle {
         radius: Theme.radiusSmall

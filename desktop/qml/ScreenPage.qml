@@ -7,7 +7,7 @@ Item {
     readonly property var phone: app.current
     readonly property var cast: phone.mirror
     readonly property string control: !phone.connected ? "away" : phone.can.control ?? "yes"
-    readonly property bool showing: cast.state !== "off"
+    readonly property bool showing: cast.state !== "off" || cast.waiting
     readonly property bool elsewhere: app.mirrored === phone
     readonly property bool wide: width > 700
 

@@ -12,6 +12,8 @@ Item {
     readonly property bool writes: synced && inSync.item !== null && inSync.item.draft !== null
     readonly property bool ready: !missing.blocked && !synced
     property var chosen: []  // paths
+    // what the open menu belongs to: a path, or the place itself
+    readonly property string menuOf: here.visible ? files.path : menu.visible ? menu.entry.path : ""
 
     onReadyChanged: if (ready) files.begin()
     onFilesChanged: if (ready) files.begin()
@@ -47,6 +49,13 @@ Item {
         remove.title = paths.length === 1 ? "Delete " + paths[0].split("/").pop() + "?" : "Delete " + paths.length + " entries?"
         remove.open()
     }
+    function askForFolder() {
+        name.path = ""
+        name.title = "New folder"
+        name.accept = "Create"
+        nameField.text = ""
+        name.open()
+    }
 
     PageTitle {
         id: head
@@ -58,13 +67,7 @@ Item {
             iconName: "plus"
             label: head.roomy ? "New folder" : ""
             tip: "New folder"
-            onClicked: {
-                name.path = ""
-                name.title = "New folder"
-                name.accept = "Create"
-                nameField.text = ""
-                name.open()
-            }
+            onClicked: page.askForFolder()
         }
         IconButton {
             visible: page.ready
@@ -179,7 +182,19 @@ Item {
         model: SyncedList { key: "path"; list: !list.visible ? [] : page.tiled ? page.files.entries.filter(e => !e.folder) : page.files.entries }
         bottomMargin: 16
         Controls.ScrollBar.vertical: Bar {}
+        // next to the entries, which have a menu of their own
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: event => {
+                // a list hands this handler on to its content, so that is where the position belongs
+                const at = event.position
+                const tile = list.headerItem.tileAt(list.contentItem.mapToItem(list.headerItem, at))
+                if (!list.itemAt(at.x, at.y) && !tile)
+                    here.popup()
+            }
+        }
         header: Item {
+            function tileAt(point) { return visible && tiles.childAt(point.x - tiles.x, point.y - tiles.y) }
             width: list.width
             height: page.tiled ? tiles.height + 14 : 0
             visible: page.tiled
@@ -317,6 +332,13 @@ Item {
             text: "Delete"
             onTriggered: page.askToDelete([menu.entry.path])
         }
+    }
+    PopupMenu {
+        id: here
+        PopupItem { iconName: "plus"; text: "New folder"; onTriggered: page.askForFolder() }
+        PopupItem { iconName: "send"; text: "Add files"; onTriggered: page.files.chooseUpload() }
+        PopupItem { iconName: "open"; text: "Open in the file manager"; onTriggered: page.files.showInFileManager() }
+        PopupItem { iconName: "refresh"; text: "Refresh"; onTriggered: page.files.refresh() }
     }
     Question {
         id: name

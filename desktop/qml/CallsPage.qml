@@ -243,7 +243,7 @@ Item {
                 onTextEdited: page.person = ""
                 onTextChanged: contactTimer.restart()
                 onAccepted: if (page.dialable) page.calls.dial(text, page.person, page.sim); else if (page.found.length > 0) page.pick(page.found[0])
-                // Escape empties the line first, before it closes the window
+                // Escape empties the line first, before it leaves the field
                 Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && text.length > 0
                 Keys.onEscapePressed: { clear(); page.person = "" }
             }

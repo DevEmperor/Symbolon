@@ -133,7 +133,7 @@ Item {
                 font.pixelSize: 12
             }
         }
-        Tip { text: "Search (Ctrl K)"; wanted: searchButton.hovered && sidebar.narrow }
+        Tip { text: "Search (Ctrl K)"; beside: true; wanted: searchButton.hovered && sidebar.narrow }
     }
 
     Flickable {

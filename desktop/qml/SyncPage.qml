@@ -23,7 +23,7 @@ Item {
         { local: sync.places.documents + "/" + phone.name.replace(/\//g, " "), remote: storage + "/Documents", way: "both" },
         { local: sync.places.pictures + "/Screenshots", remote: storage + "/Pictures/Screenshots", way: "pc" },
         { local: sync.places.music, remote: storage + "/Music", way: "phone" }
-    ].filter(idea => sync.problem(idea) === "")
+    ].filter(idea => sync.list && sync.problem(idea) === "")   // the list is named here so that an idea goes once it is taken
 
     function nameOf(path) { return path.split("/").pop() }
     function short(path) {

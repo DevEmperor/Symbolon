@@ -11,6 +11,7 @@ namespace symbolon {
 class Calls : public Feature {
     Q_OBJECT
     Q_PROPERTY(QString state READ state NOTIFY changed)  // empty, "ringing" or "talking"
+    Q_PROPERTY(bool loud READ loud NOTIFY changed)       // the phone rings aloud, so there is something to silence
     Q_PROPERTY(QString who READ who NOTIFY changed)
     Q_PROPERTY(QString number READ number NOTIFY changed)
     Q_PROPERTY(QString photo READ photo NOTIFY changed)
@@ -29,6 +30,7 @@ public:
     ~Calls() override;
 
     QString state() const { return m_state; }
+    bool loud() const { return m_loud; }
     QString who() const { return m_who; }
     QString number() const { return m_number; }
     QString photo() const { return m_photo; }
@@ -64,6 +66,7 @@ private:
     QString note() const { return QStringLiteral("call-") + m_phone->hexId(); }
 
     QString m_state;
+    bool m_loud = false;
     QString m_who;
     QString m_number;
     QString m_photo;

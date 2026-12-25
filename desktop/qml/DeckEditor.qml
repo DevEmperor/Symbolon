@@ -144,16 +144,17 @@ Item {
                     }
                 }
                 Row {
-                    spacing: 9
+                    id: colours
+                    spacing: 7
                     Repeater {
                         model: Theme.pens
                         AbstractButton {
                             id: colour
                             required property string modelData
-                            width: 36
-                            height: 36
+                            width: Math.min(36, (sheet.first - colours.spacing * (Theme.pens.length - 1)) / Theme.pens.length)   // as wide as the picture above
+                            height: width
                             hoverEnabled: true
-                            readonly property string name: modelData ? modelData.charAt(0).toUpperCase() + modelData.slice(1) : "Colour of the theme"
+                            readonly property string name: Theme.penName(modelData)
                             Accessible.name: name
                             Tip { text: colour.name; wanted: colour.hovered }
                             onClicked: page.hue = modelData

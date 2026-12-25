@@ -50,7 +50,7 @@ Item {
                 height: 32
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
-                readonly property string name: modelData ? modelData.charAt(0).toUpperCase() + modelData.slice(1) : "Colour of the theme"
+                readonly property string name: Theme.penName(modelData)
                 Accessible.name: name
                 Tip { text: dot.name; wanted: dot.hovered }
                 onClicked: dots.picked(modelData)
@@ -95,7 +95,7 @@ Item {
         Rectangle {
             id: blank
             x: 26
-            width: Math.min(parent.width - 46, 620)
+            width: Math.min(parent.width - 46, 860)
             height: area.height + (open ? 48 : 0)
             radius: Theme.radiusCard
             color: Theme.penPlate(page.hue)

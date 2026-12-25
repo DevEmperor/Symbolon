@@ -7,6 +7,7 @@ AbstractButton {
     property string iconName
     property string label                // the word next to the icon
     property string tip
+    property bool tipBeside: false
     property int iconSize: 18
     property bool filled: false          // the one button that matters here
     property color tint: "transparent"   // a colour of its own for the icon
@@ -45,5 +46,5 @@ AbstractButton {
         }
     }
 
-    Tip { text: btn.tip; wanted: btn.hovered && !btn.pressed && btn.tip.length > 0 && btn.tip !== btn.label }
+    Tip { text: btn.tip; beside: btn.tipBeside; wanted: btn.hovered && !btn.pressed && btn.tip.length > 0 && btn.tip !== btn.label }
 }

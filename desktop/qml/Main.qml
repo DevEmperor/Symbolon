@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import Symbolon
 
 Window {
     id: window
@@ -34,17 +35,12 @@ Window {
         color: Theme.bg
         border.color: Theme.border
 
-        // the empty area moves the window, a double click makes it as large as the screen
+        // the empty area moves the window
         DragHandler {
+            enabled: !strip.taken
             target: null
             grabPermissions: PointerHandler.TakeOverForbidden
             onActiveChanged: if (active) window.startSystemMove()
-        }
-        TapHandler {
-            onDoubleTapped: point => {
-                if (point.position.y < 56)
-                    window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
-            }
         }
 
         Rectangle {
@@ -116,9 +112,14 @@ Window {
             }
         }
         Shortcut {
-            sequences: ["Escape", StandardKey.Close]
+            sequences: [StandardKey.Close]
             enabled: !finder.active && !viewer.active && !window.busy
             onActivated: window.close()
+        }
+        Shortcut {
+            sequence: "Escape"
+            enabled: !finder.active && !viewer.active && !window.busy
+            onActivated: frame.forceActiveFocus()
         }
         Shortcut {
             sequences: ["Ctrl+K", "Ctrl+F"]
@@ -210,19 +211,13 @@ Window {
             }
         }
 
-        // The strip at the top moves the window on every page, whatever is in it. A click still reaches what is below, and
-        // marking text in a field stays what it is.
-        Item {
+        // The strip at the top moves the window on every page, whatever is in it, and a double click makes it as large as the
+        // screen. A click still reaches what is below, and marking text in a field stays what it is.
+        MovingStrip {
+            id: strip
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 5 }
             height: 48
-            z: 30
-            DragHandler {
-                readonly property var writes: window.activeFocusItem
-                enabled: !(writes && writes.cursorPosition !== undefined && writes.hovered)
-                target: null
-                grabPermissions: PointerHandler.CanTakeOverFromAnything
-                onActiveChanged: if (active) window.startSystemMove()
-            }
+            onDoubleClicked: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
         }
 
         ResizeEdges { target: window; visible: window.visibility !== Window.Maximized }

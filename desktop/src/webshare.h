@@ -35,6 +35,7 @@ public:
         std::function<QString()> name;
         std::function<QString()> folder;         // for what is sent to this PC
         uint16_t port = 0;
+        std::function<QString()> colors;         // of the theme, for the page
     };
     WebShare(const Services &services, Around around, QObject *parent = nullptr);
 
@@ -102,6 +103,7 @@ private:
         int version = 0;
         QString name;
         QString folder;
+        QString colors;
     };
     struct Request : HttpHead {
         QString who;

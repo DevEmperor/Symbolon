@@ -24,6 +24,7 @@ Rectangle {
         implicitHeight: 40
         iconSize: 20
         focusPolicy: Qt.NoFocus
+        tipBeside: !tools.flat
         onClicked: if (key) tools.stage.press(key)
     }
     component Gap: Rectangle {

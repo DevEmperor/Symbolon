@@ -23,6 +23,7 @@ constexpr size_t kLargestPiece = 8 * 1024 * 1024;
 constexpr auto kAlive = std::chrono::seconds(30);
 constexpr int kSilence = 75;  // seconds without a word from the phone
 constexpr auto kTicketTime = std::chrono::seconds(20);
+constexpr auto kStuck = std::chrono::seconds(4);
 
 bool readAll(int fd, uint8_t *out, size_t n)
 {
@@ -123,7 +124,20 @@ bool SecureSocket::write(View plain)
     const auto head = lengthBytes(plain.size() + 16);
     Bytes sealed = m_out.seal(m_writeCount++, head, plain);
     sealed.insert(sealed.begin(), head.begin(), head.end());
-    return writeAll(m_fd, sealed.data(), sealed.size());
+    m_writing = std::chrono::steady_clock::now().time_since_epoch().count();
+    const bool sent = writeAll(m_fd, sealed.data(), sealed.size());
+    m_writing = 0;
+    return sent;
+}
+
+void SecureSocket::expect(bool more) { m_awaiting = more ? std::chrono::steady_clock::now().time_since_epoch().count() : 0; }
+
+bool SecureSocket::stuck() const
+{
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    return std::ranges::any_of(std::array{m_writing.load(), m_awaiting.load()}, [&](const auto since) {
+        return since > 0 && now - std::chrono::steady_clock::duration(since) > kStuck;
+    });
 }
 
 std::optional<Message> SecureSocket::readMessage()
@@ -198,7 +212,7 @@ void ChannelServer::stop()
     ::shutdown(m_listener, SHUT_RDWR);
     {
         const std::scoped_lock lock(m_mutex);
-        for (const auto &weak : m_sockets) {
+        for (const auto &[phone, weak] : m_sockets) {
             if (const auto socket = weak.lock())
                 socket->shutdown();
         }
@@ -403,8 +417,8 @@ void ChannelServer::serve(int fd, const QString &address)
     const auto socket = std::make_shared<SecureSocket>(fd, View(sessionKeys).first(32), View(sessionKeys).last(32));
     {
         const std::scoped_lock lock(m_mutex);
-        std::erase_if(m_sockets, [](const auto &weak) { return weak.expired(); });
-        m_sockets.push_back(socket);
+        std::erase_if(m_sockets, [](const auto &entry) { return entry.second.expired(); });
+        m_sockets.emplace_back(phone, socket);
     }
     if (!m_running)
         return;
@@ -440,6 +454,11 @@ void ChannelServer::runControl(const Id &phone, const QString &address, std::sha
     {
         const std::scoped_lock lock(m_mutex);
         before = std::exchange(m_controls[phone], control);
+        // After an interruption, what was going on before can take half a minute to notice that the phone is back. Starting again is faster.
+        for (const auto &[whose, weak] : m_sockets) {
+            if (const auto stream = weak.lock(); stream && whose == phone && stream->stuck())
+                stream->shutdown();
+        }
     }
     if (before)
         before->socket->shutdown();
@@ -466,8 +485,14 @@ void ChannelServer::runControl(const Id &phone, const QString &address, std::sha
     });
 
     while (const auto message = socket->readMessage()) {
-        if (message->type() != QLatin1String("alive"))
+        if (message->type() != QLatin1String("alive")) {
             emit received(phone, *message);
+        } else if (message->body[QStringLiteral("ask")].toBool()) {
+            // somebody looks at the phone and wants to see at once when this PC is gone
+            const std::scoped_lock lock(control->mutex);
+            control->queue.push_back({{{QStringLiteral("type"), QStringLiteral("alive")}, {QStringLiteral("answer"), true}}, {}});
+            control->wake.notify_all();
+        }
     }
 
     {

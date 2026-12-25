@@ -327,7 +327,7 @@ Item {
     Question {
         id: remove
         property var paths: []
-        text: "The phone keeps them in its trash for 30 days"
+        text: paths.length === 1 ? "The phone keeps it in its trash for 30 days" : "The phone keeps them in its trash for 30 days"
         accept: "Delete"
         onAccepted: {
             page.gallery.remove(paths)

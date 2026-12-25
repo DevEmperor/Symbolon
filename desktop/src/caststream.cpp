@@ -11,7 +11,7 @@ namespace symbolon {
 
 namespace {
 constexpr int kConsent = 130;  // seconds: somebody has to find the phone first
-constexpr int kSilence = 15;
+constexpr int kSilence = 10;  // the phone says something at least every 3 seconds
 constexpr auto kSlowest = std::chrono::milliseconds(200);
 
 QString text(View data) { return QString::fromUtf8(reinterpret_cast<const char *>(data.data()), static_cast<qsizetype>(data.size())); }
@@ -33,6 +33,11 @@ std::shared_ptr<CastStream> CastStream::open(ChannelServer *channel, const Id &p
 void CastStream::stop()
 {
     write(Packet::End, {});
+    drop();
+}
+
+void CastStream::drop()
+{
     const std::scoped_lock lock(m_writing);
     m_stopped = true;
     if (m_socket)
@@ -54,6 +59,8 @@ QImage CastStream::newest()
     return m_newest;
 }
 
+bool CastStream::silent() const { return std::chrono::steady_clock::now() - m_heard.load() > std::chrono::seconds(5); }
+
 void CastStream::write(Packet what, View data)
 {
     Writer w;
@@ -73,6 +80,8 @@ void CastStream::run(const QJsonObject &request, SecureSocket &socket)
             asked = true;
         }
     }
+    if (asked)
+        emit this->asked();
     QString reason = QStringLiteral("lost");
     socket.setTimeout(kConsent);
     bool agreed = false;
@@ -82,6 +91,7 @@ void CastStream::run(const QJsonObject &request, SecureSocket &socket)
             reason = answer->text("error");
     }
     if (agreed) {
+        m_heard = std::chrono::steady_clock::now();
         emit begun();
         socket.setTimeout(kSilence);
     }
@@ -91,6 +101,7 @@ void CastStream::run(const QJsonObject &request, SecureSocket &socket)
     bool stereo = true;
     auto shown = std::chrono::steady_clock::now();
     while (const auto piece = agreed ? socket.read() : std::nullopt) {
+        m_heard = std::chrono::steady_clock::now();
         Reader reader(*piece);
         const auto what = static_cast<Packet>(reader.u8());
         const uint32_t number = reader.u32();

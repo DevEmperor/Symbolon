@@ -53,13 +53,12 @@ Clips::Clips(Settings *settings, std::function<void(const QString &, const QByte
     m_soon.setSingleShot(true);
     m_soon.setInterval(1500);
     connect(&m_soon, &QTimer::timeout, this, &Clips::save);
-    connect(this, &Clips::changed, this, [this] { m_list.forget(); });
     connect(settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("clipHistory") && !m_settings->on("clipHistory"))
             clear();
         else if (key == QLatin1String("clipCount")) {
             shorten();
-            emit changed();
+            renew();
         }
     });
     load();
@@ -131,7 +130,7 @@ void Clips::add(const QString &text, const QByteArray &image, const QString &typ
     }
     shorten();
     m_soon.start();
-    emit changed();
+    renew();
 }
 
 void Clips::shorten()
@@ -214,7 +213,7 @@ void Clips::pin(const QString &id, bool on)
     if (Clip *clip = find(id)) {
         clip->pinned = on;
         m_soon.start();
-        emit changed();
+        renew();
     }
 }
 
@@ -224,7 +223,7 @@ void Clips::remove(const QString &id)
         drop(*clip);
         m_clips.removeAt(clip - m_clips.data());
         m_soon.start();
-        emit changed();
+        renew();
     }
 }
 
@@ -236,7 +235,7 @@ void Clips::clear()
     }
     m_clips.removeIf([](const Clip &clip) { return !clip.pinned; });
     save();
-    emit changed();
+    renew();
 }
 
 }  // namespace symbolon

@@ -11,6 +11,7 @@
 #include <QObject>
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -28,9 +29,13 @@ public:
     static std::shared_ptr<CastStream> open(ChannelServer *channel, const Id &phone, const QJsonObject &request);
 
     void stop();
+    // The network has cut it off. Without a word that it is over, the phone lets it go on when it is asked again.
+    void drop();
     void change(const QJsonObject &what);
     void wantKey();
     QImage newest();
+    // Nothing has come for longer than the phone ever says nothing.
+    bool silent() const;
 
     // They are called in the thread of the connection, and only to be set under the lock.
     std::mutex hooks;
@@ -42,6 +47,7 @@ public:
     std::atomic<bool> seen = true;
 
 signals:
+    void asked();  // the phone has the question
     void begun();
     void format(const QJsonObject &what);
     void state(const QJsonObject &what);  // how the camera is set
@@ -52,6 +58,8 @@ private:
     CastStream() = default;
     void run(const QJsonObject &request, SecureSocket &socket);
     void write(Packet what, View data);
+
+    std::atomic<std::chrono::steady_clock::time_point> m_heard = std::chrono::steady_clock::now();
 
     std::mutex m_writing;  // for these two
     SecureSocket *m_socket = nullptr;

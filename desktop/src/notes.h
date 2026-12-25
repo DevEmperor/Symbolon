@@ -43,6 +43,7 @@ private:
         qint64 time = 0;    // of the last change
     };
 
+    void renew() { m_list.forget(); emit changed(); }
     static QJsonObject write(const QString &id, const Note &note);
     void change(const QString &id, const std::function<void(Note &)> &how);
     // Takes over what is newer. Returns what has changed.

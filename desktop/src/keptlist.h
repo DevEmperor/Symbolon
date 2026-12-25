@@ -1,5 +1,6 @@
 // A list for the window. QML asks for all of it again for every single entry it looks at, so it is put together only once:
-// until something changes, or until today has become yesterday.
+// until something changes, or until today has become yesterday. It has to be forgotten before the signal of the change goes
+// out: QML hears it earlier than any slot that is connected to it.
 #pragma once
 
 #include <QDate>

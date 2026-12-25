@@ -4,6 +4,11 @@
 #include "systemparts.h"
 
 #include <QCoreApplication>
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -74,6 +79,70 @@ bool isImage(const QString &path)
     return file.open(QIODevice::ReadOnly) && file.read(11).mid(8) == "AI\x02";
 }
 
+QByteArray content(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// The process that gives this one its files: it runs the same AppImage and is where this one is, so whatever ends one ends both.
+uint holder()
+{
+    const QByteArray here = content(QStringLiteral("/proc/self/cgroup"));
+    for (const QString &number : QDir(QStringLiteral("/proc")).entryList(QDir::Dirs)) {
+        const uint process = number.toUInt();
+        const QString folder = QStringLiteral("/proc/") + number;
+        if (process == 0 || QFile::symLinkTarget(folder + QStringLiteral("/exe")) != image || content(folder + QStringLiteral("/cgroup")) != here)
+            continue;
+        const QFileInfoList open = QDir(folder + QStringLiteral("/fd")).entryInfoList(QDir::Files | QDir::System);
+        if (std::ranges::any_of(open, [](const QFileInfo &file) { return file.symLinkTarget() == QLatin1String("/dev/fuse"); }))
+            return process;
+    }
+    return 0;
+}
+
+// What systemd takes for a new unit
+struct Property {
+    QString name;
+    QDBusVariant value;
+};
+struct Extra {
+    QString name;
+    QList<Property> properties;
+};
+
+QDBusArgument &operator<<(QDBusArgument &out, const Property &one)
+{
+    out.beginStructure();
+    out << one.name << one.value;
+    out.endStructure();
+    return out;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &in, Property &one)
+{
+    in.beginStructure();
+    in >> one.name >> one.value;
+    in.endStructure();
+    return in;
+}
+
+QDBusArgument &operator<<(QDBusArgument &out, const Extra &one)
+{
+    out.beginStructure();
+    out << one.name << one.properties;
+    out.endStructure();
+    return out;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &in, Extra &one)
+{
+    in.beginStructure();
+    in >> one.name >> one.properties;
+    in.endStructure();
+    return in;
+}
+
 QString failure(const QFileDevice &file) { return QCoreApplication::translate("Installation", "%1 cannot be written: %2").arg(QDir::toNativeSeparators(file.fileName()), file.errorString()); }
 }  // namespace
 
@@ -128,6 +197,28 @@ QString Installation::part(const QString &path)
 {
     const QString file = inside + QStringLiteral("/usr/") + path;
     return !inside.isEmpty() && QFile::exists(file) ? file : QString();
+}
+
+void Installation::outlast()
+{
+    const uint process = portable() ? holder() : 0;
+    if (process == 0)
+        return;
+    qDBusRegisterMetaType<QList<uint>>();
+    qDBusRegisterMetaType<Property>();
+    qDBusRegisterMetaType<QList<Property>>();
+    qDBusRegisterMetaType<Extra>();
+    qDBusRegisterMetaType<QList<Extra>>();
+    // It ends by itself as soon as nobody needs the files any more. So systemd only wakes it, which does nothing, and waits a little.
+    const auto property = [](const char *name, const QVariant &value) { return Property{QString::fromLatin1(name), QDBusVariant(value)}; };
+    const QList<Property> properties{property("Description", QStringLiteral("Files of Symbolon")), property("PIDs", QVariant::fromValue(QList<uint>{process})),
+                                     property("KillSignal", int(SIGCONT)), property("TimeoutStopUSec", QVariant::fromValue<qulonglong>(5'000'000)),
+                                     property("CollectMode", QStringLiteral("inactive-or-failed"))};
+    QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.systemd1"), QStringLiteral("/org/freedesktop/systemd1"),
+                                                       QStringLiteral("org.freedesktop.systemd1.Manager"), QStringLiteral("StartTransientUnit"));
+    call << QStringLiteral("symbolon-files-%1.scope").arg(process) << QStringLiteral("fail") << QVariant::fromValue(properties) << QVariant::fromValue(QList<Extra>());
+    call.setAutoStartService(false);
+    QDBusConnection::sessionBus().asyncCall(call);
 }
 
 Installation::Installation(const Services &services, QObject *parent) : QObject(parent), m_services(services) {}

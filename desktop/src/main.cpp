@@ -15,6 +15,10 @@
 #include <csignal>
 #include <cstdio>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -23,6 +27,9 @@ int signalPipe[2];
 
 void onSignal(int)
 {
+    // Without systemd the files of an AppImage may be gone before the end is reached, see Installation::outlast(). That is no crash to report
+    if (symbolon::Installation::portable())
+        prctl(PR_SET_DUMPABLE, 0);
     const char one = 1;
     [[maybe_unused]] const ssize_t n = write(signalPipe[1], &one, 1);
 }
@@ -66,6 +73,16 @@ struct Options {
         parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("One of the commands above"), QStringLiteral("[command]"));
     }
 };
+
+// A variable that is only meant for the start of this program, not for the ones that it starts later.
+struct Lent {
+    const char *const name;
+    const bool there = qEnvironmentVariableIsSet(name);
+    const QByteArray before = qgetenv(name);
+
+    explicit Lent(const char *variable) : name(variable) {}
+    void giveBack() const { there ? (void)qputenv(name, before) : (void)qunsetenv(name); }
+};
 }  // namespace
 
 int main(int argc, char *argv[])
@@ -108,12 +125,25 @@ int main(int argc, char *argv[])
             symbolon::Installation::handOver(QCoreApplication::arguments().mid(1));
     }
 
+#ifdef __GLIBC__
+    // Otherwise every thread gets a heap of its own, and what is freed there stays with this program. Pictures do not go into a heap at all
+    mallopt(M_ARENA_MAX, 2);
+    mallopt(M_MMAP_THRESHOLD, 1 << 20);
+    mallopt(M_TRIM_THRESHOLD, 1 << 20);
+#endif
+
+    const Lent platform("QT_QPA_PLATFORM"), theme("QT_QPA_PLATFORMTHEME");
     // GNOME hides the clipboard from programs in the background. Its X11 side does not.
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && !qEnvironmentVariableIsEmpty("DISPLAY")
         && !symbolon::Clipboard::waylandOffersIt())
         qputenv("QT_QPA_PLATFORM", "xcb");
+    // The AppImage cannot load the dialogs of the desktop itself, so it asks the desktop to show them.
+    if (symbolon::Installation::portable())
+        qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
 
     QApplication application(argc, argv);
+    platform.giveBack();
+    theme.giveBack();
     QApplication::setApplicationDisplayName(QStringLiteral("Symbolon"));
     QApplication::setDesktopFileName(QStringLiteral("net.devemperor.Symbolon"));
     QApplication::setQuitOnLastWindowClosed(false);
@@ -136,6 +166,7 @@ int main(int argc, char *argv[])
     symbolon::App app(setup);
     bus.registerObject(QStringLiteral("/"), new symbolon::Remote(&app), QDBusConnection::ExportAllSlots);
     quitOnSignals(application);
+    symbolon::Installation::outlast();
     app.begin();
     return QApplication::exec();
 }

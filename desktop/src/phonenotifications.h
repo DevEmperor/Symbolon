@@ -43,6 +43,7 @@ private:
         qint64 time = 0;
     };
 
+    void renew();
     void arrived(const Message &message);
     void popUp(const Message &message, const Entry &entry);
     void gone(const QString &key);

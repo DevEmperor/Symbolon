@@ -181,6 +181,8 @@ Window {
         opacity: 0
         enabled: window.live
         onEnabledChanged: if (enabled) forceActiveFocus()
+        // its blinking would draw the whole window again and again
+        onCursorVisibleChanged: if (cursorVisible) cursorVisible = false
         inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
         Accessible.role: Accessible.Canvas
         Accessible.name: cast.name

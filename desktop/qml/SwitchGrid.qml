@@ -1,6 +1,6 @@
 import QtQuick
 
-// The switches of the phone, four in a row
+// The switches of the phone
 Grid {
     id: tiles
     property var phone
@@ -20,7 +20,8 @@ Grid {
         { what: "awake", text: "Stay awake", icon: "sun", on: state.awake === true, next: !state.awake }
     ].filter(c => can[c.what] !== undefined).slice(0, most)
 
-    columns: Math.min(4, Math.max(1, all.length))
+    // five fit into one row, so that none stands alone in a second one
+    columns: all.length === 5 && width >= 330 ? 5 : Math.min(4, Math.max(1, all.length))
     spacing: 6
     Repeater {
         model: tiles.all.length

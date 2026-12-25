@@ -113,6 +113,9 @@ private:
     // Nothing is open, or the phone cannot send any. Says so
     bool cannotAttach();
     void show(qint64 thread, const QString &name, const QStringList &to);
+    // Only the app for text messages may mark something as read on the phone, so what is open here counts as seen here.
+    // True if that has changed the list
+    bool countUnread();
     void messagesArrived(const Message &message);
     // It did not go out: the text comes back into the field, before what has been typed since then.
     void giveBack();
@@ -140,6 +143,7 @@ private:
     QList<Attachment> m_sentFiles;
     int m_nextId = 1;
     QString m_error;
+    QHash<qint64, qint64> m_seen;  // by the conversation: the time of the latest message that has been seen here
 };
 
 }  // namespace symbolon

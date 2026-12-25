@@ -29,6 +29,7 @@ struct TransferJob {
     std::atomic<bool> lost = false;  // it failed only because the phone was gone
 
     bool incoming = false;
+    bool again = false;         // the phone was gone in the middle of it, and sends it once more
     std::atomic<qint64> total = 0;  // bytes
     QStringList names;          // as they are shown
     std::atomic<qint64> done = 0;

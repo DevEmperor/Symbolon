@@ -55,6 +55,7 @@ private:
         QString thumb;  // for the window
     };
 
+    void renew() { m_list.forget(); emit changed(); }
     void load();
     void save();
     void shorten();

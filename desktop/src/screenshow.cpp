@@ -262,11 +262,18 @@ void ScreenShow::send()
     } else {
         tellFormat({});
         std::unique_lock lock(m_mutex);
+        // While nothing plays, the phone hears only this. Its own packets wake this thread up all the time, so it needs a moment, not a while.
+        auto next = Clock::now() + 5s;
         while (m_state == State::Running) {
-            if (m_wake.wait_for(lock, 5s) == std::cv_status::timeout) {
+            if (m_wake.wait_until(lock, next) != std::cv_status::timeout && Clock::now() < next)
+                continue;
+            lock.unlock();
+            {
                 const std::scoped_lock writing(m_writing);
                 write(static_cast<uint8_t>(Packet::Alive), 0, {});
             }
+            next = Clock::now() + 5s;
+            lock.lock();
         }
     }
     m_tap.reset();

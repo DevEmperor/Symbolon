@@ -23,7 +23,7 @@ Row {
             color: dots.color
             SequentialAnimation on opacity {
                 running: dots.visible && !Theme.calm
-                loops: Animation.Infinite
+                loops: 20  // every picture costs power, and a page may stay open for hours
                 PauseAnimation { duration: dot.index * 140 }
                 NumberAnimation { from: 1; to: 0.3; duration: 380; easing.type: Easing.InOutSine }
                 NumberAnimation { from: 0.3; to: 1; duration: 380; easing.type: Easing.InOutSine }

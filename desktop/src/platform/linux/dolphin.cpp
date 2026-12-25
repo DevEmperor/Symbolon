@@ -19,7 +19,14 @@ Dolphin::Dolphin(const Services &services, Phones *phones) : m_services(services
     m_later.setSingleShot(true);
     m_later.setInterval(m_services.dryRun ? 1000 : 30'000);
     connect(&m_later, &QTimer::timeout, this, [this] { update(true); });
-    connect(phones, &Phones::added, this, [this](Phone *phone) { connect(phone, &Phone::changed, this, [this] { update(false); }); });
+    connect(phones, &Phones::added, this, [this](Phone *phone) {
+        connect(phone, &Phone::changed, this, [this] { update(false); });
+        connect(phone, &Phone::renamed, this, [this, phone, before = phone->name()](const QString &name) mutable {
+            if (possible())
+                write([&](const QByteArray &places) { return renamed(places, host(phone), before, name); });
+            before = name;
+        });
+    });
     connect(services.settings, &Settings::changed, this, [this](const QString &key) {
         if (key == kSetting)
             update(true);
@@ -85,22 +92,38 @@ void Dolphin::set(const QString &host, const QString &name, Place place, const Q
 {
     if (const auto last = m_set.constFind(host); last != m_set.constEnd() && *last == place)
         return;
-    QFile file(this->file());
-    if (!file.open(QIODevice::ReadOnly))
-        return;
-    const QByteArray before = file.readAll();
-    file.close();
-    m_set[host] = place;
     // One that was there once and is missing now was removed by the user.
     const bool add = place == Shown && !m_services.settings->list("dolphinPlaces").contains(host);
-    const QByteArray after = changed(before, host, name, place, add, link);
+    if (!write([&](const QByteArray &places) { return changed(places, host, name, place, add, link); }))
+        return;
+    m_set[host] = place;
     if (place != Hidden)
         m_services.settings->setListed(kKnown, host, place == Shown);
+}
+
+bool Dolphin::write(const std::function<QByteArray(const QByteArray &)> &how)
+{
+    QFile file(this->file());
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray before = file.readAll();
+    file.close();
+    const QByteArray after = how(before);
     if (after == before)
-        return;
+        return true;
     QSaveFile save(this->file());
     if (save.open(QIODevice::WriteOnly) && save.write(after) == after.size())
         save.commit();
+    return true;
+}
+
+QByteArray Dolphin::renamed(QByteArray places, const QString &host, const QString &before, const QString &name)
+{
+    const auto title = [](const QString &text) { return "<title>" + text.toHtmlEscaped().toUtf8() + "</title>"; };
+    const qsizetype at = places.indexOf(host.toLatin1() + "/symbolon</ID>");
+    const qsizetype begin = places.lastIndexOf("<bookmark ", at);
+    const qsizetype old = begin < 0 ? -1 : places.indexOf(title(before), begin);
+    return at < 0 || old < 0 || old > at ? places : places.replace(old, title(before).size(), title(name));
 }
 
 QByteArray Dolphin::changed(QByteArray places, const QString &host, const QString &name, Place place, bool add, const QUrl &link)

@@ -38,6 +38,9 @@ public:
     bool iconIsUsual() const { return m_iconIsUsual; }
     QString iconSource() const { return QStringLiteral("data:image/svg+xml;base64,") + QString::fromLatin1(m_icon.toBase64()); }
 
+    // The same colours for a page in a browser, which is light or dark as the other device wants it
+    QString styleSheet() const;
+
     // The id of the tint that comes closest to a colour, out of the "tints" of design/themes.json
     static QString nearestTint(const QColor &color, const QVariantList &tints);
 
@@ -61,6 +64,7 @@ private:
     QVariantList m_allThemes;
     QVariantList m_allTints;
     QVariantMap m_colors;
+    QString m_used;  // the tint of the chosen theme
     QVariantList m_themes;
     QVariantList m_tints;
     bool m_dark = false;

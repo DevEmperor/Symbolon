@@ -114,6 +114,8 @@ Item {
         height: 1
         opacity: 0
         enabled: stage.usable
+        // its blinking would draw the whole window again and again
+        onCursorVisibleChanged: if (cursorVisible) cursorVisible = false
         inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
         Accessible.role: Accessible.Canvas
         Accessible.name: "Screen of the phone"
@@ -126,7 +128,7 @@ Item {
             [Qt.Key_Escape]: "back", [Qt.Key_Left]: "left", [Qt.Key_Right]: "right", [Qt.Key_Up]: "up", [Qt.Key_Down]: "down",
             [Qt.Key_Home]: "start", [Qt.Key_End]: "end", [Qt.Key_Tab]: "tab", [Qt.Key_Delete]: "delete"
         })
-        // Escape goes to the phone and does not close the window
+        // Escape goes to the phone and does not leave this field
         Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
         Keys.onPressed: event => {
             event.accepted = true
