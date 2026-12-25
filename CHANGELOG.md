@@ -2,6 +2,12 @@
 
 What changes for the people who use Symbolon. The first list of each version is also what both programs show before they update.
 
+## 0.17.0 (26 December 2026)
+
+- The helper no longer ends when the phone is locked: "Only charge" in the guide on the PC
+- After a restart of the phone, the PC starts the helper over Wi-Fi, without a cable
+- When you plug the phone in, the PC starts the helper by itself, also while they are connected
+
 ## 0.16.2 (25 December 2026)
 
 - No icon jumps beside the pointer after a button in a notification, such as "Mark as read"
