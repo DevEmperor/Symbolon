@@ -2,6 +2,10 @@
 
 What changes for the people who use Symbolon. The first list of each version is also what both programs show before they update.
 
+## 0.16.2 (25 December 2026)
+
+- No icon jumps beside the pointer after a button in a notification, such as "Mark as read"
+
 ## 0.16.1 (25 December 2026)
 
 - The button for play and pause no longer flickers, on the phone and on the PC
@@ -12,7 +16,7 @@ What changes for the people who use Symbolon. The first list of each version is 
 ## 0.16.0 (25 December 2026)
 
 - Buttons for 10 seconds back and forward in films and music
-- The volume keys of the phone go in steps of 5 %
+- The volume keys of the phone go in steps of 5 %
 - Phone apps in windows play their sound on the PC
 - The screen of the phone can stay dark while the PC shows it
 - A sleep timer for the PC, and rules that begin at a time of day
