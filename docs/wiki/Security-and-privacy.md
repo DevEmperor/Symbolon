@@ -33,7 +33,9 @@ the camera, unlocking, and the terminal. The last four are off, or the PC asks f
 <img src="pictures/phone-lock.webp" width="250" alt="App lock">
 </p>
 
-*More*, *Rights of the PC* has the same in the other direction. The screen, the camera and the microphone ask on the phone each time.
+*More*, *Rights of the PC* has the same in the other direction. The camera and the microphone ask on the phone each time. So does the screen, until
+the [helper](Apps-in-windows#start-the-helper) was started once. From then on the PC can show it without a question, unless you switch off
+**Show the screen without asking**. A notification on the phone always says that it is shown.
 
 ## App lock
 

@@ -1,6 +1,6 @@
 # Privacy Policy of Symbolon
 
-Last updated: 24 December 2026
+Last updated: 25 December 2026
 
 Symbolon (application ID `net.devemperor.symbolon`) connects your Android phone with your own Linux PC. It is made by
 DevEmperor. Questions: contact@devemperor.net
@@ -23,13 +23,13 @@ Only if the feature is switched on and you have given the permission for it:
 
 | Permission | What it is used for |
 |---|---|
-| Notifications (access) | Shows the notifications of the phone on the PC and lets you answer them there. The same access is needed to show and control the music that plays on the phone |
+| Notifications (access) | Shows the notifications of the phone on the PC and lets you answer them there. The same access is needed to show and control the music that plays on the phone, and it lets the connection last without a notification of its own |
 | Phone, call log, answering and making calls | Shows who is calling and your list of calls, and lets you accept, decline and begin calls on the PC. If the phone has two SIM cards, the PC is told their names, so that you can choose one |
 | Installing and deleting apps | Installs an app file that you send from the PC, and opens the question for uninstalling an app. Android asks you each time. Also installs new versions of Symbolon itself after you have agreed in the app. For these, Android only asks the first time |
 | Contacts | Shows names instead of numbers, and finds the recipient of an SMS |
 | SMS | Shows your messages on the PC and sends the ones you write there |
 | All files | Shows the files of the phone on the PC, and saves received files where you want them |
-| Recording the screen (asked each time) | Shows the screen of the phone on the PC, with its sound if you want. Nothing is recorded on the phone |
+| Recording the screen (asked each time, unless you have started the helper from your PC and leave "Show the screen without asking" switched on) | Shows the screen of the phone on the PC, with its sound if you want. A notification says so all the time. Nothing is recorded on the phone |
 | Camera | Lets the PC use the phone as a webcam, takes photos and scans for the PC, and reads the QR code when you connect. The picture is only taken while you see it in the app or the notification says so |
 | Microphone | Lets the PC use the phone as a microphone, records voice memos, and is needed by Android for the sound of the screen |
 | Do not disturb, changing system settings | Lets the PC switch these on the phone: sound mode, brightness, rotation and similar |
@@ -42,9 +42,10 @@ The app also sends the name and model of the phone, its battery level, its mobil
 switched on.
 
 If you start the helper from your PC over a cable, the PC can also show single apps of the phone in windows and use them, and
-switch Wi-Fi, Bluetooth and the hotspot. The helper is a part of the app, runs only on the phone and only obeys Symbolon. If you
-switch it on, it also sends to the PC what you copy in other apps, without what is marked as a password. It ends when the phone
-restarts or when you stop it in the settings of the app.
+switch Wi-Fi, Bluetooth and the hotspot. The helper is a part of the app, runs only on the phone and only obeys Symbolon. While
+the phone sends its clipboard to the PC, that includes what you copy in other apps, without what is marked as a password. The
+helper also tells Android once that Symbolon may show the screen without asking each time. You can switch both off in the
+settings of the app. The helper ends when the phone restarts or when you stop it there.
 
 ## What is stored on the PC
 

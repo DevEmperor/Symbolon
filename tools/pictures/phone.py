@@ -180,7 +180,10 @@ def fill(pc):
 def connect():
     sh(f"am start -n {APP}/.MainActivity")
     time.sleep(2.5)
-    shot("start")
+    if find("Tap to pair"):
+        print("A real PC of this network answers. Its name does not belong into a picture, so phone-start stays as it was.")
+    else:
+        shot("start")
     tap("Enter the address")
     field = next(node for node in nodes() if "EditText" in node["kind"])
     sh("input tap %d %d; input text 10.0.2.2:%s" % (*field["at"], PORT))

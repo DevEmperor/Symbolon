@@ -24,11 +24,28 @@ sudo ufw allow from 192.168.0.0/16 to any port 47820
 **Enter the address.** The PC shows its address below the code and under *Settings*, *This program*. Type it in the app under *Enter the
 address*. If this works, but the list stays empty, your network does not pass on the search. After pairing, that no longer matters.
 
+## They lose each other although both are in the Wi-Fi
+
+Some phones, Samsung's among them, talk to a PC in the same Wi-Fi directly for a while, past the router (TDLS). The Wi-Fi card of some PCs
+misses that this has ended, and nothing of the PC reaches the phone any more, not even a `ping`. The app notices that and clears it up by
+itself, within a few seconds while it is open and within about a minute in the background. This needs version 0.15.0 of the app.
+
+To see whether it is this, run `iw dev wlan0 station dump` on the PC while the connection is gone, with the name of your Wi-Fi card. A second
+entry with `TDLS peer: yes` that stays for minutes is the broken link. Switching the Wi-Fi of the PC off and on also ends it.
+
 ## The connection breaks off when the screen is off
 
 Many phones put apps to sleep to save power. Allow Symbolon to stay awake: *More*, *Permissions*, **Stay connected**. On Samsung phones, also look
 under *Settings*, *Battery*, *Background usage limits*, and take Symbolon out of the sleeping apps. The page
 [dontkillmyapp.com](https://dontkillmyapp.com) has the steps for other manufacturers.
+
+## A notification says all the time that the phone is connected
+
+Android only keeps an app alive in the background if it shows a notification, or if it may read the notifications of the phone. Give Symbolon that
+permission under *More*, *Permissions*, and the notification goes away. If you would rather not, press **Open** under *More*, *Connection*, *Android
+shows a notification for this*, and switch it off in the settings of Android. The connection stays.
+
+If you want to see it, switch on **Show the connection as a notification** on the same page.
 
 ## The AppImage does not start
 

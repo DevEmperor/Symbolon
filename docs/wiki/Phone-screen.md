@@ -6,8 +6,15 @@ The page *Screen* on the PC shows the phone, live and with its sound, and lets y
 
 ## Start it
 
-Press **Ask on the phone**. The phone asks whether it should show its screen, and Android asks once more. This is how Android wants
-it, and it does so each time. If Android offers a choice, take the whole screen, not a single app.
+Press **Show the screen**. Android asks on the phone whether that is all right. If it offers a choice, take the whole screen, not a single app.
+
+### Without a question on the phone
+
+Android asks each time, unless the [helper](Apps-in-windows#start-the-helper) has told it once that Symbolon may do this. Start the helper, and
+from then on the screen appears on the PC as soon as you press the button. Android remembers that, also after a restart of the phone, when the
+helper no longer runs. A notification on the phone still says that its screen is shown.
+
+If you would rather be asked, switch off **Show the screen without asking** in the app, under *More*, *Rights of the PC*.
 
 To use the phone from the PC, Symbolon needs the permission that Android calls *Accessibility*. Without it you can only look.
 

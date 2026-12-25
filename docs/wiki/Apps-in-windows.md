@@ -35,7 +35,8 @@ again by itself, unless you switch that off under *Settings*, *Connection*.
 ## What the helper also makes possible
 
 - Wi-Fi, Bluetooth and the hotspot of the phone can be switched from the PC, see [Phone controls](Phone-controls)
-- What you copy on the phone goes to the PC at once, if you switch it on, see [Clipboard](Clipboard)
+- The PC shows the screen of the phone without a question each time, see [Screen of the phone](Phone-screen#without-a-question-on-the-phone)
+- What you copy on the phone is on the PC at once, see [Clipboard](Clipboard)
 
 On the phone, *More*, *Rights of the PC* has the switches for all of this. **Also while this phone is locked** is off at first, because
 whoever sits at the PC can then open your apps without your fingerprint. *Stop* ends the helper.

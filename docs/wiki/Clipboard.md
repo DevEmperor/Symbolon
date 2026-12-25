@@ -1,10 +1,11 @@
 # Clipboard
 
-Copy on one side, paste on the other. That works with texts, links and pictures.
+Copy on one side, paste on the other. That works with texts, links and pictures. Both sides keep the same clipboard by themselves, and what was
+copied last wins, also if phone and PC were apart in the meantime.
 
 ## From the PC to the phone
 
-This happens by itself. What you copy on the PC can be pasted on the phone a moment later. Passwords from password managers are left out if the
+This happens at once. What you copy on the PC can be pasted on the phone a moment later. Passwords from password managers are left out if the
 password manager marks them, as KeePassXC and the one of KDE do.
 
 In GNOME, programs in the background only see the clipboard in some cases. If something does not arrive, press **Send to the phone** on the page
@@ -12,14 +13,20 @@ In GNOME, programs in the background only see the clipboard in some cases. If so
 
 ## From the phone to the PC
 
-Android does not let any app read the clipboard in the background. So there are several ways:
+With the [helper](Apps-in-windows#start-the-helper), this happens at once as well. Without it, Android does not let any app read the clipboard in
+the background, so it goes to the PC as soon as you open Symbolon. Passwords are left out in both cases.
 
-- **Send clipboard** on the start page of the app, or in its notification
+Without opening the app, there are these ways:
+
 - the tile **Send clipboard** in the quick settings of the phone. Add it by editing the tiles
 - the widget *Files and clipboard*
-- **Send the clipboard when Symbolon opens**, a switch under *More*, *Sharing*
-- by itself, while the [helper](Apps-in-windows#start-the-helper) is running. Switch on **Send what is copied here to the PC**. Passwords are
-  left out
+
+Android may show *Shell pasted from your clipboard* whenever the helper has read it. The settings of Android have a switch for these messages
+under *Privacy*. It is called *Show clipboard access* or similar.
+
+## Switch it off
+
+On the phone, *More*, *Sharing* has a switch for each direction. On the PC, they are under *Settings*, *Files and clipboard*.
 
 ## The history on the PC
 

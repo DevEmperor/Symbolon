@@ -31,10 +31,16 @@ this page** at the bottom.
 <img src="pictures/pc-panel.webp" width="300" alt="The small panel at the tray">
 
 A click on the symbol in the tray opens a small panel with the phone, the music, the switches and the last notifications. If you prefer the
-window, switch off *Settings*, *This program*, **Small panel at the tray**. `symbolon panel` opens it as well, which is useful for a shortcut of
-your desktop.
+window, switch off *Settings*, *This program*, **Small panel at the tray**.
 
 In GNOME, the tray needs the extension *AppIndicator and KStatusNotifierItem Support*. Ubuntu has it already.
+
+## Shortcuts
+
+In KDE Plasma, *Settings*, *This program* has a shortcut for the small panel and one for the window. Click the field and press the keys, for
+example the Windows key and S. They work from everywhere and close what they have opened. Plasma lists them in its own settings, too.
+
+On other desktops, add the commands `symbolon panel` and `symbolon window` to the shortcuts in the settings of the desktop.
 
 ## Search
 

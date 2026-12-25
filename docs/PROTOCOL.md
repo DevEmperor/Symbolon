@@ -141,7 +141,9 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
   * ticket ≠ 0: a stream the PC has asked for with `stream{ticket}`.
   * `{"kind":"files"}`, `{"kind":"browse"}`, `{"kind":"terminal"}`, `{"kind":"speed"}`, `{"kind":"pc-screen"}`,
     `{"kind":"pc-camera"}` or `{"kind":"pc-sound"}` with ticket 0: a stream that the phone wants.
-* Both sides expect a sign of life within 75 s. The PC sends `alive` every 30 s and the phone answers it.
+* The PC sends `alive` every 30 s and the phone answers it. The phone gives up after 45 s without a word, the PC after 75 s.
+* If the PC is silent in the same Wi-Fi, the phone asks for a direct link (TDLS) and ends it again. That clears up links that only
+  one side still believes in. It tries this at once, and then after 8, 20, 60 and every 300 seconds until the PC answers.
 * Unknown messages and unknown fields are ignored, so that phone and PC may have different versions.
 
 ### Messages phone → PC
@@ -149,7 +151,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | Message | Content |
 |---|---|
 | `hello` | name, model, version |
-| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app). `helper` is `yes`, `gone` (there was one until the phone restarted) or `none`, see below |
+| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app). `helper` is `yes`, `gone` (there was one until the phone restarted) or `none`, see below. `screen-asks` is `yes` if Android asks before the screen is shown, `no` once the helper has put an end to that, and `chosen` if somebody wants to be asked |
 | `helper-secret` | secret: 32 hexadecimal digits, the answer to `helper-wanted` |
 | `sims` | sims: the SIM cards (id, name). sms, call: the ids of the ones the phone usually takes. Empty without the permission for calls. mms: how many bytes a picture message may have, 0 = the phone cannot send any |
 | `phone-screen` | width, height |
@@ -158,7 +160,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `control-refused` | what, reason |
 | `battery` | level (-1 = not shown on the PC), charging |
 | `signal` | network, bars |
-| `clipboard` | text, or a PNG. asked = somebody pressed a button for it, otherwise it follows the switch. secret = marked as such by the app it comes from (a password) |
+| `clipboard` | text, or a PNG. asked = somebody pressed a button for it, otherwise it follows the switch. age = how many milliseconds ago it was copied, 0 if just now. Without `asked`, both sides only take it if what they have is older, or if they do not know how old that is and it was copied within the last 10 minutes. secret = marked as such by the app it comes from (a password) |
 | `clipboard-wanted` | |
 | `text`, `link` | text, url: shared from another app |
 | `ping`, `ring-pc`, `ringing` | on |

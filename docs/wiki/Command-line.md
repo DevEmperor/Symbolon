@@ -17,6 +17,7 @@ available in every terminal whose `PATH` has `~/.local/bin`. Otherwise use the A
 | `symbolon note "TEXT"` | Writes a [note](Notes-scans-and-voice-memos) |
 | `symbolon screen` | Shows the [screen of the phone](Phone-screen) |
 | `symbolon panel` | Opens or closes the small panel |
+| `symbolon window` | Opens or closes the window |
 | `symbolon share FILE…` | Shares files with any [browser](Share-with-any-device#browser) by a QR code |
 | `symbolon quickshare` | Lists the phones nearby with Quick Share |
 | `symbolon quickshare DEVICE FILE…` | Sends files to one of them |
