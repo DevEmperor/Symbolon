@@ -19,6 +19,8 @@ class Clips : public QObject {
     // Maps with id, kind (text, link, color or image), text, picture, from, time and pinned; the newest first
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     Q_PROPERTY(QVariantMap latest READ latest NOTIFY changed)
+    // For a while nothing is kept: until when, in words, or empty
+    Q_PROPERTY(QString paused READ paused NOTIFY pausedChanged)
 
 public:
     // `use` puts something on the clipboard: a text, or a picture with its type.
@@ -30,18 +32,27 @@ public:
 
     QVariantList list() const;
     QVariantMap latest() const;
-    // The text or the picture itself
-    QString textOf(const QString &id) const;
+    QString paused() const;
+    // So many minutes, 0 = go on, -1 = until somebody says so
+    Q_INVOKABLE void pause(int minutes);
+    // The whole text, or the picture itself
+    Q_INVOKABLE QString textOf(const QString &id) const;
     QByteArray imageOf(const QString &id, QString *type = nullptr) const;
 
     Q_INVOKABLE void copy(const QString &id);
     Q_INVOKABLE void pin(const QString &id, bool on);
     Q_INVOKABLE void remove(const QString &id);
+    // Another text in its place. Returns the id that it has from now on.
+    Q_INVOKABLE QString change(const QString &id, const QString &text);
+    // Asks for a place and writes the text or the picture there.
+    Q_INVOKABLE void saveAs(const QString &id);
+    bool write(const QString &id, const QString &file) const;
     // Everything that is not pinned
     Q_INVOKABLE void clear();
 
 signals:
     void changed();
+    void pausedChanged();
 
 private:
     struct Clip {
@@ -55,6 +66,9 @@ private:
         QString thumb;  // for the window
     };
 
+    qint64 pausedUntil() const { return m_settings->value(QStringLiteral("clipPausedUntil")).toLongLong(); }
+    bool resting() const;
+    void waitForEnd();
     void renew() { m_list.forget(); emit changed(); }
     void load();
     void save();
@@ -69,6 +83,7 @@ private:
     QList<Clip> m_clips;  // newest first
     mutable KeptList m_list;
     QTimer m_soon;
+    QTimer m_pauseEnds;
 };
 
 }  // namespace symbolon

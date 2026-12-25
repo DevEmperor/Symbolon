@@ -22,12 +22,13 @@ FocusScope {
 
     focus: true
     Component.onCompleted: forceActiveFocus()
-    onPhotoChanged: canvas.fit()
+    onPhotoChanged: { canvas.turned = 0; canvas.fit() }
     Keys.onLeftPressed: go(-1)
     Keys.onRightPressed: go(1)
-    Keys.onSpacePressed: photo && photo.video ? app.current.files.openFile(photo.path) : go(1)
+    Keys.onSpacePressed: photo && photo.video ? app.current.files.play(photo.path) : go(1)
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Plus) canvas.zoom(1.25, width / 2, height / 2)
+        if (event.key === Qt.Key_R) canvas.turn()
+        else if (event.key === Qt.Key_Plus) canvas.zoom(1.25, width / 2, height / 2)
         else if (event.key === Qt.Key_Minus) canvas.zoom(0.8, width / 2, height / 2)
         else if (event.key === Qt.Key_0) canvas.fit()
         else return
@@ -50,9 +51,14 @@ FocusScope {
         property real dy: 0
         // at 1, the picture is as large as the window allows
         readonly property real ratio: viewer.photo && viewer.photo.width > 0 && viewer.photo.height > 0 ? viewer.photo.width / viewer.photo.height : 1
+        // only for the eyes, the picture on the phone stays as it is
+        property int turned: 0
+        readonly property bool across: turned % 180 !== 0
+        function turn() { turned = (turned + 90) % 360; fit() }
         function fit() { scale_ = 1; dx = 0; dy = 0 }
         function hold() {
-            const mx = Math.max(0, (sharp.paintedWidth * scale_ - width) / 2), my = Math.max(0, (sharp.paintedHeight * scale_ - height) / 2)
+            const wide = across ? sharp.paintedHeight : sharp.paintedWidth, high = across ? sharp.paintedWidth : sharp.paintedHeight
+            const mx = Math.max(0, (wide * scale_ - width) / 2), my = Math.max(0, (high * scale_ - height) / 2)
             dx = Math.max(-mx, Math.min(mx, dx))
             dy = Math.max(-my, Math.min(my, dy))
         }
@@ -67,10 +73,11 @@ FocusScope {
         anchors.fill: parent
         clip: true
         Item {
-            width: parent.width
-            height: parent.height
-            x: canvas.dx
-            y: canvas.dy
+            width: canvas.across ? parent.height : parent.width
+            height: canvas.across ? parent.width : parent.height
+            x: (parent.width - width) / 2 + canvas.dx
+            y: (parent.height - height) / 2 + canvas.dy
+            rotation: canvas.turned
             scale: canvas.scale_
             Behavior on scale { enabled: !Theme.calm && !drag.active; NumberAnimation { duration: 90 } }
             // the small one is there at once
@@ -156,6 +163,7 @@ FocusScope {
             anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: 14 }
             spacing: 6
             Round { iconName: "receive"; tip: "Save on this PC"; onClicked: app.current.files.fetch([viewer.photo.path]) }
+            Round { visible: !viewer.small && viewer.photo !== null && !viewer.photo.video; iconName: "turn"; tip: "Turn it in this window (R)"; onClicked: canvas.turn() }
             Round { visible: !viewer.small; iconName: "copy"; tip: "Copy"; onClicked: viewer.gallery.copy(viewer.photo.path) }
             Round { visible: !viewer.small; iconName: "open"; tip: "Open with a program"; onClicked: app.current.files.openFile(viewer.photo.path) }
             Round { iconName: "trash"; tip: "Delete"; onClicked: remove.open() }
@@ -163,7 +171,7 @@ FocusScope {
         }
         Round { visible: viewer.at > 0; anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } iconName: "left"; tip: "The one after it"; onClicked: viewer.go(-1) }
         Round { visible: viewer.at >= 0 && viewer.at < viewer.all.length - 1; anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } iconName: "forward"; tip: "The one before it"; onClicked: viewer.go(1) }
-        Round { visible: viewer.photo !== null && viewer.photo.video; anchors.centerIn: parent; size: 76; iconName: "play"; tip: "Play"; onClicked: app.current.files.openFile(viewer.photo.path) }
+        Round { visible: viewer.photo !== null && viewer.photo.video; anchors.centerIn: parent; size: 76; iconName: "play"; tip: "Play"; onClicked: app.current.files.play(viewer.photo.path) }
         Rectangle {
             visible: viewer.photo !== null && viewer.photo.video
             anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: 60 }

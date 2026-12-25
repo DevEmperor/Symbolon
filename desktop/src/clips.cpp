@@ -1,5 +1,6 @@
 #include "clips.h"
 
+#include "dialogs.h"
 #include "store.h"
 #include "texts.h"
 
@@ -12,7 +13,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
+#include <QMimeDatabase>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QStandardPaths>
 
 #include <algorithm>
 
@@ -59,9 +64,43 @@ Clips::Clips(Settings *settings, std::function<void(const QString &, const QByte
         else if (key == QLatin1String("clipCount")) {
             shorten();
             renew();
+        } else if (key == QLatin1String("clipPausedUntil")) {
+            waitForEnd();
+            emit pausedChanged();
         }
     });
+    m_pauseEnds.setSingleShot(true);
+    connect(&m_pauseEnds, &QTimer::timeout, this, &Clips::waitForEnd);
+    waitForEnd();
     load();
+}
+
+bool Clips::resting() const { return pausedUntil() < 0 || pausedUntil() > QDateTime::currentMSecsSinceEpoch(); }
+
+// A timer stands still while the PC sleeps, so it looks at the clock once a minute
+void Clips::waitForEnd()
+{
+    const qint64 left = pausedUntil() - QDateTime::currentMSecsSinceEpoch();
+    if (left > 0)
+        m_pauseEnds.start(int(std::min<qint64>(left, 60'000)));
+    else if (pausedUntil() > 0)
+        m_settings->set(QStringLiteral("clipPausedUntil"), qlonglong(0));
+}
+
+void Clips::pause(int minutes)
+{
+    m_settings->set(QStringLiteral("clipPausedUntil"), qlonglong(minutes < 0 ? -1 : minutes == 0 ? 0 : QDateTime::currentMSecsSinceEpoch() + minutes * 60'000LL));
+}
+
+QString Clips::paused() const
+{
+    if (!resting())
+        return {};
+    if (pausedUntil() < 0)
+        return tr("Nothing is remembered until you go on");
+    const QDateTime end = QDateTime::fromMSecsSinceEpoch(pausedUntil());
+    const QString time = QLocale().toString(end.time(), QLocale::ShortFormat);
+    return end.date() == QDate::currentDate() ? tr("Nothing is remembered until %1").arg(time) : tr("Nothing is remembered until %1 tomorrow").arg(time);
 }
 
 Clips::~Clips()
@@ -103,7 +142,7 @@ void Clips::save()
 
 void Clips::add(const QString &text, const QByteArray &image, const QString &type, const QString &from)
 {
-    if (!m_settings->on("clipHistory") || (text.trimmed().isEmpty() && image.isEmpty()) || text.size() > kMostText)
+    if (!m_settings->on("clipHistory") || resting() || (text.trimmed().isEmpty() && image.isEmpty()) || text.size() > kMostText)
         return;
     const QString id = idOf(text, image);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -225,6 +264,52 @@ void Clips::remove(const QString &id)
         m_soon.start();
         renew();
     }
+}
+
+QString Clips::change(const QString &id, const QString &text)
+{
+    Clip *clip = find(id);
+    if (!clip || !clip->image.isEmpty() || text.trimmed().isEmpty() || text.size() > kMostText || clip->text == text)
+        return id;
+    clip->text = text;
+    clip->id = idOf(text, {});
+    const QString now = clip->id;
+    const auto place = clip - m_clips.data();
+    // the same text may be there already
+    for (qsizetype i = m_clips.size(); i-- > 0;) {
+        if (i != place && m_clips[i].id == now) {
+            m_clips[place].pinned |= m_clips[i].pinned;
+            m_clips.removeAt(i);
+            break;
+        }
+    }
+    m_soon.start();
+    renew();
+    return now;
+}
+
+bool Clips::write(const QString &id, const QString &name) const
+{
+    const auto found = std::ranges::find(m_clips, id, &Clip::id);
+    QSaveFile file(name);
+    if (found == m_clips.end() || !file.open(QIODevice::WriteOnly))
+        return false;
+    file.write(found->image.isEmpty() ? found->text.toUtf8() : imageOf(id));
+    return file.commit();
+}
+
+void Clips::saveAs(const QString &id)
+{
+    const Clip *clip = find(id);
+    if (!clip)
+        return;
+    const QString ending = clip->image.isEmpty() ? QStringLiteral("txt") : QMimeDatabase().mimeTypeForName(clip->type).preferredSuffix();
+    const QString name = (clip->image.isEmpty() ? tr("Copied text") : tr("Copied picture")) + u'.' + (ending.isEmpty() ? QStringLiteral("png") : ending);
+    auto *dialog = new QFileDialog(nullptr, tr("Save as a file"), QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) + u'/' + name);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setAcceptMode(QFileDialog::AcceptSave);
+    connect(dialog, &QFileDialog::fileSelected, this, [this, id](const QString &file) { write(id, file); });
+    openDialog(dialog);
 }
 
 void Clips::clear()

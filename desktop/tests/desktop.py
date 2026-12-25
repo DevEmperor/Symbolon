@@ -104,7 +104,7 @@ class Player(Service):
     """A media player (MPRIS). Remembers what it was told to do."""
 
     PATH = "/org/mpris/MediaPlayer2"
-    XML = """<interface name="org.mpris.MediaPlayer2"><property name="Identity" type="s" access="read"/></interface>
+    XML = """<interface name="org.mpris.MediaPlayer2"><property name="Identity" type="s" access="read"/><property name="CanRaise" type="b" access="read"/><method name="Raise"/></interface>
     <interface name="org.mpris.MediaPlayer2.Player">
         <method name="PlayPause"/><method name="Play"/><method name="Pause"/><method name="Next"/><method name="Previous"/><method name="Stop"/>
         <method name="SetPosition"><arg type="o"/><arg type="x"/></method>
@@ -118,18 +118,20 @@ class Player(Service):
         <signal name="Seeked"><arg type="x"/></signal>
     </interface>"""
 
-    def __init__(self, name, identity, title="Something", artist=("Somebody",), art="", length=60_000_000, playing=True):
+    def __init__(self, name, identity, title="Something", artist=("Somebody",), art="", length=60_000_000, playing=True, url=""):
         self.calls = []
         data = {"mpris:trackid": GLib.Variant("o", "/track/1"), "xesam:title": GLib.Variant("s", title),
                 "xesam:artist": GLib.Variant("as", list(artist)), "mpris:length": GLib.Variant("x", length)}
         if art:
             data["mpris:artUrl"] = GLib.Variant("s", art)
-        self.properties = {"Identity": identity, "PlaybackStatus": "Playing" if playing else "Paused", "Metadata": data, "Position": 0,
+        if url:
+            data["xesam:url"] = GLib.Variant("s", url)
+        self.properties = {"Identity": identity, "CanRaise": True, "PlaybackStatus": "Playing" if playing else "Paused", "Metadata": data, "Position": 0,
                            "CanGoNext": True, "CanGoPrevious": False, "CanSeek": True}
         super().__init__("org.mpris.MediaPlayer2." + name)
 
     def __getattr__(self, name):
-        if name in ("PlayPause", "Play", "Pause", "Next", "Previous", "Stop"):
+        if name in ("PlayPause", "Play", "Pause", "Next", "Previous", "Stop", "Raise"):
             return lambda: self.calls.append(name)
         raise AttributeError(name)
 

@@ -49,6 +49,11 @@ Item {
             if (phone.notifications.list.length > 0)
                 act("Dismiss all notifications", "close", "clear", () => phone.notifications.dismissAll())
         }
+        if (phone && (there || phone.apart !== ""))
+            act(there ? "Disconnect " + name : "Connect " + name, there ? "unlink" : "link", "connection separate off on", () => app.setApart(phone.id, there))
+        act(power.planned.action === undefined ? "Sleep timer" : "Change the sleep timer", "clock", "shut down later music pause lock night minutes", () => app.page = "overview/timer")
+        if (settings.clipHistory)
+            act(clips.paused ? "Remember copied things again" : "Remember no copied things for an hour", clips.paused ? "play" : "pause", "clipboard pause history private", () => clips.pause(clips.paused ? 0 : 60))
         for (const other of app.phones)
             if (other !== phone)
                 list.push({ text: "Switch to " + other.name, kind: "Phone", icon: "phone", words: "device", run: () => app.current = other })
@@ -62,15 +67,34 @@ Item {
                 list.push({ text: "Theme " + theme.name, kind: "Look", icon: "palette", words: "colours", run: () => settings.theme = theme.id })
         for (const command of settings.commands)
             list.push({ text: command.name, kind: "Deck", icon: command.icon ?? "terminal", words: command.command ?? "", run: () => commands.start(command.id) })
+        if (there)
+            for (const one of phone.apps.list)
+                list.push({ text: one.name, kind: "App", icon: "grid", words: "open start", run: () => phone.apps.openNamed(one.id) })
         return list
     }
+    // People are looked up on the phone while one types
+    readonly property bool reaches: there && (phone.can.sms === "yes" || phone.can.calls === "yes")
+    readonly property var people: {
+        const list = []
+        if (reaches && field.text.trim().length > 1)
+            for (const person of phone.messages.contacts.slice(0, 30)) {
+                const words = person.number.replace(/\s/g, "") + " " + (person.kind ?? "")
+                if (phone.can.sms === "yes")
+                    list.push({ text: "Write to " + person.name, who: person.name, kind: person.kind || "Contact", icon: "message", words: words, run: () => { app.page = "messages"; phone.messages.write(person.number, person.name) } })
+                if (phone.can.calls === "yes")
+                    list.push({ text: "Call " + person.name, who: person.name, kind: person.kind || "Contact", icon: "call", words: words, run: () => phone.calls.dial(person.number, person.name) })
+            }
+        return list
+    }
+    Timer { id: lookUp; interval: 160; onTriggered: if (finder.reaches && field.text.trim().length > 1) finder.phone.messages.searchContacts(field.text.trim()) }
+    Component.onCompleted: if (there) phone.apps.look()
     readonly property var found: {
         const words = field.text.toLowerCase().split(/\s+/).filter(w => w.length > 0)
         if (words.length === 0)
             return all.slice(0, 40)
         const rated = []
-        for (const entry of all) {
-            const text = entry.text.toLowerCase(), more = (entry.words + " " + entry.kind).toLowerCase()
+        for (const entry of all.concat(people)) {
+            const text = (entry.who ?? entry.text).toLowerCase(), more = (entry.words + " " + entry.kind).toLowerCase()
             let points = 0
             for (const word of words) {
                 const at = text.indexOf(word)
@@ -125,7 +149,7 @@ Item {
             height: 54
             leftPadding: 52
             rightPadding: 20
-            placeholderText: "Search pages, actions and the deck"
+            placeholderText: finder.reaches ? "Search pages, actions, apps and contacts" : "Search pages, actions and the deck"
             placeholderTextColor: Theme.textFaint
             color: Theme.text
             selectionColor: Theme.accentStrong
@@ -136,7 +160,7 @@ Item {
                 Icon { x: 20; anchors.verticalCenter: parent.verticalCenter; iconName: "search"; size: 19 }
                 Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.border }
             }
-            onTextChanged: list.currentIndex = 0
+            onTextChanged: { list.currentIndex = 0; lookUp.restart() }
             onAccepted: finder.run(finder.found[list.currentIndex])
             Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
             Keys.onEscapePressed: finder.closed()

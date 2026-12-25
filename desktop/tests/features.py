@@ -31,7 +31,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "dolphin_alone", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share", "updates"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share", "updates", "apart", "timer", "clipboard", "app_menu", "command_line", "deck_pictures", "settings_copy"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -143,6 +143,10 @@ def notifications(pc, phone, desktop):
     notes.dismiss(note)
     expect(phone.wait("notification-dismiss", key="1")[0], "closing it here closes it there")
     expect(until(lambda: pc.read("notifications", "list") == []), "and it leaves the list")
+    phone.say("notification", key="sys", title="System", text="Update", launch=False, **dict(base, package="android"))
+    expect(until(lambda: pc.read("notifications", "list")) and pc.read("notifications", "list")[0]["package"] == "", "what comes from Android itself has no app to open")
+    phone.say("notification-gone", key="sys")
+    until(lambda: pc.read("notifications", "list") == [])
 
     phone.say("notification", key="2", title="Bank", text="Your code is 482 913.", **base)
     note = until(lambda: notes.find("Bank"))
@@ -1120,6 +1124,13 @@ def phone_media(pc, phone, desktop):
         expect(phone.wait("phone-media-action", action=action)[0], f"{method} reaches the phone")
     mpris(name, "SetPosition", GLib.Variant("(ox)", (data["mpris:trackid"], 120_000_000)))
     expect(phone.wait("phone-media-action", action="position", value=120_000)[0], "jumping to another place")
+    # two in a row, before the phone has answered
+    mpris(name, "Seek", GLib.Variant("(x)", (10_000_000,)))
+    mpris(name, "Seek", GLib.Variant("(x)", (10_000_000,)))
+    jumps = [(phone.wait("phone-media-action", action="position")[0] or {}).get("value", 0) for _ in range(2)]
+    expect(130_000 <= jumps[0] < 133_000 and 140_000 <= jumps[1] < 145_000, f"several jumps add up {jumps}")
+    mpris(name, "Seek", GLib.Variant("(x)", (-900_000_000,)))
+    expect(phone.wait("phone-media-action", action="position", value=0)[0], "but never go beyond the beginning")
     expect(not any(p["name"] == "Test phone" for p in ((phone.wait("players", 0.5)[0] or {}).get("players") or [])), "the phone does not get itself as a player")
     phone.say("phone-media")
     expect(until(lambda: not names()), "nothing playing, no player")
@@ -1153,12 +1164,20 @@ def players(pc, phone, desktop):
     expect(until(lambda: music.calls == ["PlayPause", "Next"]), "buttons of the phone")
     phone.say("player", id="music", action="position", value=90_000)
     expect(until(lambda: music.calls[-1] == ("SetPosition", "/track/1", 90_000_000)), "and jumping")
+    phone.say("player", id="music", action="skip", value=-10_000)
+    phone.say("player", id="music", action="skip", value=10_000)
+    expect(found[0]["skip"] and until(lambda: music.calls[-2:] == [("Seek", -10_000_000), ("Seek", 10_000_000)]), f"10 seconds back and forward {music.calls}")
     phone.say("player", id="nothing", action="next")
     music.change(PlaybackStatus="Paused")
     video.change(PlaybackStatus="Playing")
     expect(listed(lambda p: len(p) == 2 and p[0]["title"] == "Film" and p[0]["playing"] and not p[1]["playing"]), "changes arrive")
     video.leave()
     expect(listed(lambda p: len(p) == 1), "a player that ends disappears")
+    film = Player("film", "Film", title="", artist=[], url="http://127.0.0.1:4000/secret/Movies/On%20the%20beach.mp4")
+    found = listed(lambda p: len(p) == 2)
+    expect(found and found[0]["title"] == "On the beach" and "url" not in found[0], "a video without a title has the name of its file, and an address of this PC stays here")
+    film.leave()
+    listed(lambda p: len(p) == 1)
 
     late = Phone(phone.identity)
     body = late.wait("players")[0]
@@ -2825,7 +2844,8 @@ def terminal_commands(pc, phone, desktop):
     code, text = pc.command("run", "no-such-program")
     expect(code == 127 and "No such file" in text and not phone.wait("pc-notification", 0.3)[0], "nothing about a typing mistake")
     expect(pc.command("run")[0] == 2 and "Which command" in pc.command("run")[1], "run alone explains itself")
-    process = subprocess.Popen([pc.program, "run", "sleep", "20"], env=pc.env, start_new_session=True)
+    # whoever runs these checks in the background has a shell that ignores Ctrl+C, and that is inherited
+    process = subprocess.Popen([pc.program, "run", "sleep", "20"], env=pc.env, start_new_session=True, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
     time.sleep(0.5)
     os.killpg(process.pid, signal.SIGINT)
     expect(process.wait(3) == 130 and not phone.wait("pc-notification", 0.3)[0], "Ctrl+C ends it quietly")
@@ -3481,7 +3501,7 @@ def app_windows(pc, phone, desktop):
     pc.call("apps", "open", "a/.A")
     film_ = next_()
     asked = film_.request
-    expect(asked["kind"] == "app" and asked["app"] == "a/.A" and asked["density"] == 160 and asked["width"] > 200 and asked["height"] > asked["width"] and "sound" not in asked, f"the phone hears how large it is: {asked}")
+    expect(asked["kind"] == "app" and asked["app"] == "a/.A" and asked["density"] == 160 and asked["width"] > 200 and asked["height"] > asked["width"] and asked["sound"] is True, f"the phone hears how large it is: {asked}")
     expect(window("name") == "Älpler" and window("state") == "asking" and window("icon").startswith("data:"), "the window has its name and its picture")
     film_.agree()
     size = (asked["width"] // 16 * 16, asked["height"] // 16 * 16)
@@ -3504,7 +3524,7 @@ def app_windows(pc, phone, desktop):
     expect(until(lambda: changes(film_)) and changes(film_)[-1]["density"] == 184, "larger letters")
     pc.call("window", "enlarge", 0)
     expect(until(lambda: changes(film_)[-1]["density"] == 160), "and as usual again")
-    expect(pc.read("settings", "appWindows") == {"a/.A": {"width": 600, "height": 448, "zoom": 1}}, "it is kept for the next time")
+    expect(pc.read("settings", "appWindows") == {"a/.A": {"width": 600, "height": 448, "zoom": 1, "above": False}}, "it is kept for the next time")
 
     # --- several, and the end
     pc.call("apps", "open", "a/.A")
@@ -4199,6 +4219,287 @@ def updates(pc, phone, desktop):
 def releases_of(pc):
     import releases
     return pc.releases if hasattr(pc, "releases") else releases.Releases(pc.folder)
+
+
+def apart(pc, phone, desktop):
+    mine = lambda name: pc.read("phone", name)
+    number = mine("id")
+    expect(mine("connected") and mine("absence") == "Connected" and mine("advice") == "", "the phone is there")
+
+    # --- disconnected here
+    pc.call("app", "setApart", number, True)
+    expect(until(lambda: not mine("connected")) and mine("apart") == "here" and mine("absence") == "Disconnected", "somebody disconnects it on the PC")
+    expect("on this PC" in mine("advice"), f"and it says where: {mine('advice')}")
+    again = Phone(phone.identity)
+    expect(again.wait("apart")[0] and again.wait("over")[0] and not mine("connected"), "the phone is told, and does not get in")
+    pc.process.terminate()
+    pc.process.wait(8)
+    pc.start()
+    until(lambda: pc.command("status")[0] == 0)
+    expect(mine("apart") == "here", "it stays so after a new start")
+    pc.call("app", "setApart", number, False)
+    expect(mine("apart") == "" and mine("absence") == "Searching", "connected again by hand")
+    phone = Phone(phone.identity)
+    expect(phone.wait("hello")[0] and until(lambda: mine("connected")), "it comes back")
+
+    # --- disconnected there
+    phone.say("apart")
+    phone.close()
+    expect(until(lambda: mine("apart") == "there") and mine("absence") == "Disconnected" and "on the phone" in mine("advice"), "disconnected on the phone")
+    code, words = pc.command("connect")[:2]
+    expect(code == 1 and "Connect it there again" in words, "the command line says where to connect it")
+    phone = Phone(phone.identity)
+    phone.wait("hello")
+    expect(until(lambda: mine("connected")) and mine("apart") == "", "and back again")
+
+    # --- it saves power
+    phone.say("battery", level=40, charging=False, saving=True)
+    until(lambda: mine("saving"))
+    phone.close()
+    expect(until(lambda: "saves power" in mine("advice")), "a phone that saves power has a reason to be away")
+    phone = Phone(phone.identity)
+    phone.wait("hello")
+
+    # --- a name of its own here
+    phone.say("hello", name="Galaxy", model="A55")
+    expect(until(lambda: mine("name") == "Galaxy"), "it is called what it is called on the phone")
+    pc.call("app", "callPhone", number, "  My   phone ")
+    expect(mine("name") == "My phone" and mine("ownName") == "Galaxy", "or what it is called here")
+    phone.say("hello", name="Galaxy 2", model="A55")
+    expect(until(lambda: mine("ownName") == "Galaxy 2") and mine("name") == "My phone", "which another name on the phone does not change")
+    pc.call("app", "callPhone", number, "")
+    expect(mine("name") == "Galaxy 2", "nothing means the one of the phone again")
+
+
+def timer(pc, phone, desktop):
+    notes = desktop.notifications
+    music = Player("music", "Music")
+    plan = lambda: pc.read("power", "planned")
+    status = lambda: phone.wait("pc-status", 1)[0] or {}
+    expect(pc.read("power", "plannable") == ["pause", "lock", "screen-off", "sleep", "shutdown"], "what can be done later")
+    until(lambda: status().get("plans"))
+    # a minute lasts 0.6 seconds here
+    pc.call("power", "plan", "lock", 1)
+    expect(plan().get("action") == "lock" and until(lambda: status().get("plan") == "lock"), "the phone sees it as well")
+    expect(pc.noted("power lock") and until(lambda: plan() == {}), "the PC is locked when the time is over")
+    pc.call("power", "plan", "sleep", 1)
+    note = until(lambda: notes.find("goes to sleep in a minute"))
+    expect(note and labels(note) == {"cancel": "Cancel", "later": "15 minutes more"}, "sleep is announced")
+    notes.press(note, "cancel")
+    expect(until(lambda: plan() == {}) and not pc.noted("power sleep", 0.8), "and can be cancelled")
+    phone.say("pc-power", action="pause", minutes=1)
+    expect(until(lambda: plan().get("action") == "pause"), "the phone sets it, too")
+    expect(until(lambda: "Pause" in music.calls) and until(lambda: plan() == {}), "the music pauses")
+    phone.say("pc-power", action="shutdown", minutes=5)
+    until(lambda: plan().get("action") == "shutdown")
+    phone.say("pc-power", action="", minutes=0)
+    expect(until(lambda: plan() == {}), "and ends it")
+    pc.command("test-set", "allowPower", "false")
+    phone.say("pc-power", action="shutdown", minutes=1)
+    expect(not pc.noted("power shutdown", 0.9), "not what the phone may not do")
+
+    # --- the player behind the cover
+    pc.call("players", "raise")
+    expect(until(lambda: "Raise" in music.calls), f"a click on the cover fetches the player {pc.read('players', 'now')} {music.calls}")
+
+    # --- a rule at a time of day
+    pc.call("rules", "save", "", {"when": "time", "amount": 22 * 60 + 30, "days": "67", "act": "lock"})
+    count = lambda: sum("power lock" in line for line in pc.lines())
+    before = count()
+    for day, minute in ((5, 1350), (6, 1349), (7, 1351)):
+        pc.call("rules", "minuteBegins", day, minute)
+    expect(count() == before, "not on other days, and not at another time")
+    pc.call("rules", "minuteBegins", 6, 1350)
+    expect(until(lambda: count() == before + 1), "Saturday at half past ten in the evening")
+
+
+def clipboard(pc, phone, desktop):
+    clips = lambda: pc.read("clips", "list")
+    for i, text in enumerate(("First words", "https://example.org", "A much longer text\nwith two lines")):
+        phone.say("clipboard", text=text)
+        until(lambda: len(clips()) == i + 1)
+    expect([c["text"][:5] for c in clips()] == ["A muc", "https", "First"], "the latest first")
+
+    # --- changed and saved
+    long = clips()[0]
+    pc.call("clips", "change", long["id"], "Another text")
+    expect(until(lambda: clips()[0]["text"] == "Another text") and len(clips()) == 3 and clips()[0]["from"] == long["from"], "a text can be changed")
+    pc.call("clips", "copy", clips()[2]["id"])
+    expect(pc.noted("copy text/plain First words"), "and an older one copied")
+
+    # --- a pause
+    expect(pc.read("clips", "paused") == "", "everything is kept")
+    pc.call("clips", "pause", 60)
+    expect(pc.read("clips", "paused").startswith("Nothing is remembered until"), f"for an hour nothing is: {pc.read('clips', 'paused')}")
+    before = len(clips())
+    phone.say("clipboard", text="a secret")
+    expect(pc.noted("copy text/plain a secret") and len(clips()) == before and "a secret" not in open(pc.folder + "/settings.json").read(), "it still arrives, but is not kept")
+    pc.call("clips", "pause", 0)
+    expect(pc.read("clips", "paused") == "", "and on")
+    phone.say("clipboard", text="kept again")
+    expect(until(lambda: clips()[0]["text"] == "kept again"), "and kept again")
+    pc.call("clips", "pause", -1)
+    expect(pc.read("clips", "paused") != "", "until somebody ends it")
+    pc.command("test-shot", "clipboard", pc.folder + "/c.png", "1080", "720")
+    pc.command("test-set", "clipPausedUntil", "1000")
+    expect(until(lambda: pc.read("clips", "paused") == ""), "an end that has passed ends it as well")
+
+    # --- by a shortcut
+    expect(pc.command("clips")[0] == 0 and until(lambda: pc.read("app", "page") == "clipboard/pick"), "the shortcut opens it for choosing")
+    expect(pc.command("clips")[0] == 0 and until(lambda: pc.read("app", "page") != "clipboard/pick" or not pc.read("main", "visible")), "and closes it")
+
+
+def app_menu(pc, phone, desktop):
+    phone.say("can", helper="yes", windows="yes")
+    app = "org.chat/.Main$One#10"
+    phone.say("apps", apps=[{"id": app, "name": "Älpler; \\ Chat", "own": True}, {"id": "b/.B", "name": "Zebra", "own": True}])
+    until(lambda: pc.read("apps", "loaded"))
+    entries = lambda: sorted(glob.glob(pc.folder + "/menu/*.desktop"))
+    put = lambda which, name, on=True: pc.call("app", "putInMenu", None, which, name, on)  # with the phone that is chosen
+
+    opened = []
+    phone.streams += [lambda stream: opened.append(Film(stream)) for _ in range(3)]
+    expect(pc.command("app", "zeb")[0] == 0 and until(lambda: opened), "an app is opened by the beginning of its name")
+    expect(opened[0].request["app"] == "b/.B", "the right one")
+    expect(pc.command("app", "org.chat")[0] == 0 and until(lambda: len(opened) == 2) and opened[1].request["app"] == app, "or by its package")
+    notes = desktop.notifications
+    pc.command("app", "nothing like this")
+    expect(until(lambda: notes.find("There is no app called nothing like this")), "one that is not there is not opened")
+
+    # --- from a notification
+    base = {"app": "Chat", "time": int(time.time() * 1000), "clearable": True}
+    phone.say("notification", PNG, key="1", package="b", title="Anna", text="Hello", **base)
+    note = until(lambda: notes.find("Anna"))
+    expect(note and labels(note).get("default") == "Open", "a click on a notification opens something")
+    before = len(opened)
+    until(lambda: pc.read("window", "app") is not None)
+    pc.call("app", "closeApp", None)
+    phone.say("can", helper="none", windows="yes")
+    until(lambda: pc.read("helper", "state") == "none")
+    notes.press(note, "default")
+    expect(until(lambda: pc.read("app", "page") == "notifications"), "without the helper, the page with all of them")
+
+    # --- in the menu
+    expect(put(app, "Älpler; \\ Chat") and len(entries()) == 1, "an app gets an entry in the menu of the desktop")
+    text = open(entries()[0]).read()
+    host = (re.search(r"--phone (\S+) ", text) or ["", f"nothing in {text}"])[1]
+    expect("Name=Älpler; \\\\ Chat\n" in text and re.search(r'Exec=\S+ --phone \S+ app "org\.chat/\.Main\\\\\$One#10"\n', text), f"that starts it: {text}")
+    if shutil.which("desktop-file-validate"):
+        done = subprocess.run(["desktop-file-validate", entries()[0]], capture_output=True, text=True)
+        expect(done.returncode == 0, f"and is written as the desktop wants it {done.stdout}")
+    expect(host in os.path.basename(entries()[0]), "it is known by the phone")
+    put("b/.B", "Zebra")
+    put("../../evil", "Evil")
+    expect(len(entries()) == 2, "strange names get no entry")
+    put("b/.B", "Zebra", False)
+    expect(len(entries()) == 1, "it goes again")
+    pc.call("app", "forget", pc.read("phone", "id"))
+    expect(until(lambda: entries() == []), "and all of them go with the phone")
+
+
+def command_line(pc, phone, desktop):
+    phone.say("battery", level=55, charging=True)
+    phone.say("signal", network="LTE", bars=3)
+    state = lambda: json.loads(pc.command("status", "json")[1])
+    expect(until(lambda: state()[0].get("battery") == 55), "the status as JSON")
+    expect(state()[0]["connected"] is True and state()[0]["charging"] is True and state()[0]["network"] == "LTE" and state()[0]["notifications"] == 0, f"with everything in it: {state()}")
+    expect(pc.command("call", "+49", "30", "123")[0] == 0 and phone.wait("dial", number="+49 30 123")[0], "a call")
+    expect(pc.command("sms", "+4930123", "Hello", "you")[0] == 0, "a message")
+    sent = phone.wait("sms-send")[0]
+    expect(sent["to"] == ["+4930123"] and sent["text"] == "Hello you" and sent["sim"] == -1, f"as it was written: {sent}")
+    expect(pc.command("sms", "+4930123")[0] == 2 and pc.command("call")[0] == 2, "something is missing")
+    expect(pc.command("disconnect")[0] == 0 and until(lambda: state()[0]["connected"] is False), "disconnected")
+    expect(pc.command("call", "123")[0] == 1, "nothing goes to a phone that is away")
+    expect(pc.command("connect")[0] == 0 and pc.read("phone", "apart") == "", "connected again")
+
+    # --- pages of the side bar, and the buttons of the first page
+    pc.call("settings", "set", "hiddenPages", ["terminal", "camera"])
+    pc.call("settings", "set", "quickActions", ["lock", "timer", "ring"])
+    phone = Phone(phone.identity)
+    phone.wait("hello")
+    for name in ("overview", "overview/timer", "terminal", "camera", "settings/look", "settings/program", "settings/program/news", "clipboard/pick"):
+        code, text = pc.command("test-shot", name, pc.folder + "/x.png", "1080", "760")
+        expect(code == 0, f"{name} {text}".strip())
+    versions = pc.read("updater", "able") is not None and re.findall(r"^## (\S+)", open(os.path.join(os.path.dirname(KDE), "../../CHANGELOG.md")).read(), re.M)
+    expect(versions, "the versions are written down")
+
+
+def deck_pictures(pc, phone, desktop):
+    from PIL import Image
+    Image.new("RGB", (300, 200), (200, 30, 30)).save(pc.folder + "/photo.jpg")
+    Image.new("RGBA", (64, 32), (0, 0, 255, 128)).save(pc.folder + "/sign.png")
+    open(pc.folder + "/rubbish.png", "w").write("nothing")
+    kept = lambda: sorted(glob.glob(pc.folder + "/deck/*.png"))
+    pc.command("test-call", "commands", "addPicture", json.dumps("file://" + pc.folder + "/photo.jpg"))
+    expect(len(kept()) == 1 and Image.open(kept()[0]).size == (144, 144) and Image.open(kept()[0]).getpixel((0, 0))[3] == 0 and Image.open(kept()[0]).getpixel((72, 72))[:3] != (0, 0, 0), "a photo becomes a square with round corners")
+    photo = os.path.basename(kept()[0])[:-4]
+    pc.command("test-call", "commands", "addPicture", json.dumps("file://" + pc.folder + "/sign.png"))
+    sign = next(os.path.basename(p)[:-4] for p in kept() if photo not in p)
+    expect(Image.open(f"{pc.folder}/deck/{sign}.png").size == (144, 72), "a sign keeps its shape")
+    pc.command("test-call", "commands", "addPicture", json.dumps("file://" + pc.folder + "/rubbish.png"))
+    expect(len(kept()) == 2, "what is no picture is not taken")
+    while phone.wait("commands", 0.2)[0]:
+        pass
+    pc.call("commands", "save", "", {"name": "Film", "kind": "do", "command": "play-pause", "icon": "play", "picture": photo})
+    button = phone.wait("commands")[0]["commands"][0]
+    expect(button["picture"] == photo and button["icon"] == "play", "the phone hears which picture it is")
+    phone.say("deck-pictures", names=[photo, "../../settings", "0" * 32])
+    body, data = phone.wait("deck-picture")
+    expect(body and body["name"] == photo and data == open(f"{pc.folder}/deck/{photo}.png", "rb").read(), "and gets it")
+    expect(not phone.wait("deck-picture", 0.4)[0], "but nothing else")
+    code, text = pc.command("test-shot", "commands", pc.folder + "/x.png", "1080", "700")
+    expect(code == 0, "the page shows it " + text)
+
+    # --- a copy of the settings takes it along
+    pc.command("test-call", "settingscopy", "saveTo", json.dumps(pc.folder + "/copy.json"))
+    copy = json.load(open(pc.folder + "/copy.json"))
+    expect(list(copy["pictures"]) == [photo] and copy["settings"]["commands"][0]["name"] == "Film", "a copy of the settings has the picture in it")
+    pc.process.terminate()
+    pc.process.wait(8)
+    pc.start()
+    until(lambda: pc.command("status")[0] == 0)
+    expect([os.path.basename(p)[:-4] for p in kept()] == [photo], "a picture that no button has goes with the next start")
+
+
+def settings_copy(pc, phone, desktop):
+    path = pc.folder + "/copy.json"
+    say = lambda: (pc.read("settingscopy", "news"), pc.read("settingscopy", "failed"))
+    pc.command("test-set", "theme", "forest")
+    pc.command("test-set", "fullBattery", "true")
+    pc.call("settings", "set", "quietUntil", 4102444800000)
+    pc.call("rules", "save", "", {"when": "away", "amount": 5, "act": "lock"})
+    pc.call("commands", "save", "", {"name": "List", "kind": "command", "command": "ls"})
+    pc.call("settingscopy", "saveTo", path)
+    copy = json.load(open(path))
+    expect(say() == ("Saved as copy.json", False) and copy["symbolon"] == "settings", f"saved: {say()}")
+    expect({"theme", "fullBattery", "rules", "commands"} <= copy["settings"].keys() and "quietUntil" not in copy["settings"], f"what was changed is in it: {list(copy['settings'])}")
+    key = json.load(open(pc.folder + "/devices.json"))
+    expect(all(d.get("key", "?") not in open(path).read() for d in (key.get("devices") or key if isinstance(key, (dict, list)) else []) if isinstance(d, dict)), "the keys of the phones are not")
+
+    pc.command("test-set", "theme", "clay")
+    pc.command("test-set", "lowBattery", "false")
+    pc.call("commands", "remove", pc.read("settings", "commands")[0]["id"])
+    pc.call("rules", "remove", pc.read("rules", "list")[0]["id"])
+    until(lambda: pc.read("settings", "commands") == [])
+    while phone.wait("commands", 0.2)[0]:
+        pass
+    pc.call("settingscopy", "loadFrom", path)
+    expect(pc.read("settings", "theme") == "forest" and pc.read("settings", "lowBattery") is True, "everything is as it was, also what was at its usual value")
+    expect([c["name"] for c in pc.read("settings", "commands")] == ["List"] and len(pc.read("rules", "list")) == 1, "with the deck and the rules")
+    expect([c["name"] for c in (phone.wait("commands")[0] or {"commands": []})["commands"]] == ["List"], "and the phone hears of it")
+    expect(pc.read("settings", "quietUntil") == 4102444800000, "what is only about this moment stays")
+    for content in ("rubbish", "[]", '{"symbolon": "other", "settings": {}}', '{"symbolon": "settings"}'):
+        open(path, "w").write(content)
+        pc.call("settingscopy", "loadFrom", path)
+        expect(say()[1] is True and pc.read("settings", "theme") == "forest", f"{content[:20]} changes nothing")
+    outside = pc.folder + "/evil.png"
+    open(outside, "wb").write(PNG)
+    open(path, "w").write(json.dumps({"symbolon": "settings", "settings": {"theme": 3, "commands": "x", "unknown": 1, "lowBatteryAt": {"a": 1}}, "pictures": {"../evil": "AAAA"}}))
+    pc.call("settingscopy", "loadFrom", path)
+    expect(pc.read("settings", "commands") == [] and pc.read("settings", "lowBatteryAt") == 15, f"values of the wrong kind are left out {pc.read('settings', 'commands')} {pc.read('settings', 'lowBatteryAt')}")
+    expect(os.path.exists(outside) and not glob.glob(pc.folder + "/deck/*"), "and a strange name touches no other file")
+    pc.call("settingscopy", "loadFrom", "/nowhere")
+    expect("could not be read" in say()[0], "a file that is not there")
 
 
 def main():

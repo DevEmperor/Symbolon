@@ -14,7 +14,8 @@ namespace symbolon {
 
 class Players : public QObject {
     Q_OBJECT
-    // The one that plays, for the window: id, name, title, artist, playing, next, previous and cover. Empty without music.
+    // The one that plays, for the window: id, name, title, artist, playing, next, previous, cover, and raise if its window can
+    // be fetched. Empty without music.
     Q_PROPERTY(QVariantMap now READ now NOTIFY nowChanged)
 public:
     Players(const Services &services, Phones *phones, QObject *parent = nullptr);
@@ -27,6 +28,8 @@ public:
     QVariantMap now() const { return m_now; }
     // play-pause, next, previous
     Q_INVOKABLE void act(const QString &action);
+    // Brings the window of that player to the front
+    Q_INVOKABLE void raise();
 
 signals:
     void nowChanged();
@@ -42,6 +45,8 @@ private:
         QString owner;      // :1.42
         uint process = 0;
         QString name;
+        bool canRaise = false;
+        QString program;    // the name of its .desktop file
         QVariantMap values;
         QVariantMap metadata;
         qint64 position = 0;  // ms, at the time of `since`
@@ -52,6 +57,7 @@ private:
     void appeared(const QString &service);
     void take(Player &player, const QVariantMap &values);
     void askPosition(const QString &service);
+    void askSoon(const QString &service);  // after a jump
     QList<const Player *> worthShowing() const;  // the one that plays first
     void updateNow();
     void tell(Phone *phone = nullptr);

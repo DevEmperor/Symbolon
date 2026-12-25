@@ -24,7 +24,7 @@ Item {
             anchors.fill: parent
             points: sidebar.phone.seam
             closed: sidebar.phone.connected
-            searching: !closed
+            searching: !closed && sidebar.phone.apart.length === 0
             split: sidebar.narrow ? 0.5 : 0.27
             swing: 5
             corner: 12
@@ -61,7 +61,7 @@ Item {
                     Row {
                         spacing: 6
                         Text {
-                            text: !sidebar.phone.connected ? "Searching" : app.paused ? "Mouse paused" : sidebar.phone.battery >= 0 ? sidebar.phone.battery + "%" : "Connected"
+                            text: !sidebar.phone.connected ? sidebar.phone.absence : app.paused ? "Mouse paused" : sidebar.phone.battery >= 0 ? sidebar.phone.battery + "%" : "Connected"
                             color: app.paused && sidebar.phone.connected ? Theme.warning : Theme.textDim
                             font.pixelSize: 13
                         }
@@ -95,8 +95,18 @@ Item {
                     onTriggered: app.current = modelData
                 }
             }
+            PopupLine {}
+            PopupItem {
+                readonly property bool apart: sidebar.phone.apart === "here"
+                visible: apart || sidebar.phone.connected
+                text: apart ? "Connect" : "Disconnect"
+                iconName: apart ? "link" : "unlink"
+                onTriggered: app.setApart(sidebar.phone.id, !apart)
+            }
             PopupItem { text: "Pair a phone"; iconName: "plus"; onTriggered: app.openPairing() }
+            PopupItem { text: "Paired phones"; iconName: "settings"; onTriggered: app.page = "settings/phones" }
         }
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: phoneMenu.popup(header, 0, header.height + 4) }
     }
 
     AbstractButton {
@@ -139,8 +149,9 @@ Item {
     Flickable {
         id: middle
         // in a low window the entries move together a little, so that all of them can be seen
-        readonly property real entry: Math.max(28, Math.min(38, (height - 3 * gap - 16 * 2) / 13))
-        readonly property real gap: height < 520 ? 4 : 10
+        readonly property int most: Places.shown.reduce((sum, group) => sum + group.length, 0)
+        readonly property real entry: Math.max(28, Math.min(38, (height - (Places.shown.length - 1) * (gap + 2) - most * 2) / most))
+        readonly property real gap: height < 560 ? 4 : 10
         anchors { left: parent.left; right: parent.right; top: searchButton.bottom; topMargin: 10; bottom: last.top; bottomMargin: 6 }
         contentHeight: entries.height
         clip: true
@@ -150,23 +161,38 @@ Item {
             x: 10
             width: parent.width - 20
             spacing: 2
-            NavItem { page: "overview"; text: "Home"; iconName: "home"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "notifications"; text: "Notifications"; iconName: "bell"; count: sidebar.phone.notifications.list.length; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "messages"; text: "Messages"; iconName: "message"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "calls"; text: "Calls"; iconName: "call"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            Item { width: 1; height: middle.gap }
-            NavItem { page: "photos"; text: "Photos"; iconName: "photos"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "files"; text: "Files"; iconName: "folder"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "clipboard"; text: "Clipboard"; iconName: "clipboard"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "notes"; text: "Notes"; iconName: "note"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "share"; text: "Share"; iconName: "qr"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            Item { width: 1; height: middle.gap }
-            NavItem { page: "control"; text: "Screen"; iconName: "phone"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "apps"; text: "Apps"; iconName: "grid"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            NavItem { page: "camera"; text: "Camera"; iconName: "webcam"; narrow: sidebar.narrow; implicitHeight: middle.entry }
-            Item { width: 1; height: middle.gap }
-            NavItem { page: "commands"; text: "Deck"; iconName: "deck"; narrow: sidebar.narrow; implicitHeight: middle.entry }
+            Repeater {
+                model: Places.shown
+                Column {
+                    id: group
+                    required property var modelData
+                    required property int index
+                    width: parent.width
+                    topPadding: index > 0 ? middle.gap : 0
+                    spacing: 2
+                    Repeater {
+                        model: group.modelData
+                        NavItem {
+                            id: place
+                            required property var modelData
+                            page: modelData.page
+                            text: modelData.text
+                            iconName: modelData.icon
+                            count: page === "notifications" ? sidebar.phone.notifications.list.length : 0
+                            narrow: sidebar.narrow
+                            implicitHeight: middle.entry
+                            TapHandler { acceptedButtons: Qt.RightButton; onTapped: { placeMenu.place = place.modelData; placeMenu.popup() } }
+                        }
+                    }
+                }
+            }
         }
+    }
+    PopupMenu {
+        id: placeMenu
+        property var place: ({})
+        PopupItem { visible: placeMenu.place.fixed !== true; text: "Hide " + (placeMenu.place.text ?? "") + " in this list"; iconName: "eye-off"; onTriggered: { settings.setListed("hiddenPages", placeMenu.place.page, true); if (Places.active(placeMenu.place.page)) app.page = "overview" } }
+        PopupItem { text: "Choose the pages"; iconName: "settings"; onTriggered: app.page = "settings/look" }
     }
     NavItem {
         id: last

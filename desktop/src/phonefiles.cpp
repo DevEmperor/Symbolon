@@ -1,18 +1,20 @@
 #include "phonefiles.h"
 
 #include "dav.h"
+#include "dialogs.h"
 #include "dolphin.h"
+#include "programs.h"
 #include "texts.h"
 #include "transfers.h"
 
 #include <QCollator>
 #include <QCoreApplication>
 #include <QDir>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QMimeDatabase>
 #include <QPointer>
+#include <QProcess>
 #include <QQuickTextureFactory>
 #include <QStandardPaths>
 #include <QStorageInfo>
@@ -344,12 +346,51 @@ void PhoneFiles::fetchTo(const QStringList &paths)
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::Directory);
     connect(dialog, &QFileDialog::fileSelected, this, [this, paths](const QString &folder) { get(paths, folder, false); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 void PhoneFiles::openFile(const QString &path)
 {
     borrow(path, [](const QString &copy) { openWithDesktop(QUrl::fromLocalFile(copy)); });
+}
+
+void PhoneFiles::play(const QString &path)
+{
+    const QString kind = QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension).name();
+    if ((!kind.startsWith(QLatin1String("video/")) && !kind.startsWith(QLatin1String("audio/"))) || !m_phone->connected())
+        return openFile(path);
+    work([this, disk = m_disk, path, kind] {
+        // the server knows the storage by its name, not by where Android keeps it
+        QString served;
+        for (const QJsonValue root : disk->ask(question("roots", {}))[QStringLiteral("entries")].toArray()) {
+            if (const QString place = root[QStringLiteral("path")].toString(); path.startsWith(place + u'/'))
+                served = root[QStringLiteral("name")].toString() + path.sliced(place.size());
+        }
+        QMetaObject::invokeMethod(this, [this, path, kind, served] {
+            QUrl address = served.isEmpty() ? QUrl() : serve(served);
+            if (!address.isValid())
+                return openFile(path);
+            address.setScheme(QStringLiteral("http"));
+            address.setPath(address.path().chopped(1));
+            if (m_services.dryRun)
+                return m_services.note(QStringLiteral("play ") + address.toString(QUrl::FullyEncoded));
+            // the player that the desktop has for it, if it takes addresses
+            auto *asked = new QProcess(this);
+            connect(asked, &QProcess::errorOccurred, this, [this, asked, path](QProcess::ProcessError error) {
+                if (error != QProcess::FailedToStart)
+                    return;  // it ends as well
+                asked->deleteLater();
+                openFile(path);
+            });
+            connect(asked, &QProcess::finished, this, [this, asked, path, address] {
+                asked->deleteLater();
+                const QStringList words = programCommand(QString::fromUtf8(asked->readAllStandardOutput()).trimmed(), address);
+                if (words.isEmpty() || !QProcess::startDetached(words.first(), words.sliced(1), QDir::homePath()))
+                    openFile(path);
+            });
+            asked->start(QStringLiteral("xdg-mime"), {QStringLiteral("query"), QStringLiteral("default"), kind});
+        });
+    });
 }
 
 void PhoneFiles::borrow(const QString &path, std::function<void(const QString &)> done)
@@ -425,7 +466,7 @@ void PhoneFiles::chooseUpload()
     dialog->setFileMode(QFileDialog::ExistingFiles);
     // the folder may be another one by the time the files are chosen
     connect(dialog, &QFileDialog::accepted, this, [this, dialog, folder = m_path] { uploadInto(dialog->selectedUrls(), folder); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 QUrl PhoneFiles::serve(const QString &path)

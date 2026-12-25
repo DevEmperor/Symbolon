@@ -94,6 +94,7 @@ int main(int argc, char *argv[])
     Options options;
     QCommandLineParser parser;
     options.addTo(parser);
+    QString appWanted;
 
     {
         // Commands for the running program need no window system and answer at once.
@@ -109,14 +110,19 @@ int main(int argc, char *argv[])
         if (!parser.positionalArguments().isEmpty()) {
             QString answer;
             const int code = symbolon::Remote::ask(parser.positionalArguments(), parser.value(options.phone), answer);
-            if (code < 0)
-                answer = QStringLiteral("Symbolon is not running.\n");
-            std::fputs(qPrintable(answer), code == 0 ? stdout : stderr);
-            // the menu of a file manager shows no output
             const QString command = parser.positionalArguments().first();
-            if (code != 0 && !isatty(STDERR_FILENO) && (command == QLatin1String("send") || command == QLatin1String("open") || command == QLatin1String("share")))
-                notify(answer.trimmed());
-            return code < 0 ? 1 : code;
+            // an app of the phone in the menu of the desktop starts this program as well
+            appWanted = command == QLatin1String("app") ? parser.positionalArguments().mid(1).join(u' ') : QString();
+            if (code >= 0 || appWanted.isEmpty()) {
+                if (code < 0)
+                    answer = QStringLiteral("Symbolon is not running.\n");
+                std::fputs(qPrintable(answer), code == 0 ? stdout : stderr);
+                // the menu of a file manager shows no output
+                static const QStringList fromMenus{QStringLiteral("send"), QStringLiteral("open"), QStringLiteral("share"), QStringLiteral("app")};
+                if (code != 0 && !isatty(STDERR_FILENO) && fromMenus.contains(command))
+                    notify(answer.trimmed());
+                return code < 0 ? 1 : code;
+            }
         }
         if (parser.isSet(options.after))
             symbolon::Installation::waitFor(parser.value(options.after).toLongLong());
@@ -154,7 +160,7 @@ int main(int argc, char *argv[])
     setup.storePath = parser.value(options.store);
     setup.logPath = parser.value(options.log);
     setup.port = static_cast<quint16>(parser.value(options.port).toUInt());
-    setup.background = parser.isSet(options.background);
+    setup.background = parser.isSet(options.background) || !appWanted.isEmpty();
     setup.acceptAll = parser.isSet(options.accept);
 
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -164,9 +170,12 @@ int main(int argc, char *argv[])
     }
 
     symbolon::App app(setup);
-    bus.registerObject(QStringLiteral("/"), new symbolon::Remote(&app), QDBusConnection::ExportAllSlots);
+    auto *remote = new symbolon::Remote(&app);
+    bus.registerObject(QStringLiteral("/"), remote, QDBusConnection::ExportAllSlots);
     quitOnSignals(application);
     symbolon::Installation::outlast();
     app.begin();
+    if (QString answer; !appWanted.isEmpty())
+        remote->command({QStringLiteral("app"), appWanted}, parser.value(options.phone), {}, answer);
     return QApplication::exec();
 }

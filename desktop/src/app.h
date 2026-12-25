@@ -40,6 +40,7 @@ class Quiet;
 class Players;
 class Power;
 class Rules;
+class SettingsCopy;
 class Share;
 class ShellDesks;
 class Sound;
@@ -70,6 +71,7 @@ class App : public QObject {
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString address READ address NOTIFY changed)
     Q_PROPERTY(bool trayAtTop READ trayAtTop CONSTANT)
+    Q_PROPERTY(bool canKeepAbove READ canKeepAbove CONSTANT)
     Q_PROPERTY(QString usualFolder READ usualFolder CONSTANT)
     Q_PROPERTY(bool dolphin READ dolphin CONSTANT)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -127,6 +129,10 @@ public:
     Q_INVOKABLE void closePairing();
     Q_INVOKABLE void answerPairing(bool accept);
     Q_INVOKABLE void forget(const QString &id);
+    // Disconnects a phone until it is connected again by hand, here or after a restart.
+    Q_INVOKABLE void setApart(const QString &id, bool apart);
+    // What the phone is called on this PC. Empty: as it calls itself.
+    Q_INVOKABLE void callPhone(const QString &id, const QString &name);
     Q_INVOKABLE void windowClosed();
     // The screen of the current phone in a window of its own, and back into the main window, or away.
     Q_INVOKABLE void openMirror();
@@ -134,6 +140,14 @@ public:
     // An app of a phone in a window of its own.
     void openApp(Phone *phone, const QString &id, const QString &name, const QString &icon);
     Q_INVOKABLE void closeApp(QObject *cast);
+    // The same by its name or id, as soon as the phone is connected.
+    void openAppSoon(Phone *phone, const QString &what);
+    // An app in the application menu of this PC.
+    Q_INVOKABLE bool inMenu(symbolon::Phone *phone, const QString &app) const;
+    Q_INVOKABLE void putInMenu(symbolon::Phone *phone, const QString &app, const QString &name, bool on);
+    // In front of all other windows. Not every desktop lets a program do that.
+    Q_INVOKABLE void keepAbove(QObject *window, bool on);
+    bool canKeepAbove() const;
     // The question that leads to the helper which the phone needs for that.
     Q_INVOKABLE void askForHelper(symbolon::Phone *phone);
     // The small panel next to the tray, or where the mouse has clicked on it.
@@ -148,7 +162,7 @@ public:
     Q_INVOKABLE void chooseDownloadFolder();
     // Takes the program out of the menus and away from this PC, and ends it. See installation.h
     Q_INVOKABLE void leave();
-    // "Last connected on 3 December 2026"
+    // "Last connected at 14:05", on another day "Last connected on 3 December", with the year if it was another one
     Q_INVOKABLE QString lastSeen(const QString &id) const;
     // Tests only: a picture of the window.
     QString shoot(const QString &page, const QString &file, int width, int height);
@@ -161,6 +175,7 @@ public slots:
     void showWindow();
     void fetchWindow();   // the user wants it now: also in front of other programs
     void toggleWindow();  // closes it if it is the one in use
+    void pickClip();      // the history of the clipboard, where Enter copies and closes the window again
     void showPage(const QString &page);
 
 signals:
@@ -222,6 +237,7 @@ private:
     std::unique_ptr<Dolphin> m_dolphin;
     Installation *m_installation = nullptr;
     Updater *m_updater = nullptr;
+    SettingsCopy *m_settingsCopy = nullptr;
     std::mutex m_folderMutex;
     QString m_downloadFolder;  // for the threads that receive files
     std::atomic<bool> m_allowBrowsing = false;

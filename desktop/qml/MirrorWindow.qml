@@ -21,6 +21,11 @@ Window {
     minimumWidth: 240
     minimumHeight: 240
     onClosing: app.closeMirror(false)
+    // the desktop knows the window only once it is there
+    property bool raised: false
+    onActiveChanged: if (active && !raised) { raised = true; if (settings.mirrorAbove) app.keepAbove(window, true) }
+    readonly property bool above: settings.mirrorAbove
+    onAboveChanged: if (raised) app.keepAbove(window, above)
 
     // as long as is comfortable. The buttons are next to a phone that stands, and below one that lies
     function fit() {

@@ -11,7 +11,8 @@
 namespace symbolon {
 
 namespace {
-const QString kId = QStringLiteral("id"), kOn = QStringLiteral("on"), kWhen = QStringLiteral("when"), kAmount = QStringLiteral("amount"), kAct = QStringLiteral("act"), kValue = QStringLiteral("value");
+const QString kId = QStringLiteral("id"), kOn = QStringLiteral("on"), kWhen = QStringLiteral("when"), kAmount = QStringLiteral("amount"), kAct = QStringLiteral("act"), kValue = QStringLiteral("value"),
+              kDays = QStringLiteral("days");
 
 // A connection that breaks off for a moment is not a phone that comes home.
 constexpr qint64 kShortest = 60'000;
@@ -33,6 +34,42 @@ Rules::Rules(const Services &services, Phones *phones, std::function<void(const 
     connect(phones, &Phones::disconnected, this, &Rules::gone);
     connect(phones, &Phones::received, this, &Rules::received);
     connect(phones, &Phones::removed, this, [this](Phone *phone) { m_states.remove(phone->hexId()); });
+    connect(services.settings, &Settings::changed, this, [this](const QString &key) {
+        if (key == QLatin1String("rules"))
+            emit changed();
+    });
+    m_clock.setSingleShot(true);
+    connect(&m_clock, &QTimer::timeout, this, &Rules::lookAtClock);
+    connect(this, &Rules::changed, this, &Rules::lookAtClock);
+    lookAtClock();
+}
+
+void Rules::lookAtClock()
+{
+    const bool wanted = std::ranges::any_of(stored(), [](const QVariant &value) { return value.toMap()[kWhen] == QLatin1String("time") && value.toMap()[kOn].toBool(); });
+    if (!wanted) {
+        m_clock.stop();
+        m_minute = {};
+        return;
+    }
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime minute(now.date(), QTime(now.time().hour(), now.time().minute()));
+    // set before the rules run, because they come back here
+    const QDateTime before = std::exchange(m_minute, minute);
+    m_clock.start(60'000 - now.time().second() * 1000 - now.time().msec() + 200);
+    // the minute in which a rule was written does not count, and neither does what the PC has slept through
+    if (before.isValid() && before < minute && before.secsTo(minute) <= 180) {
+        for (QDateTime at = before.addSecs(60); at <= minute; at = at.addSecs(60))
+            minuteBegins(at.date().dayOfWeek(), at.time().hour() * 60 + at.time().minute());
+    }
+}
+
+void Rules::minuteBegins(int day, int minute)
+{
+    when(QStringLiteral("time"), nullptr, [day, minute](const QVariantMap &rule) {
+        const QString days = rule[kDays].toString();
+        return rule[kAmount].toInt() == minute && (days.isEmpty() || days.contains(QString::number(day)));
+    });
 }
 
 QVariantList Rules::list() const
@@ -50,7 +87,6 @@ QVariantList Rules::list() const
 void Rules::store(const QVariantList &rules)
 {
     m_services.settings->set(QStringLiteral("rules"), rules);
-    emit changed();
 }
 
 void Rules::save(const QString &id, const QVariantMap &rule)
@@ -58,7 +94,7 @@ void Rules::save(const QString &id, const QVariantMap &rule)
     QVariantList rules = stored();
     const qsizetype at = indexOf(rules, id);
     QVariantMap kept;
-    for (const char *key : {"when", "amount", "app", "words", "act", "value"})
+    for (const char *key : {"when", "amount", "days", "app", "words", "act", "value"})
         kept[QLatin1String(key)] = rule.value(QLatin1String(key));
     kept[kOn] = true;
     kept[kId] = at >= 0 ? id : QString::number(QRandomGenerator::system()->generate(), 16);

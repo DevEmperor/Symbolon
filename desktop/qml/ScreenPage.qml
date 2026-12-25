@@ -108,6 +108,14 @@ Item {
                             checked: settings.mirrorSound
                             onToggled: settings.mirrorSound = checked
                         }
+                        Toggle {
+                            visible: page.phone.can.dark === "yes"
+                            width: parent.width
+                            text: "Keep the phone dark"
+                            detail: "Its own screen is off while it is shown here"
+                            checked: settings.mirrorDark
+                            onToggled: settings.mirrorDark = checked
+                        }
                     }
 
                     Column {

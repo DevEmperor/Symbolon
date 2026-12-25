@@ -39,6 +39,7 @@ public:
     struct Around {
         std::function<bool()> busy;  // something would be interrupted
         std::function<void()> restart;
+        std::function<void()> showNews;  // what has changed in this version
     };
 
     Updater(const Services &services, Around around, QObject *parent = nullptr);
@@ -58,6 +59,8 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void restart();  // now, whatever is going on
     Q_INVOKABLE void openPage();
+    // What was new in this version and the ones before, maps with version, date and notes, the latest first
+    Q_INVOKABLE QVariantList history() const;
 
     // The file with the news: {"signed": text, "signature": base64}. Nothing comes out if the signature is not that of the key (PEM),
     // or if there is nothing for `system` in it.

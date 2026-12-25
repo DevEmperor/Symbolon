@@ -1,5 +1,6 @@
 #include "gallery.h"
 
+#include "dialogs.h"
 #include "notifier.h"
 #include "phonefiles.h"
 #include "texts.h"
@@ -10,7 +11,6 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QImage>
 #include <QJsonArray>
@@ -393,7 +393,7 @@ void Gallery::chooseBackupFolder()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::Directory);
     connect(dialog, &QFileDialog::fileSelected, this, [this](const QString &folder) { setBackup(QStringLiteral("folder"), folder); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 void Gallery::showBackupFolder() const { openWithDesktop(QUrl::fromLocalFile(backupFolder())); }

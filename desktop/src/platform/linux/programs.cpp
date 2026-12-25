@@ -96,7 +96,7 @@ QVariantList installedPrograms()
     return list;
 }
 
-QStringList programCommand(const QString &id)
+QStringList programCommand(const QString &id, const QUrl &address)
 {
     QString found;
     each([&](const QString &there, const QString &path) {
@@ -107,13 +107,19 @@ QStringList programCommand(const QString &id)
     if (found.isEmpty())
         return {};
     QStringList words;
+    bool given = address.isEmpty();
     for (QString word : QProcess::splitCommand(readEntry(found).value(QStringLiteral("Exec")))) {
-        // places for files and icons; nothing is given to the program here
-        if (word.size() == 2 && word[0] == QLatin1Char('%') && word[1] != QLatin1Char('%'))
+        // places for files, addresses and icons
+        if (word.size() == 2 && word[0] == QLatin1Char('%') && word[1] != QLatin1Char('%')) {
+            if (!given && word[1].toLower() == QLatin1Char('u')) {
+                words.append(address.toString(QUrl::FullyEncoded));
+                given = true;
+            }
             continue;
+        }
         words.append(word.replace(QLatin1String("%%"), QLatin1String("%")));
     }
-    return words;
+    return given ? words : QStringList();
 }
 
 }  // namespace symbolon

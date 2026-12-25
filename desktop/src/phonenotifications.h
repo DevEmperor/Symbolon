@@ -11,7 +11,7 @@ namespace symbolon {
 
 class PhoneNotifications : public Feature {
     Q_OBJECT
-    // Maps with key, app, title, text, time, clearable, reply, actions, icon and code; the newest first
+    // Maps with key, app, package (if the app can be opened), title, text, time, clearable, reply, actions, icon and code; the newest first
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     // What is gone from the phone: id, app, title, text, day, clock, icon and code. Kept as long as this program runs
     Q_PROPERTY(QVariantList earlier READ earlier NOTIFY changed)
@@ -46,6 +46,7 @@ private:
     void renew();
     void arrived(const Message &message);
     void popUp(const Message &message, const Entry &entry);
+    void open(const QString &package);
     void gone(const QString &key);
     void keep(const Entry &entry);
     void lives(const Message &message);

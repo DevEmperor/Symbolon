@@ -7,6 +7,7 @@
 
 #include <QHash>
 #include <QSet>
+#include <QUrl>
 
 class QProcess;
 
@@ -26,9 +27,19 @@ public:
     Commands(const Services &services, Phones *phones, Deed deed, QObject *parent = nullptr);
     ~Commands() override;
 
-    // name, kind, command (the value of its kind), steps, ask, icon, hue, page (if there is no such page, it belongs to the
-    // first one). An empty id adds a button.
+    // name, kind, command (the value of its kind), steps, ask, icon, picture (of the user, instead of the icon), hue, page (if there
+    // is no such page, it belongs to the first one). An empty id adds a button.
     Q_INVOKABLE void save(const QString &id, const QVariantMap &entry);
+    // Asks for a file. pictureChosen() has the name of the small copy that is kept.
+    Q_INVOKABLE void choosePicture();
+    // Returns that name, or nothing if there is no picture in the file.
+    Q_INVOKABLE QString addPicture(const QUrl &file);
+    Q_INVOKABLE QUrl pictureUrl(const QString &name) const;
+    // For a copy of the settings, by name
+    QHash<QString, QByteArray> pictures() const;
+    void addPictures(const QHash<QString, QByteArray> &pictures);
+    // The settings have been replaced
+    void renew();
     Q_INVOKABLE void remove(const QString &id);
     // To this page, in front of the button `before` or at its end.
     Q_INVOKABLE void put(const QString &id, const QString &page, const QString &before);
@@ -52,9 +63,13 @@ public:
 signals:
     void hereChanged();
     void litChanged();
+    void pictureChosen(const QString &name);
 
 private:
     QVariantList list() const;
+    QString pictureFolder() const;
+    QByteArray picture(const QString &name) const;
+    QString keepPicture(const QByteArray &png) const;
     void keep(const QVariantList &list);
     void tell(Phone *phone);
     void tellAll();

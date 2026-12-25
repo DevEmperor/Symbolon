@@ -50,6 +50,8 @@ public:
     Transfer *fetchInto(const QStringList &paths, const QString &folder);
     // Opens a copy with the program for it.
     Q_INVOKABLE void openFile(const QString &path);
+    // A video or music begins at once, while the player still fetches the rest. Anything else is opened as above.
+    Q_INVOKABLE void play(const QString &path);
     // Fetches a copy that is thrown away after a day, and hands over where it lies.
     void borrow(const QString &path, std::function<void(const QString &)> done);
     Q_INVOKABLE void chooseUpload();

@@ -27,7 +27,19 @@ Item {
 
     onThereChanged: if (there) phone.photos.loadLatest()
     onPhoneChanged: if (there) phone.photos.loadLatest()
-    Component.onCompleted: if (there) phone.photos.loadLatest()
+    Component.onCompleted: {
+        if (there)
+            phone.photos.loadLatest()
+        askForTime()
+    }
+    // the search leads here as well
+    readonly property bool timing: app.page === "overview/timer"
+    onTimingChanged: askForTime()
+    function askForTime() {
+        if (timing)
+            timer.open()
+    }
+    SleepTimer { id: timer; onClosed: if (page.timing) app.page = "overview" }
 
     Flickable {
         id: flick
@@ -54,7 +66,7 @@ Item {
                 height: width < 620 && !(music.visible && clip.visible) ? 172 : 196
                 points: page.phone.seam
                 closed: page.there
-                searching: !page.there
+                searching: !page.there && page.phone.apart.length === 0
                 progress: page.phone.transfers.running ? page.phone.transfers.progress : -1
 
                 // this PC
@@ -65,7 +77,7 @@ Item {
                         spacing: 9
                         Icon { anchors.verticalCenter: parent.verticalCenter; iconName: "monitor"; size: 20; color: Theme.pcMark }
                         Text {
-                            width: Math.min(implicitWidth, hero.middle - 80)
+                            width: Math.min(implicitWidth, hero.middle - (wait.visible ? 116 : 80))
                             text: app.pcName
                             textFormat: Text.PlainText
                             color: Theme.text
@@ -80,11 +92,20 @@ Item {
                         readonly property bool seen: guest.watching || guest.listening || guest.looking
                         anchors { left: parent.left; right: unseen.visible ? unseen.left : parent.right; rightMargin: unseen.visible ? 6 : 0; top: pcTitle.bottom; topMargin: 4 }
                         text: guest.looking ? page.phone.name + " sees the camera of this PC" : guest.watching ? page.phone.name + " sees this screen" : seen ? page.phone.name + " plays the sound of this PC"
-                            : !page.there ? "Searching" : app.paused ? "Connected, but mouse and keyboard are paused" : "Connected"
+                            : !page.there ? page.phone.absence : app.paused ? "Connected, but mouse and keyboard are paused" : "Connected"
                         textFormat: Text.PlainText
                         color: seen || page.there && app.paused ? Theme.warning : Theme.textDim
                         font.pixelSize: 13
                         elide: Text.ElideRight
+                    }
+                    IconButton {
+                        id: wait
+                        visible: hero.width > 640
+                        anchors { right: parent.right; verticalCenter: pcTitle.verticalCenter }
+                        iconName: "clock"
+                        tint: power.planned.action !== undefined ? Theme.accent : "transparent"
+                        tip: "Sleep timer of this PC"
+                        onClicked: timer.open()
                     }
                     IconButton {
                         id: unseen
@@ -109,11 +130,23 @@ Item {
                             placeholder: Theme.pcTile
                             source: players.now.cover ?? ""
                         }
+                        // a click on what plays fetches the program it plays in
+                        MouseArea {
+                            id: fetch
+                            anchors { left: parent.left; right: pcPlay.left; top: parent.top; bottom: parent.bottom }
+                            enabled: players.now.raise ?? false
+                            hoverEnabled: true
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Show " + (players.now.name ?? "")
+                            onClicked: players.raise()
+                            Tip { text: "Show " + (players.now.name ?? ""); wanted: fetch.containsMouse && fetch.enabled }
+                        }
                         Column {
                             anchors { left: pcCover.visible ? pcCover.right : parent.left; leftMargin: pcCover.visible ? 12 : 0; right: pcPlay.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                             spacing: 1
                             Text { width: parent.width; text: players.now.title || players.now.name || ""; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; elide: Text.ElideRight }
-                            Text { width: parent.width; text: players.now.artist || players.now.name || ""; textFormat: Text.PlainText; color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
+                            Text { width: parent.width; text: players.now.artist || (players.now.title && players.now.name) || ""; visible: text.length > 0; textFormat: Text.PlainText; color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
                         }
                         Row {
                             id: pcPlay
@@ -189,7 +222,7 @@ Item {
                         }
                         Text {
                             width: parent.width
-                            text: page.there ? (page.phone.network.length > 0 ? page.phone.network : "Connected") : "Searching"
+                            text: page.there ? (page.phone.network.length > 0 ? page.phone.network : "Connected") : page.phone.apart === "there" ? "Disconnected on the phone" : page.phone.absence
                             textFormat: Text.PlainText
                             color: Theme.textDim
                             font.pixelSize: 13
@@ -232,10 +265,19 @@ Item {
                             }
                         }
                     }
+                    TextButton {
+                        visible: page.phone.apart === "here"
+                        anchors { left: drawn.right; leftMargin: 18; bottom: parent.bottom }
+                        text: "Connect"
+                        iconName: "link"
+                        onClicked: app.setApart(page.phone.id, false)
+                    }
                     Text {
-                        visible: !page.there
+                        visible: !page.there && page.phone.apart !== "here"
                         anchors { left: drawn.right; leftMargin: 18; right: parent.right; bottom: parent.bottom }
-                        text: "It connects by itself as soon as it is in the same Wi-Fi"
+                        text: page.phone.advice || "It connects by itself as soon as it is in the same Wi-Fi"
+                        maximumLineCount: 6
+                        elide: Text.ElideRight
                         color: Theme.textDim
                         font.pixelSize: 13
                         wrapMode: Text.WordWrap
@@ -253,6 +295,32 @@ Item {
                 UpdateLine { id: news; x: 16; y: 12; width: parent.width - 32; height: implicitHeight }
             }
 
+            // --- what this PC does by itself after a while --------------------------------------------------
+            Rectangle {
+                id: planned
+                visible: power.planned.action !== undefined
+                width: parent.width
+                height: 58
+                radius: Theme.radiusCard
+                color: Theme.card
+                readonly property string time: visible ? new Date(power.planned.at).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) : ""
+                Icon { id: hourglass; anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }  iconName: "clock"; size: 19; color: Theme.accent }
+                Text {
+                    anchors { left: hourglass.right; leftMargin: 16; right: ends.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    text: ({ pause: "The music pauses at ", "screen-off": "The screen goes dark at ", lock: "This PC locks at ", sleep: "This PC goes to sleep at ", shutdown: "This PC shuts down at " }[power.planned.action] ?? "") + planned.time
+                    color: Theme.text
+                    font { pixelSize: 14; weight: Font.Medium }
+                    elide: Text.ElideRight
+                }
+                Row {
+                    id: ends
+                    anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    spacing: 4
+                    TextButton { visible: planned.width > 520; implicitHeight: 34; flat: true; text: "15 minutes more"; onClicked: power.plan(power.planned.action, Math.ceil((power.planned.at - Date.now()) / 60000) + 15) }
+                    TextButton { implicitHeight: 34; text: "Cancel"; onClicked: power.plan(power.planned.action, 0) }
+                }
+            }
+
             // --- a call --------------------------------------------------------------------------------------
             CallCard {
                 visible: page.call.state.length > 0
@@ -265,12 +333,26 @@ Item {
                 id: quick
                 width: parent.width
                 spacing: 8
-                readonly property var actions: [
-                    { text: "Send files", icon: "send", away: settings.waitFor != 0, run: () => page.phone.transfers.chooseFiles() },
-                    { text: "Show screen", icon: "phone", run: () => app.page = "control" },
-                    { text: "Photos", icon: "photos", run: () => app.page = "photos" },
-                    { text: page.phone.ringing ? "Stop ringing" : "Ring phone", icon: "bell", run: () => page.phone.ring(!page.phone.ringing) }
+                readonly property var known: [
+                    { id: "send", text: "Send files", icon: "send", away: settings.waitFor != 0, run: () => page.phone.transfers.chooseFiles() },
+                    { id: "screen", text: "Show screen", icon: "phone", run: () => app.page = "control" },
+                    { id: "photos", text: "Photos", icon: "photos", run: () => app.page = "photos" },
+                    { id: "ring", text: page.phone.ringing ? "Stop ringing" : "Ring phone", icon: "bell", run: () => page.phone.ring(!page.phone.ringing) },
+                    { id: "clipboard", text: "Send clipboard", icon: "clipboard", away: settings.waitFor != 0, run: () => share.sendClipboard(page.phone) },
+                    { id: "photo", text: "Take a photo", icon: "camera", run: () => { app.page = "photos"; page.phone.transfers.ask("photo") } },
+                    { id: "scan", text: "Scan", icon: "scan", run: () => { app.page = "photos"; page.phone.transfers.ask("scan") } },
+                    { id: "files", text: "Files", icon: "folder", run: () => app.page = "files" },
+                    { id: "messages", text: "Messages", icon: "message", run: () => app.page = "messages" },
+                    { id: "apps", text: "Apps", icon: "grid", run: () => app.page = "apps" },
+                    { id: "camera", text: "Camera", icon: "webcam", run: () => app.page = "camera" },
+                    { id: "notes", text: "Notes", icon: "note", away: true, run: () => app.page = "notes" },
+                    { id: "timer", text: "Sleep timer", icon: "clock", away: true, run: () => timer.open() }
                 ]
+                readonly property int most: 6
+                readonly property var actions: {
+                    const chosen = known.filter(what => settings.quickActions.indexOf(what.id) >= 0).slice(0, most)
+                    return chosen.length > 0 ? chosen : known.slice(0, 4)
+                }
                 Repeater {
                     model: quick.actions.length
                     QuickAction {
@@ -282,15 +364,37 @@ Item {
                         text: what.text
                         iconName: what.icon
                         onClicked: what.run()
-                        TapHandler { enabled: index === 0; acceptedButtons: Qt.RightButton; onTapped: sendMenu.popup() }
+                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: { sendMenu.what = what.id; sendMenu.popup() } }
+                    }
+                }
+            }
+            // which of them are there is chosen together with the cards
+            Flow {
+                visible: page.editing
+                width: parent.width
+                spacing: 8
+                Repeater {
+                    model: page.editing ? quick.known : []
+                    TextButton {
+                        required property var modelData
+                        readonly property bool on: quick.actions.some(what => what.id === modelData.id)
+                        implicitHeight: 34
+                        flat: !on
+                        opacity: on ? 1 : 0.7
+                        enabled: on ? quick.actions.length > 1 : quick.actions.length < quick.most
+                        text: modelData.text
+                        iconName: on ? "check" : modelData.icon
+                        onClicked: settings.quickActions = quick.known.map(what => what.id).filter(id => id === modelData.id ? !on : quick.actions.some(what => what.id === id))
                     }
                 }
             }
 
             PopupMenu {
                 id: sendMenu
-                PopupItem { text: "Send files"; iconName: "send"; onTriggered: page.phone.transfers.chooseFiles() }
-                PopupItem { text: "Send a folder"; iconName: "folder"; onTriggered: page.phone.transfers.chooseFolder() }
+                property string what
+                PopupItem { visible: sendMenu.what === "send"; text: "Send files"; iconName: "send"; onTriggered: page.phone.transfers.chooseFiles() }
+                PopupItem { visible: sendMenu.what === "send"; text: "Send a folder"; iconName: "folder"; onTriggered: page.phone.transfers.chooseFolder() }
+                PopupItem { text: "Choose the buttons"; iconName: "edit"; onTriggered: page.editing = true }
             }
 
             // --- the cards -----------------------------------------------------------------------------------
@@ -430,10 +534,11 @@ Item {
                     }
                 }
                 TextButton {
-                    visible: page.editing && (settings.homeOrder.length > 0 || page.hidden.length > 0)
+                    visible: page.editing && (settings.homeOrder.length > 0 || page.hidden.length > 0 || settings.quickActions.length > 0)
                     flat: true
                     text: "As in the beginning"
                     onClicked: {
+                        settings.quickActions = []
                         settings.homeOrder = []
                         settings.homeHidden = []
                     }
@@ -442,7 +547,7 @@ Item {
                     flat: !page.editing
                     emphasized: page.editing
                     iconName: page.editing ? "check" : "edit"
-                    text: page.editing ? "Done" : "Arrange cards"
+                    text: page.editing ? "Done" : "Arrange this page"
                     onClicked: page.editing = !page.editing
                 }
             }
@@ -548,11 +653,18 @@ Item {
                     Text { width: parent.width; text: card.media.artist.length ? card.media.artist : "Playing on the phone"; textFormat: Text.PlainText; color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
                 }
                 Row {
+                    id: keys
+                    // five buttons need 220
+                    readonly property bool all: parent.width - 96 - 8 >= 220
+                    readonly property bool tracks: all || !card.media.lengthy
+                    readonly property bool skips: card.media.canSeek && (all || card.media.lengthy)
                     anchors { left: cover.right; leftMargin: 8; bottom: parent.bottom; bottomMargin: -2 }
                     spacing: 4
-                    IconButton { implicitWidth: 40; implicitHeight: 40; iconName: "previous"; iconSize: 20; tip: "Previous"; enabled: card.media.canPrevious; opacity: enabled ? 1 : 0.35; onClicked: card.media.act("previous", 0) }
+                    IconButton { visible: keys.tracks; implicitWidth: 40; implicitHeight: 40; iconName: "previous"; iconSize: 20; tip: "Previous"; enabled: card.media.canPrevious; opacity: enabled ? 1 : 0.35; onClicked: card.media.act("previous", 0) }
+                    IconButton { visible: keys.skips; implicitWidth: 40; implicitHeight: 40; iconName: "back-10"; iconSize: 24; tip: "10 seconds back"; onClicked: { card.media.skip(-10000); line.look() } }
                     IconButton { implicitWidth: 44; implicitHeight: 40; filled: true; iconName: card.media.playing ? "pause" : "play"; iconSize: 21; tip: card.media.playing ? "Pause" : "Play"; onClicked: card.media.act("play-pause", 0) }
-                    IconButton { implicitWidth: 40; implicitHeight: 40; iconName: "next"; iconSize: 20; tip: "Next"; enabled: card.media.canNext; opacity: enabled ? 1 : 0.35; onClicked: card.media.act("next", 0) }
+                    IconButton { visible: keys.skips; implicitWidth: 40; implicitHeight: 40; iconName: "forward-10"; iconSize: 24; tip: "10 seconds forward"; onClicked: { card.media.skip(10000); line.look() } }
+                    IconButton { visible: keys.tracks; implicitWidth: 40; implicitHeight: 40; iconName: "next"; iconSize: 20; tip: "Next"; enabled: card.media.canNext; opacity: enabled ? 1 : 0.35; onClicked: card.media.act("next", 0) }
                 }
             }
             Rectangle {
@@ -573,8 +685,9 @@ Item {
                         repeat: true
                         triggeredOnStart: true
                         running: card.media.active && page.visible
-                        onTriggered: line.now = card.media.length > 0 ? card.media.where() / card.media.length : 0
+                        onTriggered: line.look()
                     }
+                    function look() { now = card.media.length > 0 ? card.media.where() / card.media.length : 0 }
                 }
             }
         }
@@ -698,7 +811,7 @@ Item {
                             Rectangle { anchors.fill: parent; radius: parent.radius; color: deckKey.pressed ? Theme.surfacePressed : deckKey.hovered ? Theme.surface : "transparent" }
                         }
                         contentItem: Item {
-                            Icon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 12 } iconName: deckKey.modelData.icon ?? "command"; size: 21; color: deckKey.lit ? Theme.penPlate(deckKey.hue) : Theme.pen(deckKey.hue) }
+                            DeckSign { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: deckKey.modelData.picture ? 9 : 12 } entry: deckKey.modelData; size: deckKey.modelData.picture ? 27 : 21; color: deckKey.lit ? Theme.penPlate(deckKey.hue) : Theme.pen(deckKey.hue) }
                             Text {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 6; bottomMargin: 9 }
                                 text: deckKey.modelData.name

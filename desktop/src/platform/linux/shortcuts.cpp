@@ -51,17 +51,19 @@ const auto kComponent = QStringLiteral("org.kde.kglobalaccel.Component");
 const auto kProgram = QStringLiteral("net.devemperor.Symbolon");
 constexpr uint kPresent = 2, kNoLoading = 4;  // it is in use now, and what KDE has kept does not count
 
-const QStringList kNames{QStringLiteral("panel"), QStringLiteral("window")};
+const QStringList kNames{QStringLiteral("panel"), QStringLiteral("window"), QStringLiteral("clipboard")};
 
 QStringList action(const QString &name)
 {
-    return {kProgram, name, QStringLiteral("Symbolon"), name == QLatin1String("panel") ? QStringLiteral("Open the small panel") : QStringLiteral("Open the window")};
+    return {kProgram, name, QStringLiteral("Symbolon"), name == QLatin1String("panel") ? QStringLiteral("Open the small panel") : name == QLatin1String("window") ? QStringLiteral("Open the window")
+                                                                                                                                 : QStringLiteral("Choose from the clipboard history")};
 }
 
 QString taken(const QString &name, const QKeySequence &keys)
 {
     const QString called = keys.toString(QKeySequence::NativeText);
-    return name == QLatin1String("panel") ? Shortcuts::tr("%1 already opens the small panel").arg(called) : Shortcuts::tr("%1 already opens the window").arg(called);
+    return (name == QLatin1String("panel") ? Shortcuts::tr("%1 already opens the small panel") : name == QLatin1String("window") ? Shortcuts::tr("%1 already opens the window")
+                                                                                                 : Shortcuts::tr("%1 already opens the clipboard history")).arg(called);
 }
 
 QDBusMessage ask(const QString &method, const QVariantList &arguments)

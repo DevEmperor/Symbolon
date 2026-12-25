@@ -60,19 +60,6 @@ QList<Entry> entries()
             {manager + QStringLiteral("nautilus-symbolon.py"), data() + QStringLiteral("/nautilus-python/extensions/symbolon.py")}};
 }
 
-// The program in the command of a menu entry. Quotes are only for paths that need them, not every file manager knows them.
-QString quoted(const QString &path)
-{
-    static const QString special = QStringLiteral(" \t\"'\\><~|&;$*?#()`");
-    if (std::ranges::none_of(path, [](QChar c) { return special.contains(c); }))
-        return path;
-    QString text = path;
-    for (const char c : {'\\', '"', '`', '$'})
-        text.replace(QLatin1Char(c), QStringLiteral("\\") + QLatin1Char(c));
-    // and a backslash is one of the special characters of these files as well
-    return u'"' + text.replace(u'\\', QStringLiteral("\\\\")) + u'"';
-}
-
 bool isImage(const QString &path)
 {
     QFile file(path);
@@ -192,6 +179,19 @@ void Installation::handOver(const QStringList &arguments)
 
 QString Installation::program() { return image.isEmpty() ? QCoreApplication::applicationFilePath() : image; }
 bool Installation::portable() { return !image.isEmpty(); }
+
+// Quotes are only for paths that need them, not every file manager knows them.
+QString Installation::quoted(const QString &path)
+{
+    static const QString special = QStringLiteral(" \t\"'\\><~|&;$*?#()`");
+    if (std::ranges::none_of(path, [](QChar c) { return special.contains(c); }))
+        return path;
+    QString text = path;
+    for (const char c : {'\\', '"', '`', '$'})
+        text.replace(QLatin1Char(c), QStringLiteral("\\") + QLatin1Char(c));
+    // and a backslash is one of the special characters of these files as well
+    return u'"' + text.replace(u'\\', QStringLiteral("\\\\")) + u'"';
+}
 
 QString Installation::part(const QString &path)
 {

@@ -26,6 +26,8 @@ class PhoneMedia : public Feature {
     Q_PROPERTY(bool canPrevious READ canPrevious NOTIFY changed)
     Q_PROPERTY(bool canSeek READ canSeek NOTIFY changed)
     Q_PROPERTY(qint64 length READ length NOTIFY changed)  // ms
+    // A film or an episode. Where there is room for three buttons, these are 10 seconds back and forward instead of previous and next.
+    Q_PROPERTY(bool lengthy READ lengthy NOTIFY changed)
 
 public:
     explicit PhoneMedia(Phone *phone);
@@ -42,6 +44,7 @@ public:
     bool canPrevious() const { return flag("previous"); }
     bool canSeek() const { return flag("seek"); }
     qint64 length() const { return m_body[QStringLiteral("length")].toInteger(); }
+    bool lengthy() const { return canSeek() && (length() >= 10 * 60 * 1000 || (!canNext() && !canPrevious())); }
     qint64 position() const;
     Q_INVOKABLE qint64 where() const { return position(); }  // it moves all the time, so there is no signal for it
     int volume() const { return m_body[QStringLiteral("volume")].toInt(-1); }
@@ -49,6 +52,8 @@ public:
 
     // play, pause, play-pause, next, previous, stop, position (ms), volume (percent)
     Q_INVOKABLE void act(const QString &action, qint64 value = 0);
+    // ms from here, back if it is less than 0
+    Q_INVOKABLE void skip(qint64 by) { act(QStringLiteral("position"), std::max<qint64>(0, length() > 0 ? std::min(position() + by, length()) : position() + by)); }
 
     void disconnected() override;
     bool received(const Message &message) override;
@@ -138,7 +143,7 @@ public slots:
     void PlayPause() { m_media->act(QStringLiteral("play-pause")); }
     void Stop() { m_media->act(QStringLiteral("stop")); }
     void Play() { m_media->act(QStringLiteral("play")); }
-    void Seek(qlonglong offset) { m_media->act(QStringLiteral("position"), std::max<qint64>(0, m_media->position() + offset / 1000)); }
+    void Seek(qlonglong offset) { m_media->skip(offset / 1000); }
     void SetPosition(const QDBusObjectPath &, qlonglong position) { m_media->act(QStringLiteral("position"), position / 1000); }
     void OpenUri(const QString &) {}
 

@@ -32,6 +32,8 @@ public:
 
     // The page with all of them is there. When it goes, only the pinned ones keep their pictures.
     Q_INVOKABLE void watch(bool on);
+    // Only their names, for somebody who searches.
+    Q_INVOKABLE void look();
     // Somewhere the pinned ones are shown.
     Q_INVOKABLE void need();
     Q_INVOKABLE void start(const QString &id);
@@ -41,6 +43,8 @@ public:
     Q_INVOKABLE void window(const QString &id);
     // The way that fits: in a window if that is possible, otherwise as show().
     Q_INVOKABLE void open(const QString &id);
+    // The same with its name or its id, also before anybody has looked at the list.
+    Q_INVOKABLE void openNamed(const QString &what);
     Q_INVOKABLE void pin(const QString &id, bool on);
     // "info" or "remove". Both open a page of the phone
     Q_INVOKABLE void act(const QString &id, const QString &what);
@@ -61,6 +65,7 @@ private:
     void arrange();
     void askForIcons();
     void say(const QString &news);
+    void findWanted();
     QString nameOf(const QString &id) const;
 
     bool m_watched = false;
@@ -72,6 +77,7 @@ private:
     QVariantMap m_icons;
     QSet<QString> m_asked;
     QTimer m_iconTimer;   // many come at once
+    QString m_wanted;     // waits for the list, see openNamed()
     QString m_news;
     QTimer m_newsTimer;
 };

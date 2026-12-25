@@ -15,6 +15,7 @@ class AppCast : public PhoneCast {
     Q_PROPERTY(QObject *phone READ phoneObject CONSTANT)
     Q_PROPERTY(QSize first READ first CONSTANT)  // how large the window was the last time, or nothing
     Q_PROPERTY(qreal zoom READ zoom NOTIFY zoomChanged)
+    Q_PROPERTY(bool above READ above WRITE setAbove NOTIFY aboveChanged)  // the window stays in front of the others
 
 public:
     AppCast(Phone *phone, QString app, QString name, QString icon);
@@ -25,6 +26,8 @@ public:
     QObject *phoneObject() const { return m_phone; }
     QSize first() const;
     qreal zoom() const { return m_zoom; }
+    bool above() const { return m_above; }
+    void setAbove(bool above);
 
     // The window has this much room for it, and each of its units has `ratio` pixels. Begins, or changes the display on the phone.
     Q_INVOKABLE void fit(qreal width, qreal height, qreal ratio);
@@ -39,6 +42,7 @@ public:
 
 signals:
     void zoomChanged();
+    void aboveChanged();
 
 protected:
     QVariantMap usual() const override;
@@ -46,6 +50,7 @@ protected:
 private:
     QVariantMap measures() const;
     void apply();
+    void keep();
 
     const QString m_app;
     const QString m_name;
@@ -53,6 +58,7 @@ private:
     QSizeF m_room;
     qreal m_ratio = 1;
     qreal m_zoom = 1;
+    bool m_above = false;
     QTimer m_settle;  // while somebody pulls at the window
 };
 

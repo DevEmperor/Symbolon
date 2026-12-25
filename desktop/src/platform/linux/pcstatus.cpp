@@ -4,6 +4,7 @@
 #include "power.h"
 #include "screensource.h"
 
+#include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
@@ -165,6 +166,12 @@ void PcStatus::send(Phone *phone)
         body[QStringLiteral("width")] = screen->size().width();
         body[QStringLiteral("height")] = screen->size().height();
     }
+    // the clocks of the two need not agree, so it says how long it still takes
+    if (const QVariantMap plan = m_power->planned(); !plan.isEmpty()) {
+        body[QStringLiteral("plan")] = plan[QStringLiteral("action")].toString();
+        body[QStringLiteral("planIn")] = std::max<qint64>(0, plan[QStringLiteral("at")].toLongLong() - QDateTime::currentMSecsSinceEpoch());
+    }
+    body[QStringLiteral("plans")] = m_power->plannable().join(u' ');
     phone->send(QStringLiteral("pc-status"), body);
 }
 

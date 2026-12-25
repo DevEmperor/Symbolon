@@ -100,9 +100,37 @@ void Phone::send(const QString &type, QJsonObject body, const QByteArray &blob)
     m_services.channel->send(m_id, body, blob);
 }
 
+void Phone::setCalledHere(const QString &name)
+{
+    m_calledHere = name;
+    emit changed();
+}
+
+void Phone::setApartHere(bool apart)
+{
+    m_apartHere = apart;
+    emit changed();
+}
+
+QString Phone::absence() const { return m_connected ? tr("Connected") : m_apartHere || m_apartThere ? tr("Disconnected") : tr("Searching"); }
+
+QString Phone::advice() const
+{
+    if (m_connected)
+        return {};
+    if (m_apartHere)
+        return tr("You have disconnected it on this PC");
+    if (m_apartThere)
+        return tr("It was disconnected on the phone. Connect it there again.");
+    if (m_saving)
+        return tr("The phone saves power and takes the network away from apps while its screen is off. In Symbolon on the phone, the page Connection shows how it can stay.");
+    return {};
+}
+
 void Phone::opened(const QString &address)
 {
     m_connected = true;
+    m_apartThere = false;
     m_address = address;
     for (Feature *feature : std::as_const(m_features))
         feature->connected();
@@ -146,9 +174,11 @@ void Phone::receive(const Message &message)
         m_signalBars = message.body[QStringLiteral("bars")].toInt(-1);
     } else if (type == QLatin1String("ringing")) {
         m_ringing = message.body[QStringLiteral("on")].toBool();
+    } else if (type == QLatin1String("apart")) {
+        m_apartThere = true;
     } else if (type == QLatin1String("ping")) {
         const QString text = message.text("text");
-        m_services.notifier->show({.id = QStringLiteral("ping-") + hexId(), .title = m_name, .body = text.isEmpty() ? tr("Hello from your phone") : text});
+        m_services.notifier->show({.id = QStringLiteral("ping-") + hexId(), .title = name(), .body = text.isEmpty() ? tr("Hello from your phone") : text});
         return;
     } else {
         for (Feature *feature : std::as_const(m_features)) {
@@ -164,12 +194,13 @@ void Phone::batteryArrived(const Message &message)
 {
     m_battery = message.body[QStringLiteral("level")].toInt(-1);
     m_charging = message.body[QStringLiteral("charging")].toBool();
+    m_saving = message.body[QStringLiteral("saving")].toBool();
     const QString id = QStringLiteral("battery-") + hexId();
     const int lowAt = m_services.settings->value(QStringLiteral("lowBatteryAt")).toInt();
     const int fullAt = m_services.settings->value(QStringLiteral("fullBatteryAt")).toInt();
     const bool low = m_battery >= 0 && m_battery <= lowAt && !m_charging;
     if (low && !m_warnedAboutBattery && m_services.settings->on("lowBattery")) {
-        m_services.notifier->show({.id = id, .title = tr("%1 needs charging").arg(m_name), .body = tr("%1% left").arg(m_battery), .icon = QStringLiteral("battery-low")});
+        m_services.notifier->show({.id = id, .title = tr("%1 needs charging").arg(name()), .body = tr("%1% left").arg(m_battery), .icon = QStringLiteral("battery-low")});
         m_warnedAboutBattery = true;
     } else if (m_warnedAboutBattery && (m_charging || m_battery > lowAt + 5)) {
         m_services.notifier->close(id);
@@ -177,7 +208,7 @@ void Phone::batteryArrived(const Message &message)
     }
     const bool full = m_charging && m_battery >= fullAt;
     if (full && !m_toldItIsFull && m_services.settings->on("fullBattery")) {
-        m_services.notifier->show({.id = id, .title = tr("%1 is charged").arg(m_name), .body = tr("%1% now, you can unplug it").arg(m_battery), .icon = QStringLiteral("battery-full")});
+        m_services.notifier->show({.id = id, .title = tr("%1 is charged").arg(name()), .body = tr("%1% now, you can unplug it").arg(m_battery), .icon = QStringLiteral("battery-full")});
         m_toldItIsFull = true;
     } else if (m_toldItIsFull && !m_charging) {
         m_services.notifier->close(id);

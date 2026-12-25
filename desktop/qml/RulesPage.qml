@@ -20,8 +20,16 @@ Item {
         { id: "plugged", side: "phone", icon: "flash", text: "The phone is charging" },
         { id: "unplugged", side: "phone", icon: "minimize", text: "The phone is taken off the charger" },
         { id: "locked", side: "pc", icon: "lock", text: "This PC is locked" },
-        { id: "unlocked", side: "pc", icon: "unlock", text: "This PC is unlocked" }
+        { id: "unlocked", side: "pc", icon: "unlock", text: "This PC is unlocked" },
+        { id: "time", side: "pc", icon: "clock", text: "At a certain time", amount: 1380 }
     ]
+    readonly property var weekdays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    function clock(minutes) { return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0") }
+    function dayText(days) {
+        const list = (days ?? "").split("").sort().join("")
+        return list.length === 0 || list.length === 7 ? "every day" : list === "12345" ? "on workdays" : list === "67" ? "at the weekend"
+            : "on " + list.split("").map(d => list.length === 1 ? weekdays[d - 1] : weekdays[d - 1].slice(0, 3)).join(", ")
+    }
     readonly property var effects: [
         { id: "lock", side: "pc", icon: "lock", text: "Lock this PC" },
         { id: "pause", side: "pc", icon: "pause", text: "Pause the music" },
@@ -37,7 +45,8 @@ Item {
         { when: "away", amount: 3, act: "lock", value: "" },
         { when: "unlocked", act: "ringer", value: "vibrate" },
         { when: "locked", act: "ringer", value: "normal" },
-        { when: "full", amount: 80, act: "message", value: "The phone can be unplugged" }
+        { when: "full", amount: 80, act: "message", value: "The phone can be unplugged" },
+        { when: "time", amount: 1380, days: "", act: "ringer", value: "silent" }
     ].filter(idea => !rules.list.some(r => r.when === idea.when && r.act === idea.act))
 
     function cause(rule) { return causes.find(c => c.id === rule.when) ?? causes[0] }
@@ -48,6 +57,7 @@ Item {
         case "battery": return "The battery falls to " + rule.amount + "%"
         case "full": return "The battery reaches " + rule.amount + "%"
         case "notification": return (rule.app ? rule.app + " sends a notification" : "A notification arrives") + (rule.words ? " with “" + rule.words + "”" : "")
+        case "time": return "It is " + clock(rule.amount) + " " + dayText(rule.days)
         }
         return cause(rule).text
     }
@@ -63,7 +73,7 @@ Item {
     }
     function open(rule, id) {
         draftId = id ?? ""
-        draft = Object.assign({ when: "away", amount: 3, app: "", words: "", act: "lock", value: "" }, rule ?? {})
+        draft = Object.assign({ when: "away", amount: 3, days: "", app: "", words: "", act: "lock", value: "" }, rule ?? {})
         appField.text = draft.app ?? ""
         wordsField.text = draft.words ?? ""
         valueField.text = draft.act === "message" ? draft.value ?? "" : ""
@@ -291,6 +301,46 @@ Item {
                                 width: parent.width
                                 height: fields.height + 14
                                 onVisibleChanged: if (visible) fields.parent = this
+                            }
+                            // the time and the days
+                            Loader {
+                                active: causeEntry.on && causeEntry.modelData.id === "time"
+                                visible: active
+                                x: 8
+                                width: parent.width - 8
+                                sourceComponent: Column {
+                                    topPadding: 6
+                                    bottomPadding: 10
+                                    spacing: 10
+                                    TimeField { minutes: page.draft ? page.draft.amount : 0; onPicked: minutes => page.change({ amount: minutes }) }
+                                    Row {
+                                        spacing: 5
+                                        Repeater {
+                                            model: page.weekdays
+                                            AbstractButton {
+                                                id: day
+                                                required property string modelData
+                                                required property int index
+                                                readonly property string key: String(index + 1)
+                                                readonly property string days: page.draft && page.draft.days ? page.draft.days : "1234567"
+                                                readonly property bool on: days.indexOf(key) >= 0
+                                                width: 36
+                                                height: 34
+                                                hoverEnabled: true
+                                                Accessible.role: Accessible.CheckBox
+                                                Accessible.name: modelData
+                                                Accessible.checked: on
+                                                onClicked: {
+                                                    const next = on ? days.replace(key, "") : (days + key).split("").sort().join("")
+                                                    page.change({ days: next.length === 7 ? "" : next.length === 0 ? days : next })
+                                                }
+                                                Tip { text: day.modelData; wanted: day.hovered }
+                                                background: Rectangle { radius: 10; color: day.on ? Theme.pc : day.hovered ? Theme.surfaceHover : Theme.surface; border { width: day.visualFocus ? 2 : 0; color: Theme.accent } }
+                                                contentItem: Text { text: day.modelData.slice(0, 2); color: day.on ? Theme.text : Theme.textDim; font { pixelSize: 13; weight: day.on ? Font.DemiBold : Font.Normal } horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

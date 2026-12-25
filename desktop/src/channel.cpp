@@ -381,11 +381,14 @@ void ChannelServer::serve(int fd, const QString &address)
     }
 
     std::optional<Key> key;
+    bool apart = false;
     {
         const std::scoped_lock lock(m_mutex);
         const auto found = std::ranges::find(m_devices, phone, &Device::id);
-        if (found != m_devices.end())
+        if (found != m_devices.end()) {
             key = found->key;
+            apart = found->apart;
+        }
     }
     if (!key || !equalConstantTime(mac, hmac(*key, {asBytes("channel"), View(hello).first(signedLength)}))) {
         const Bytes answer = Writer::packet(Unknown).raw(phone).raw(phoneNonce).data;
@@ -426,6 +429,11 @@ void ChannelServer::serve(int fd, const QString &address)
     const auto first = socket->readMessage();
     if (!first)
         return;
+    if (apart) {
+        // disconnected by hand: it learns that this is meant so, and stops asking all the time
+        socket->writeMessage({{{QStringLiteral("type"), QStringLiteral("apart")}}, {}});
+        return;
+    }
     if (first->type() == QLatin1String("control")) {
         runControl(phone, address, socket);
     } else if (ticket != 0) {

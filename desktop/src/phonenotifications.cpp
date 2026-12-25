@@ -1,6 +1,7 @@
 #include "phonenotifications.h"
 
 #include "notifier.h"
+#include "phoneapps.h"
 #include "texts.h"
 
 #include <QDateTime>
@@ -162,6 +163,7 @@ void PhoneNotifications::arrived(const Message &message)
         {QStringLiteral("clearable"), message.body[QStringLiteral("clearable")].toBool()},
         {QStringLiteral("reply"), message.text("reply")}, {QStringLiteral("replyLabel"), message.text("replyLabel")}, {QStringLiteral("actions"), message.body[QStringLiteral("actions")].toArray().toVariantList()},
         {QStringLiteral("icon"), dataUrl(message.blob)}, {QStringLiteral("code"), code},
+        {QStringLiteral("package"), message.body[QStringLiteral("launch")].toBool(true) ? message.text("package") : QString()},
     };
     m_entries[key] = entry;
     // it was only away because the phone was
@@ -187,8 +189,11 @@ void PhoneNotifications::popUp(const Message &message, const Entry &entry)
     // an answer in the notification itself is not possible on every desktop
     if (!note.replyHint.isEmpty() && !m_services.notifier->canReply())
         note.actions.append({QStringLiteral("window"), note.replyLabel.isEmpty() ? tr("Reply") : note.replyLabel});
-    note.activated = [this, key, code](const QString &action, const QString &answer) {
-        if (action == QLatin1String("reply"))
+    note.actions.append({QStringLiteral("default"), tr("Open")});
+    note.activated = [this, key, code, package = word("package")](const QString &action, const QString &answer) {
+        if (action == QLatin1String("default"))
+            open(package);
+        else if (action == QLatin1String("reply"))
             reply(key, answer);
         else if (action == QLatin1String("code"))
             m_services.copy(code);
@@ -205,6 +210,15 @@ void PhoneNotifications::popUp(const Message &message, const Entry &entry)
         m_services.notifier->update(note);
     else
         m_services.notifier->show(note);
+}
+
+// The app in a window here, or at least the page with all that is there
+void PhoneNotifications::open(const QString &package)
+{
+    if (m_phone->apps()->windows() && !package.isEmpty())
+        m_phone->apps()->openNamed(package);
+    else
+        m_services.showPage(m_phone, QStringLiteral("notifications"));
 }
 
 void PhoneNotifications::gone(const QString &key)

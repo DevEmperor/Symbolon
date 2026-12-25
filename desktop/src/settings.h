@@ -4,6 +4,8 @@
 #include <QQmlPropertyMap>
 #include <QString>
 
+class QJsonObject;
+
 namespace symbolon {
 
 class Settings : public QQmlPropertyMap {
@@ -17,6 +19,11 @@ public:
     Q_INVOKABLE void set(const QString &key, const QVariant &value);
     // Adds or removes one entry of a list, for example a muted app.
     Q_INVOKABLE void setListed(const QString &key, const QString &entry, bool listed);
+
+    // For a file of the user: everything that is not as it comes, without what only makes sense on this PC at this moment
+    QJsonObject copy() const;
+    // Sets all of it, and the rest back to how it comes
+    void take(const QJsonObject &copy);
 
     QString downloadFolder() const;
     QString folder() const;  // where settings.json lies

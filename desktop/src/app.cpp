@@ -1,9 +1,11 @@
 #include "app.h"
 
 #include "appcast.h"
+#include "appentries.h"
 #include "checkup.h"
 #include "commands.h"
 #include "desktop.h"
+#include "dialogs.h"
 #include "dolphin.h"
 #include "engine.h"
 #include "foldersync.h"
@@ -20,6 +22,7 @@
 #include "pcnotifications.h"
 #include "pcscreen.h"
 #include "pcstatus.h"
+#include "phoneapps.h"
 #include "phonecast.h"
 #include "phonefiles.h"
 #include "players.h"
@@ -30,6 +33,7 @@
 #include "quiet.h"
 #include "rules.h"
 #include "screenshow.h"
+#include "settingscopy.h"
 #include "share.h"
 #include "shortcuts.h"
 #include "sound.h"
@@ -40,6 +44,7 @@
 #include "updater.h"
 #include "videoview.h"
 #include "webshare.h"
+#include "windowlayer.h"
 
 #include <QAction>
 #include <QApplication>
@@ -50,7 +55,6 @@
 #include <QEvent>
 #include <QEventLoop>
 #include <QFile>
-#include <QFileDialog>
 #include <QJsonArray>
 #include <QLocale>
 #include <QMenu>
@@ -213,6 +217,12 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
             }
             saveDevices();
         });
+        for (const Device &device : m_store.devices) {
+            if (device.id != phone->id())
+                continue;
+            phone->setCalledHere(QString::fromStdString(device.calledHere));
+            phone->setApartHere(device.apart);
+        }
         connect(phone, &Phone::changed, this, &App::updateTray);
         if (!m_current)
             setCurrent(phone);
@@ -244,7 +254,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         if (const QString path = insideHome(message.text("path")); !path.isEmpty() && phone->services().settings->on("allowBrowsing"))
             phone->transfers()->sendFiles({QUrl::fromLocalFile(path)});
     });
-    m_power = std::make_unique<Power>(m_services, m_phones.get());
+    m_power = std::make_unique<Power>(m_services, m_phones.get(), this);
     m_pcStatus = std::make_unique<PcStatus>(m_services, m_phones.get(), m_power.get());
     // the connections do not survive standby, but both sides would only notice after a while
     const auto hangUp = [this] {
@@ -261,7 +271,8 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_share = std::make_unique<Share>(m_services, m_phones.get(), m_desktop.get());
     m_notes = std::make_unique<Notes>(m_settings.get(), m_phones.get(), this);
     m_notes->setObjectName(QStringLiteral("notes"));
-    m_players = std::make_unique<Players>(m_services, m_phones.get());
+    m_players = std::make_unique<Players>(m_services, m_phones.get(), this);
+    m_players->setObjectName(QStringLiteral("players"));
     m_sound = std::make_unique<Sound>(m_services, m_phones.get());
     m_pcNotifications = std::make_unique<PcNotifications>(m_services, m_phones.get(), m_pcStatus.get());
     m_commands = std::make_unique<Commands>(m_services, m_phones.get(), [this](const QString &kind, const QString &value) { perform(kind, value); });
@@ -270,6 +281,8 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         m_commands->setGoing(QStringLiteral("mute"), muted);
         m_commands->setGoing(QStringLiteral("microphone"), microphoneMuted);
     });
+    m_settingsCopy = new SettingsCopy(m_services, m_commands.get(), this);
+    m_settingsCopy->setObjectName(QStringLiteral("settingscopy"));
     m_rules = std::make_unique<Rules>(m_services, m_phones.get(), [this](const QString &act, const QString &value) {
         if (act == QLatin1String("pause"))
             m_players->pause();
@@ -281,13 +294,15 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
             m_power->act(act);
     }, this);
     m_rules->setObjectName(QStringLiteral("rules"));
-    connect(m_power.get(), &Power::changed, m_rules.get(), [this] { m_rules->setPossible(m_power->can(QStringLiteral("screen-off")), m_power->can(QStringLiteral("sleep"))); });
+    m_power->setObjectName(QStringLiteral("power"));
+    connect(m_power.get(), &Power::pauseWanted, m_players.get(), &Players::pause);
+    connect(m_power.get(), &Power::changed, m_rules.get(), [this] {m_rules->setPossible(m_power->can(QStringLiteral("screen-off")), m_power->can(QStringLiteral("sleep"))); });
     connect(m_pcStatus.get(), &PcStatus::lockedChanged, m_rules.get(), &Rules::pcLocked);
     m_checkup = std::make_unique<Checkup>(m_services, m_phones.get(), Checkup::Around{[this] { return m_error; }, [this] { return addresses(); }, m_options.port ? m_options.port : kPort, [this] { return current(); }}, this);
     m_checkup->setObjectName(QStringLiteral("checkup"));
     m_shortcuts = new Shortcuts(this);
     m_shortcuts->setObjectName(QStringLiteral("shortcuts"));
-    connect(m_shortcuts, &Shortcuts::pressed, this, [this](const QString &name) { name == QLatin1String("panel") ? openPanel(false) : toggleWindow(); });
+    connect(m_shortcuts, &Shortcuts::pressed, this, [this](const QString &name) { name == QLatin1String("panel") ? openPanel(false) : name == QLatin1String("clipboard") ? pickClip() : toggleWindow(); });
     m_laser = std::make_unique<Laser>(m_services, m_phones.get(), [this](double dx, double dy) { m_engine->nudge(dx, dy); },
                                       [this](bool next) { m_engine->pressKeys({uint16_t(next ? KEY_PAGEDOWN : KEY_PAGEUP)}); });
     m_dolphin = std::make_unique<Dolphin>(m_services, m_phones.get());
@@ -316,9 +331,10 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     connect(m_installation, &Installation::moved, this, [this] {
         if (autostart())
             setAutostart(true);
+        AppEntries(m_services).moved();
     });
     connect(m_installation, &Installation::changed, this, &App::updateIcon);
-    m_updater = new Updater(m_services, {[this] { return occupied(); }, [this] { restart(); }}, this);
+    m_updater = new Updater(m_services, {[this] { return occupied(); }, [this] { restart(); }, [this] { showPage(QStringLiteral("settings/program/news")); }}, this);
     m_updater->setObjectName(QStringLiteral("updater"));
 
     m_pairingTimeout.setSingleShot(true);
@@ -475,13 +491,18 @@ void App::connectEngine()
             m_settings->set(QStringLiteral("introduced"), true);
             setPage(QStringLiteral("welcome"));
         }
+        Device fresh = device;
+        if (const auto old = std::ranges::find(m_store.devices, device.id, &Device::id); old != m_store.devices.end())
+            fresh.calledHere = old->calledHere;
         std::erase_if(m_store.devices, [&device](const Device &d) { return d.id == device.id; });
-        m_store.devices.push_back(device);
+        m_store.devices.push_back(fresh);
         saveDevices();
         m_channel->setDevices(m_store.devices);
         // paired anew, everything has to be allowed anew
-        if (Phone *known = m_phones->find(device.id))
+        if (Phone *known = m_phones->find(device.id)) {
             known->terminal()->allow(false);
+            known->setApartHere(false);
+        }
         setCurrent(m_phones->add(device.id, QString::fromStdString(device.name), device.key));
         m_pairingCode.clear();
         m_pairingName.clear();
@@ -534,6 +555,9 @@ void App::restart()
     if (const qsizetype at = arguments.indexOf(QStringLiteral("--after")); at >= 0)
         arguments.remove(at, std::min<qsizetype>(2, arguments.size() - at));
     arguments.removeAll(QStringLiteral("--background"));
+    // it was started for an app of the phone, which is open by now
+    if (const qsizetype at = arguments.indexOf(QStringLiteral("app")); at >= 0)
+        arguments = arguments.first(at);
     if (!m_window)
         arguments += QStringLiteral("--background");
     if (Installation::startAfterwards(arguments))
@@ -544,6 +568,7 @@ void App::leave()
 {
     m_installation->leave([this] {
         setAutostart(false);
+        AppEntries(m_services).clear();
         m_shortcuts->leave();
         if (m_look && !m_services.dryRun)
             setMenuIcon({}, QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
@@ -628,7 +653,7 @@ void App::knock()
 {
     for (const Device &device : m_store.devices) {
         const Phone *phone = m_phones->find(device.id);
-        if (phone && !phone->connected() && !device.address.empty())
+        if (phone && !phone->connected() && !device.apart && !device.address.empty())
             m_engine->knock(device.address);
     }
 }
@@ -783,6 +808,7 @@ void App::forget(const QString &id)
     saveDevices();
     if (const Phone *phone = m_phones->find(gone)) {
         m_dolphin->forget(phone);
+        AppEntries(m_services).clear(phone);
         phone->transfers()->forget();
         phone->sync()->forget();
     }
@@ -792,6 +818,40 @@ void App::forget(const QString &id)
     m_phones->remove(gone);
     if (m_store.devices.empty())
         openPairing();
+}
+
+void App::setApart(const QString &id, bool apart)
+{
+    const auto found = std::ranges::find_if(m_store.devices, [&id](const Device &d) { return toHex(d.id) == id; });
+    if (found == m_store.devices.end() || found->apart == apart)
+        return;
+    found->apart = apart;
+    saveDevices();
+    m_channel->setDevices(m_store.devices);
+    m_engine->setApart(found->id, apart);
+    Phone *phone = m_phones->find(found->id);
+    phone->setApartHere(apart);
+    if (apart) {
+        closeAppsOf(phone);
+        // it comes back once more on its own, and is told then that this is meant so
+        m_channel->disconnectPhone(found->id);
+    } else {
+        knock();
+    }
+}
+
+void App::callPhone(const QString &id, const QString &name)
+{
+    for (Device &device : m_store.devices) {
+        if (toHex(device.id) != id)
+            continue;
+        const QString given = name.simplified().left(60);
+        Phone *phone = m_phones->find(device.id);
+        device.calledHere = given == phone->ownName() ? std::string() : given.toStdString();
+        phone->setCalledHere(QString::fromStdString(device.calledHere));
+        saveDevices();
+        emit phonesChanged();
+    }
 }
 
 void App::copyText(const QString &text)
@@ -819,7 +879,7 @@ void App::chooseDownloadFolder()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::Directory);
     connect(dialog, &QFileDialog::fileSelected, this, [this](const QString &folder) { m_settings->set(QStringLiteral("downloadFolder"), folder); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 QString App::lastSeen(const QString &id) const
@@ -827,7 +887,11 @@ QString App::lastSeen(const QString &id) const
     const auto found = std::ranges::find_if(m_store.devices, [&id](const Device &d) { return toHex(d.id) == id; });
     if (found == m_store.devices.end() || !found->lastSeen)
         return tr("Never connected yet");
-    return tr("Last connected on %1").arg(QLocale(QLocale::English).toString(QDateTime::fromSecsSinceEpoch(found->lastSeen), QStringLiteral("d MMMM yyyy")));
+    const QDateTime when = QDateTime::fromSecsSinceEpoch(found->lastSeen);
+    const QDate today = QDate::currentDate();
+    if (when.date() == today)
+        return tr("Last connected at %1").arg(when.toString(QStringLiteral("HH:mm")));
+    return tr("Last connected on %1").arg(QLocale(QLocale::English).toString(when, when.date().year() == today.year() ? QStringLiteral("d MMMM") : QStringLiteral("d MMMM yyyy")));
 }
 
 // --- tray and window ------------------------------------------------------------------------------------
@@ -944,8 +1008,10 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name, QObject *c
     window->rootContext()->setContextProperty(QStringLiteral("shortcuts"), m_shortcuts);
     window->rootContext()->setContextProperty(QStringLiteral("updater"), m_updater);
     window->rootContext()->setContextProperty(QStringLiteral("installation"), m_installation);
+    window->rootContext()->setContextProperty(QStringLiteral("settingsCopy"), m_settingsCopy);
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
     window->rootContext()->setContextProperty(QStringLiteral("players"), m_players.get());
+    window->rootContext()->setContextProperty(QStringLiteral("power"), m_power.get());
     if (cast)
         window->rootContext()->setContextProperty(QStringLiteral("cast"), cast);
     window->addImageProvider(QStringLiteral("phone"), new ThumbProvider);
@@ -1011,6 +1077,40 @@ void App::openApp(Phone *phone, const QString &id, const QString &name, const QS
     QPixmap picture;
     if (window && picture.loadFromData(QByteArray::fromBase64(icon.section(u',', 1).toLatin1())))
         window->setIcon(QIcon(picture));
+}
+
+// The window of an app, by its name
+void App::openAppSoon(Phone *phone, const QString &what)
+{
+    // right after the start, the phone is still on its way, and says a moment later whether its helper is there
+    const auto ready = [phone] { return phone->connected() && phone->can().contains(QStringLiteral("helper")); };
+    if (ready())
+        return phone->apps()->openNamed(what);
+    knock();
+    auto *wait = new QTimer(phone);
+    wait->start(300);
+    connect(wait, &QTimer::timeout, this, [this, phone, what, wait, ready, tries = 0]() mutable {
+        if (ready())
+            phone->apps()->openNamed(what);
+        else if (++tries < 80)
+            return;
+        else
+            m_services.warn(tr("%1 cannot be opened").arg(what), tr("%1 is not connected").arg(phone->name()));
+        wait->stop();
+        wait->deleteLater();
+    });
+}
+
+bool App::inMenu(Phone *phone, const QString &app) const { return phone && AppEntries(m_services).has(phone, app); }
+
+void App::putInMenu(Phone *phone, const QString &app, const QString &name, bool on)
+{
+    if (!phone)
+        return;
+    if (!on)
+        AppEntries(m_services).remove(phone, app);
+    else if (const QString problem = AppEntries(m_services).put(phone, app, name, phone->apps()->icons().value(app).toString()); !problem.isEmpty())
+        m_services.warn(tr("%1 is not in the menu").arg(name), problem);
 }
 
 void App::closeApp(QObject *cast)
@@ -1173,6 +1273,21 @@ void App::fetchWindow()
         Shortcuts::bringForward(window);
 }
 
+void App::pickClip()
+{
+    auto *window = qobject_cast<QQuickWindow *>(mainWindow());
+    if (window && window->isVisible() && window->isActive() && m_page == QLatin1String("clipboard/pick"))
+        return void(window->close());
+    // the page notices it, also if it is the one that is open
+    if (m_page == QLatin1String("clipboard/pick"))
+        setPage(QStringLiteral("clipboard"));
+    setPage(QStringLiteral("clipboard/pick"));
+    fetchWindow();
+}
+
+void App::keepAbove(QObject *window, bool on) { WindowLayer::keepAbove(qobject_cast<QWindow *>(window), on); }
+bool App::canKeepAbove() const { return WindowLayer::possible(); }
+
 void App::showPage(const QString &page)
 {
     setPage(page);
@@ -1191,6 +1306,9 @@ void App::windowClosed()
     m_leftovers.start();
     if (m_pairingOpen && !m_store.devices.empty())
         closePairing();
+    // the next time it is a page like any other
+    if (m_page == QLatin1String("clipboard/pick"))
+        setPage(QStringLiteral("clipboard"));
 }
 
 }  // namespace symbolon

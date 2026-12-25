@@ -37,7 +37,10 @@ design.files = $$PWD/../design/themes.json $$files($$PWD/../design/fonts/commiss
 release.prefix = /
 release.base = $$PWD
 release.files = $$PWD/data/release-key.pem
-RESOURCES += window design release
+news.prefix = /
+news.base = $$PWD/..
+news.files = $$PWD/../CHANGELOG.md
+RESOURCES += window design release news
 
 linux {
     QT += dbus

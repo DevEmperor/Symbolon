@@ -79,7 +79,15 @@ class Phone : public QObject {
     Q_PROPERTY(QString id READ hexId CONSTANT)
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(QString model READ model NOTIFY changed)
+    Q_PROPERTY(QString ownName READ ownName NOTIFY changed)  // the one it has on the phone, whatever it is called here
     Q_PROPERTY(bool connected READ connected NOTIFY changed)
+    // Disconnected by hand: "here" on this PC, "there" on the phone, or empty
+    Q_PROPERTY(QString apart READ apart NOTIFY changed)
+    // It is in its power saving mode, or was when it was last heard of
+    Q_PROPERTY(bool saving READ saving NOTIFY changed)
+    // In a word or two, how things stand between the two while it is not connected, and what can be done about it
+    Q_PROPERTY(QString absence READ absence NOTIFY changed)
+    Q_PROPERTY(QString advice READ advice NOTIFY changed)
     Q_PROPERTY(int battery READ battery NOTIFY changed)
     Q_PROPERTY(bool charging READ charging NOTIFY changed)
     Q_PROPERTY(QString network READ network NOTIFY changed)
@@ -118,6 +126,8 @@ public:
     ~Phone() override;
 
     Transfers *transfers() const { return m_transfers; }
+    PhoneNotifications *notifications() const { return m_notifications; }
+    Calls *calls() const { return m_calls; }
     Messages *messages() const { return m_messages; }
     PhoneFiles *files() const { return m_files; }
     Terminal *terminal() const { return m_terminal; }
@@ -149,10 +159,17 @@ public:
 
     const Id &id() const { return m_id; }
     QString hexId() const { return toHex(m_id); }
-    QString name() const { return m_name; }
+    QString name() const { return m_calledHere.isEmpty() ? m_name : m_calledHere; }
+    QString ownName() const { return m_name; }
+    void setCalledHere(const QString &name);
     QString model() const { return m_model; }
     QString address() const { return m_address; }
     bool connected() const { return m_connected; }
+    QString apart() const { return m_apartHere ? QStringLiteral("here") : m_apartThere ? QStringLiteral("there") : QString(); }
+    void setApartHere(bool apart);
+    bool saving() const { return m_saving; }
+    QString absence() const;
+    QString advice() const;
     int battery() const { return m_battery; }
     bool charging() const { return m_charging; }
     QString network() const { return m_network; }
@@ -197,9 +214,13 @@ private:
     const Services &m_services;
     const Id m_id;
     QString m_name;
+    QString m_calledHere;
     QString m_model;
     QString m_address;
     bool m_connected = false;
+    bool m_apartHere = false;
+    bool m_apartThere = false;
+    bool m_saving = false;
     int m_battery = -1;
     bool m_charging = false;
     bool m_warnedAboutBattery = false;

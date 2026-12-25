@@ -1,12 +1,12 @@
 #include "messages.h"
 
+#include "dialogs.h"
 #include "texts.h"
 
 #include <QBuffer>
 #include <QClipboard>
 #include <QDateTime>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -315,7 +315,7 @@ void Messages::chooseFiles()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::ExistingFiles);
     connect(dialog, &QFileDialog::accepted, this, [this, dialog] { attach(dialog->selectedUrls()); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 bool Messages::paste()

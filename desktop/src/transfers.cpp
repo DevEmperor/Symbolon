@@ -1,5 +1,6 @@
 #include "transfers.h"
 
+#include "dialogs.h"
 #include "notifier.h"
 #include "store.h"
 #include "texts.h"
@@ -12,7 +13,6 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QJsonArray>
@@ -701,7 +701,7 @@ void Transfers::chooseFiles()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::ExistingFiles);
     connect(dialog, &QFileDialog::accepted, this, [this, dialog] { sendFiles(dialog->selectedUrls()); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 void Transfers::chooseFolder()
@@ -710,7 +710,7 @@ void Transfers::chooseFolder()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::Directory);
     connect(dialog, &QFileDialog::accepted, this, [this, dialog] { sendFiles(dialog->selectedUrls()); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 void Transfers::clear()
@@ -923,7 +923,7 @@ void Transfers::saveAs(Transfer *transfer)
         if (transfer)
             store(transfer, target);
     });
-    dialog->open();
+    openDialog(dialog);
 }
 
 void Transfers::remember(const QString &folder)

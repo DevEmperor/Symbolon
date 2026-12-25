@@ -1,5 +1,6 @@
 #include "foldersync.h"
 
+#include "dialogs.h"
 #include "notifier.h"
 #include "texts.h"
 #include "transfers.h"
@@ -9,7 +10,6 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
-#include <QFileDialog>
 #include <QJsonArray>
 #include <QStandardPaths>
 #include <QUuid>
@@ -271,7 +271,7 @@ void FolderSync::chooseLocal(const QString &from)
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::Directory);
     connect(dialog, &QFileDialog::fileSelected, this, &FolderSync::localChosen);
-    dialog->open();
+    openDialog(dialog);
 }
 
 void FolderSync::forget()

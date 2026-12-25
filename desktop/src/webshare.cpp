@@ -2,6 +2,7 @@
 
 #include "channel.h"
 #include "crypto.h"
+#include "dialogs.h"
 #include "notifier.h"
 #include "settings.h"
 #include "zip.h"
@@ -9,7 +10,6 @@
 #include <QBuffer>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
@@ -161,7 +161,7 @@ void WebShare::chooseFiles()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::ExistingFiles);
     connect(dialog, &QFileDialog::filesSelected, this, [this, dialog] { add(dialog->selectedUrls()); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 void WebShare::chooseFolder()
@@ -171,7 +171,7 @@ void WebShare::chooseFolder()
     dialog->setFileMode(QFileDialog::Directory);
     dialog->setOption(QFileDialog::ShowDirsOnly);
     connect(dialog, &QFileDialog::fileSelected, this, [this](const QString &folder) { add({QUrl::fromLocalFile(folder)}); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 void WebShare::remove(int item)

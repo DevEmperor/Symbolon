@@ -1,5 +1,8 @@
 #include "power.h"
 
+#include "notifier.h"
+
+#include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
@@ -23,10 +26,19 @@ QDBusMessage saver(const QString &method) { return QDBusMessage::createMethodCal
 Power::Power(const Services &services, Phones *phones, QObject *parent) : QObject(parent), m_services(services)
 {
     connect(phones, &Phones::received, this, [this](Phone *, const Message &message) {
-        // locking never does any harm
-        if (const QString action = message.text("action"); message.type() == QLatin1String("pc-power") && (action == QLatin1String("lock") || abilities().split(u' ').contains(action)))
-            act(action);
+        if (message.type() != QLatin1String("pc-power"))
+            return;
+        const QString action = message.text("action");
+        // neither does locking any harm, nor quiet
+        const bool allowed = action == QLatin1String("lock") || abilities().split(u' ').contains(action);
+        if (!message.body.contains(QStringLiteral("minutes"))) {
+            if (allowed)
+                act(action);
+        } else if (const int minutes = message.body[QStringLiteral("minutes")].toInt(); minutes <= 0 || allowed || action == QLatin1String("pause")) {
+            plan(action, minutes);
+        }
     });
+    connect(&m_planned, &QTimer::timeout, this, &Power::lookAtPlan);
     connect(services.settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("allowPower") || key == QLatin1String("allowUnlock"))
             emit changed();
@@ -76,6 +88,59 @@ QString Power::abilities() const
     if (m_services.settings->on("allowUnlock"))
         list += QStringLiteral("unlock");
     return list.join(u' ');
+}
+
+QStringList Power::plannable() const
+{
+    QStringList list{QStringLiteral("pause"), QStringLiteral("lock")};
+    for (const char *action : {"screen-off", "sleep", "shutdown"}) {
+        if (can(QLatin1String(action)))
+            list += QLatin1String(action);
+    }
+    return list;
+}
+
+void Power::plan(const QString &action, int minutes)
+{
+    m_services.notifier->close(QStringLiteral("plan"));
+    m_warned = false;
+    m_planned.stop();
+    if (minutes <= 0) {
+        m_plan.clear();
+    } else if (plannable().contains(action)) {
+        // tests do not wait for minutes
+        m_plan = {{QStringLiteral("action"), action}, {QStringLiteral("at"), QDateTime::currentMSecsSinceEpoch() + std::min(minutes, 24 * 60) * (m_services.dryRun ? 600 : 60'000)}};
+        m_planned.start(m_services.dryRun ? 50 : 1000);
+    }
+    emit changed();
+}
+
+void Power::lookAtPlan()
+{
+    // the clock on the wall counts, also after standby. What should have happened long ago does not surprise anybody then
+    const qint64 left = m_plan[QStringLiteral("at")].toLongLong() - QDateTime::currentMSecsSinceEpoch();
+    const QString action = m_plan[QStringLiteral("action")].toString();
+    if (left > 0) {
+        const bool harsh = action == QLatin1String("sleep") || action == QLatin1String("shutdown");
+        if (!m_warned && harsh && left <= (m_services.dryRun ? 300 : 60'000)) {
+            m_warned = true;
+            m_services.notifier->show({.id = QStringLiteral("plan"),
+                                       .title = action == QLatin1String("sleep") ? tr("This PC goes to sleep in a minute") : tr("This PC switches off in a minute"),
+                                       .body = tr("The sleep timer is running out"),
+                                       .actions = {{QStringLiteral("cancel"), tr("Cancel")}, {QStringLiteral("later"), tr("15 minutes more")}},
+                                       .urgent = true,
+                                       .stays = true,
+                                       .activated = [this, action](const QString &key, const QString &) { plan(action, key == QLatin1String("later") ? 15 : 0); }});
+        }
+        return;
+    }
+    plan({}, 0);
+    if (left < -120'000)
+        return;
+    if (action == QLatin1String("pause"))
+        emit pauseWanted();
+    else
+        act(action);
 }
 
 void Power::logind(const QString &method, const QVariantList &arguments)

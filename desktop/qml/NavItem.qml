@@ -8,7 +8,7 @@ AbstractButton {
     property string page
     property int count: 0
     property bool narrow: false
-    readonly property bool active: app.page.split("/")[0] === page
+    readonly property bool active: Places.active(page)
 
     width: parent ? parent.width : 0
     implicitHeight: 38

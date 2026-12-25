@@ -151,6 +151,16 @@ void Engine::removeDevice(const Id &id)
     });
 }
 
+void Engine::setApart(const Id &id, bool apart)
+{
+    post([this, id, apart] {
+        if (Device *device = deviceById(id))
+            device->apart = apart;
+        if (apart && m_session && m_session->phoneId == id)
+            endSession(true);
+    });
+}
+
 void Engine::setPaused(bool paused)
 {
     post([this, paused] {
@@ -555,6 +565,8 @@ void Engine::handleHello(View packet, Reader &reader, const sockaddr_in &from, i
         sendTo(Writer::packet(Unknown).raw(phoneId).raw(phoneNonce).data, from);
         return;
     }
+    if (device->apart)
+        return;
     for (const auto *known : {&m_session, &m_nextSession}) {
         if (*known && std::ranges::equal((*known)->helloSeen, packet)) {
             sendTo((*known)->welcomeSent, from);

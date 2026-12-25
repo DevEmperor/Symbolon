@@ -202,10 +202,13 @@ Item {
         PopupMenu {
             id: menu
             property var it: null
+            property bool listed: false
+            onAboutToShow: listed = app.inMenu(page.phone, it.id)
             PopupItem { visible: page.windows; height: visible ? implicitHeight : 0; text: "Open in a window"; iconName: "open"; onTriggered: page.apps.window(menu.it.id) }
             PopupItem { text: page.windows ? "Show the screen of the phone" : "Open and show it here"; iconName: "cast"; onTriggered: page.apps.show(menu.it.id) }
             PopupItem { text: "Open on the phone"; iconName: "phone"; onTriggered: page.apps.start(menu.it.id) }
             PopupItem { text: menu.it && menu.it.pinned ? "Unpin" : "Pin to the top"; iconName: "pin"; onTriggered: page.apps.pin(menu.it.id, !menu.it.pinned) }
+            PopupItem { text: menu.listed ? "Remove from the start menu" : "Add to the start menu"; iconName: "monitor"; onTriggered: app.putInMenu(page.phone, menu.it.id, menu.it.name, !menu.listed) }
             PopupItem { text: "App info on the phone"; iconName: "info"; onTriggered: page.apps.act(menu.it.id, "info") }
             PopupItem { visible: menu.it !== null && menu.it.own; height: visible ? implicitHeight : 0; text: "Uninstall"; iconName: "trash"; onTriggered: page.apps.act(menu.it.id, "remove") }
         }

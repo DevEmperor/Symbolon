@@ -49,6 +49,8 @@ public:
     void setPairingSecret(const Bytes &secret);
     void answerPairing(bool accept);
     void removeDevice(const Id &id);
+    // This phone is not to steer anything until it is let in again.
+    void setApart(const Id &id, bool apart);
     void setPaused(bool paused);
 
     void setUnitsPerPixel(double units);

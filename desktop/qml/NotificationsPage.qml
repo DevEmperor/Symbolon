@@ -367,6 +367,7 @@ Item {
         id: menu
         property var one: ({})       // the notification
         readonly property string app: one.app ?? ""
+        readonly property bool opens: page.phone.can.helper === "yes" && page.phone.can.windows === "yes" && (one.package ?? "").length > 0
         readonly property bool there: page.list.some(n => n.key === one.key && n.clearable)
         function show(which, button) {
             one = which
@@ -380,6 +381,7 @@ Item {
             settings.setListed("quietApps", app, rule === "quiet")
             settings.setListed("hiddenApps", app, rule === "hidden")
         }
+        PopupItem { visible: menu.opens; iconName: "open"; text: "Open " + menu.app + " here"; onTriggered: page.phone.apps.openNamed(menu.one.package) }
         PopupItem { iconName: "copy"; text: "Copy the text"; onTriggered: app.copyText([menu.one.title, menu.one.text].filter(t => t.length > 0).join("\n")) }
         PopupItem { visible: menu.there; iconName: "close"; text: "Dismiss"; onTriggered: page.phone.notifications.dismiss(menu.one.key) }
         PopupLine {}

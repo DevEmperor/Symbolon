@@ -1,6 +1,7 @@
 #include "players.h"
 
 #include "texts.h"
+#include "windowlayer.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -13,6 +14,8 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QFile>
+#include <QFileInfo>
+#include <QHostAddress>
 #include <QImage>
 #include <QJsonArray>
 #include <QNetworkAccessManager>
@@ -34,6 +37,18 @@ QDBusMessage properties(const QString &service, const QString &method) { return 
 
 // Players write one name, a list of names, or nothing.
 QString names(const QVariant &value) { return value.typeId() == QMetaType::QString ? value.toString() : value.toStringList().join(QStringLiteral(", ")); }
+
+// A video of the phone that plays here, for example. Nobody else can open that address.
+bool isHere(const QUrl &url) { return url.isLocalFile() || url.host() == QLatin1String("localhost") || QHostAddress(url.host()).isLoopback(); }
+
+// A file without a title still has a name.
+QString titleOf(const QVariantMap &metadata)
+{
+    if (const QString title = metadata.value(QStringLiteral("xesam:title")).toString(); !title.isEmpty())
+        return title;
+    const QUrl url(metadata.value(QStringLiteral("xesam:url")).toString());
+    return isHere(url) ? QFileInfo(url.fileName()).completeBaseName() : QString();
+}
 
 QByteArray smallCover(const QByteArray &data)
 {
@@ -103,10 +118,12 @@ void Players::appeared(const QString &service)
         if (reply.isError())
             return;
         const QString name = reply.value().value(QStringLiteral("Identity")).toString();
+        const bool canRaise = reply.value().value(QStringLiteral("CanRaise")).toBool();
+        const QString program = reply.value().value(QStringLiteral("DesktopEntry")).toString();
         QDBusMessage all = properties(service, QStringLiteral("GetAll"));
         all << kPlayer;
         auto *second = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(all, 3000), this);
-        connect(second, &QDBusPendingCallWatcher::finished, this, [this, second, service, name] {
+        connect(second, &QDBusPendingCallWatcher::finished, this, [this, second, service, name, canRaise, program] {
             second->deleteLater();
             const QDBusPendingReply<QVariantMap> values = *second;
             if (values.isError())
@@ -117,6 +134,8 @@ void Players::appeared(const QString &service)
             player.owner = QDBusConnection::sessionBus().interface()->serviceOwner(service).value();
             player.process = QDBusConnection::sessionBus().interface()->servicePid(service).value();
             player.name = name.isEmpty() ? service.mid(kPrefix.size()) : name;
+            player.canRaise = canRaise;
+            player.program = program;
             player.changed = QDateTime::currentMSecsSinceEpoch();
             take(player, values.value());
         });
@@ -226,11 +245,13 @@ void Players::updateNow()
         if (cover.isEmpty() && m_covers.contains(art))
             cover = dataUrl(m_covers[art]);
         now = {
-            {QStringLiteral("name"), player.name}, {QStringLiteral("title"), player.metadata.value(QStringLiteral("xesam:title")).toString()},
+            {QStringLiteral("name"), player.name}, {QStringLiteral("title"), titleOf(player.metadata)},
             {QStringLiteral("artist"), names(player.metadata.value(QStringLiteral("xesam:artist")))},
             {QStringLiteral("playing"), player.values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing")},
             {QStringLiteral("next"), player.values.value(QStringLiteral("CanGoNext")).toBool()}, {QStringLiteral("previous"), player.values.value(QStringLiteral("CanGoPrevious")).toBool()},
             {QStringLiteral("cover"), cover}, {QStringLiteral("id"), player.service.mid(kPrefix.size())},
+            // what has a .desktop file most likely has a window
+            {QStringLiteral("raise"), player.canRaise || (!player.program.isEmpty() && WindowLayer::canBringForward())},
         };
     }
     if (now == m_now)
@@ -243,6 +264,20 @@ void Players::act(const QString &action)
 {
     if (!m_now.isEmpty())
         act(Message{{{QStringLiteral("id"), m_now[QStringLiteral("id")].toString()}, {QStringLiteral("action"), action}}, {}});
+}
+
+void Players::raise()
+{
+    const auto player = m_players.constFind(kPrefix + m_now[QStringLiteral("id")].toString());
+    if (player == m_players.constEnd())
+        return;
+    if (player->canRaise)
+        QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(player->service, kPath, kRoot, QStringLiteral("Raise")), 3000);
+    // some cannot do that, and under Wayland, none comes to the front by itself
+    if (!WindowLayer::canBringForward())
+        return;
+    const uint browser = player->metadata.value(QStringLiteral("kde:pid")).toUInt();
+    WindowLayer::bringForward(browser ? browser : player->process, player->program, this);
 }
 
 void Players::tell(Phone *phone)
@@ -259,16 +294,17 @@ void Players::tell(Phone *phone)
         used += art;
         QJsonObject entry{
             {QStringLiteral("id"), player->service.mid(kPrefix.size())}, {QStringLiteral("name"), player->name},
-            {QStringLiteral("title"), player->metadata.value(QStringLiteral("xesam:title")).toString()},
+            {QStringLiteral("title"), titleOf(player->metadata)},
             {QStringLiteral("artist"), names(player->metadata.value(QStringLiteral("xesam:artist")))},
             {QStringLiteral("album"), player->metadata.value(QStringLiteral("xesam:album")).toString()}, {QStringLiteral("playing"), playing},
             {QStringLiteral("length"), player->metadata.value(QStringLiteral("mpris:length")).toLongLong() / 1000},
             {QStringLiteral("position"), player->position + (playing && player->since.isValid() ? player->since.elapsed() : 0)},
             {QStringLiteral("next"), flag("CanGoNext")}, {QStringLiteral("previous"), flag("CanGoPrevious")}, {QStringLiteral("seek"), flag("CanSeek")},
+            {QStringLiteral("skip"), flag("CanSeek")},  // older versions know only "position"
         };
         if (!art.isEmpty())
             entry[QStringLiteral("art")] = QString::fromLatin1(QCryptographicHash::hash(art.toUtf8(), QCryptographicHash::Sha1).toHex());
-        if (const QUrl page(player->metadata.value(QStringLiteral("xesam:url")).toString()); page.scheme().startsWith(QLatin1String("http")))
+        if (const QUrl page(player->metadata.value(QStringLiteral("xesam:url")).toString()); page.scheme().startsWith(QLatin1String("http")) && !isHere(page))
             entry[QStringLiteral("url")] = page.toString();
         players.append(entry);
     }
@@ -359,8 +395,17 @@ void Players::act(const Message &message)
             const qint64 now = found->position + (playing ? found->since.elapsed() : 0);
             call(found->service, QStringLiteral("Seek"), {QVariant::fromValue<qlonglong>((wanted - now) * 1000)});
         }
-        QTimer::singleShot(150, this, [this, service = found->service] { askPosition(service); });
+        askSoon(found->service);
+    } else if (action == QLatin1String("skip")) {
+        // counted from where the player really is, so that several in a row add up
+        call(found->service, QStringLiteral("Seek"), {QVariant::fromValue<qlonglong>(message.body[QStringLiteral("value")].toInteger() * 1000)});
+        askSoon(found->service);
     }
+}
+
+void Players::askSoon(const QString &service)
+{
+    QTimer::singleShot(150, this, [this, service] { askPosition(service); });
 }
 
 void Players::pause()

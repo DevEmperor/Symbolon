@@ -65,6 +65,13 @@ qint64 PhoneMedia::position() const
 void PhoneMedia::act(const QString &action, qint64 value)
 {
     send(QStringLiteral("phone-media-action"), {{QStringLiteral("action"), action}, {QStringLiteral("value"), value}});
+    // the phone answers a little later, and the next jump may begin before that
+    if (action == QLatin1String("position") && active()) {
+        m_body[QStringLiteral("position")] = value;
+        m_since.start();
+        if (m_player)
+            emit m_player->findChild<MprisPlayer *>()->Seeked(value * 1000);
+    }
 }
 
 void PhoneMedia::disconnected()

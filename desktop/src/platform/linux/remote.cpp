@@ -2,12 +2,14 @@
 
 #include "app.h"
 #include "appcast.h"
+#include "calls.h"
 #include "commands.h"
 #include "dolphin.h"
 #include "localsend.h"
 #include "quickshare.h"
 #include "notes.h"
 #include "phonefiles.h"
+#include "phonenotifications.h"
 #include "share.h"
 #include "transfers.h"
 #include "webshare.h"
@@ -45,7 +47,9 @@ QString Remote::help()
 {
     return QStringLiteral(
         "Commands for the running program:\n"
-        "  status             Shows the paired phones\n"
+        "  status [json]      Shows the paired phones, for a script as JSON\n"
+        "  connect            Connects the phone again\n"
+        "  disconnect         Disconnects it until it is connected again by hand\n"
         "  send FILE...       Sends files and folders to the phone\n"
         "  open LINK          Opens a link on the phone; tel:NUMBER goes to its dialer\n"
         "  text TEXT          Puts a text on the clipboard of the phone\n"
@@ -56,9 +60,13 @@ QString Remote::help()
         "                     Shows a notification on the phone that stays there\n"
         "  run COMMAND...     Runs a command here and tells the phone when it has ended\n"
         "  note TEXT          Writes a note that is on this PC and on the phones\n"
+        "  call NUMBER        Calls somebody with the phone\n"
+        "  sms NUMBER TEXT    Sends an SMS\n"
         "  screen             Shows the screen of the phone in a window\n"
+        "  app NAME           Opens an app of the phone in a window\n"
         "  panel              Opens the small panel of the tray, or closes it. Useful for a shortcut\n"
         "  window             Opens the window, or closes it. Useful for a shortcut\n"
+        "  clips              Opens the clipboard history, where Enter copies. Useful for a shortcut\n"
         "  share [FILE...]    Shares files with any device, by a QR code\n"
         "  quickshare [DEVICE FILE...]\n"
         "                     Sends files to a phone with Quick Share, or lists the ones nearby\n"
@@ -176,6 +184,8 @@ bool Remote::poke(const QStringList &words, bool call, QString &answer)
         object = m_app->mainWindow();
     else if (words[0] == QLatin1String("window"))
         object = m_app->lastApp();
+    else if (words[0] == QLatin1String("clips"))
+        object = m_app->share()->clips();
     else if (QObject *part = m_app->findChild<QObject *>(words[0], Qt::FindDirectChildrenOnly))
         object = part;
     else if (m_app->current())
@@ -211,6 +221,9 @@ bool Remote::poke(const QStringList &words, bool call, QString &answer)
                     urls += QUrl::fromLocalFile(path);
                 values[k] = QVariant::fromValue(urls);
             }
+            // instead of a phone, there can only be a null
+            if (method.parameterMetaType(k) == QMetaType::fromType<Phone *>())
+                values[k] = QVariant::fromValue(m_app->current());
             // a method that takes any kind of value gets the variant itself
             const bool any = method.parameterMetaType(k) == QMetaType::fromType<QVariant>();
             if (!any)
@@ -227,6 +240,23 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
     const QString name = arguments.value(0);
     const QStringList rest = arguments.mid(1);
 
+    if (name == QLatin1String("status") && rest.value(0) == QLatin1String("json")) {
+        QJsonArray phones;
+        for (const QObject *object : m_app->phones()) {
+            const auto *phone = static_cast<const Phone *>(object);
+            QJsonObject one{{QStringLiteral("name"), phone->name()}, {QStringLiteral("model"), phone->model()}, {QStringLiteral("connected"), phone->connected()},
+                            {QStringLiteral("current"), phone == m_app->current()}, {QStringLiteral("notifications"), phone->notifications()->list().size()}};
+            if (phone->battery() >= 0) {
+                one[QStringLiteral("battery")] = phone->battery();
+                one[QStringLiteral("charging")] = phone->charging();
+            }
+            if (phone->connected())
+                one[QStringLiteral("network")] = phone->network();
+            phones.append(one);
+        }
+        answer = QString::fromUtf8(QJsonDocument(phones).toJson());
+        return 0;
+    }
     if (name == QLatin1String("status")) {
         for (const QObject *object : m_app->phones()) {
             const auto *phone = static_cast<const Phone *>(object);
@@ -252,6 +282,10 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
     }
     if (name == QLatin1String("window")) {
         m_app->toggleWindow();
+        return 0;
+    }
+    if (name == QLatin1String("clips")) {
+        m_app->pickClip();
         return 0;
     }
 
@@ -338,6 +372,18 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
             return 1;
         }
     }
+    if (phone && (name == QLatin1String("connect") || name == QLatin1String("disconnect"))) {
+        m_app->setApart(phone->hexId(), name == QLatin1String("disconnect"));
+        if (name == QLatin1String("connect") && phone->apart() == QLatin1String("there")) {
+            answer = QStringLiteral("%1 was disconnected on the phone. Connect it there again.\n").arg(phone->name());
+            return 1;
+        }
+        return 0;
+    }
+    if (phone && name == QLatin1String("app") && !rest.isEmpty()) {
+        m_app->openAppSoon(phone, rest.join(u' '));
+        return 0;
+    }
     // some things can wait until the phone is back
     static const QStringList patient = {QStringLiteral("send"), QStringLiteral("open"), QStringLiteral("text"), QStringLiteral("clipboard")};
     const bool waits = phone && !phone->connected() && patient.contains(name) && m_app->settings()->value(QStringLiteral("waitFor")).toInt() != 0;
@@ -369,6 +415,12 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
         phone->ping(rest.join(u' '));
     } else if (name == QLatin1String("screen")) {
         m_app->openMirror();
+    } else if (name == QLatin1String("call") && !rest.isEmpty()) {
+        phone->calls()->dial(rest.join(u' '));
+    } else if (name == QLatin1String("sms") && rest.size() > 1) {
+        // the usual SIM card, and nothing that somebody is writing in the window is touched
+        phone->send(QStringLiteral("sms-send"), {{QStringLiteral("to"), QJsonArray{rest.first()}}, {QStringLiteral("text"), rest.mid(1).join(u' ')}, {QStringLiteral("sim"), -1},
+                                                 {QStringLiteral("parts"), QJsonArray()}, {QStringLiteral("group"), false}});
     } else if (name == QLatin1String("notify") && !rest.isEmpty()) {
         // each one is a new one and makes a sound
         phone->send(QStringLiteral("pc-notification"), {{QStringLiteral("id"), QStringLiteral("own-%1").arg(QDateTime::currentMSecsSinceEpoch() % 100'000)},

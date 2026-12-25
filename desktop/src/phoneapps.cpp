@@ -1,10 +1,10 @@
 #include "phoneapps.h"
 
+#include "dialogs.h"
 #include "texts.h"
 #include "transfers.h"
 
 #include <QCollator>
-#include <QFileDialog>
 #include <QJsonArray>
 #include <QLocale>
 #include <QStandardPaths>
@@ -132,6 +132,45 @@ void PhoneApps::window(const QString &id) { m_services.openApp(m_phone, id, name
 
 void PhoneApps::open(const QString &id) { windows() ? window(id) : show(id); }
 
+void PhoneApps::look()
+{
+    if (!m_loaded)
+        send(QStringLiteral("apps"));
+}
+
+void PhoneApps::openNamed(const QString &what)
+{
+    m_wanted = what.trimmed();
+    // its picture belongs to the window
+    m_loaded ? findWanted() : (void)send(QStringLiteral("apps"));
+}
+
+void PhoneApps::findWanted()
+{
+    if (m_wanted.isEmpty())
+        return;
+    const QString wanted = std::exchange(m_wanted, {});
+    QString id;
+    for (const QVariant &value : std::as_const(m_list)) {
+        const QVariantMap app = value.toMap();
+        const QString name = app[QStringLiteral("name")].toString(), own = app[QStringLiteral("id")].toString();
+        // a notification only knows which package it comes from
+        if (own == wanted || own.startsWith(wanted + u'/') || name.compare(wanted, Qt::CaseInsensitive) == 0) {
+            id = own;
+            break;
+        }
+        // the beginning of a name is enough, if there is no better one
+        if (id.isEmpty() && name.startsWith(wanted, Qt::CaseInsensitive))
+            id = own;
+    }
+    if (id.isEmpty())
+        return m_services.warn(tr("There is no app called %1").arg(wanted), tr("on %1").arg(m_phone->name()));
+    if (m_icons.contains(id))
+        return open(id);
+    send(QStringLiteral("app-icons"), {{QStringLiteral("ids"), QJsonArray{id}}});
+    QTimer::singleShot(400, this, [this, id] { open(id); });
+}
+
 void PhoneApps::act(const QString &id, const QString &what) { send(QStringLiteral("app-page"), {{QStringLiteral("id"), id}, {QStringLiteral("what"), what}}); }
 
 void PhoneApps::install(const QList<QUrl> &files)
@@ -151,7 +190,7 @@ void PhoneApps::chooseInstaller()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::ExistingFiles);
     connect(dialog, &QFileDialog::accepted, this, [this, dialog] { install(dialog->selectedUrls()); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 void PhoneApps::pin(const QString &id, bool on) { m_services.settings->setListed(QStringLiteral("pinnedApps"), id, on); }
@@ -174,6 +213,7 @@ bool PhoneApps::received(const Message &message)
         m_loaded = true;
         arrange();
         askForIcons();
+        findWanted();
     } else if (type == QLatin1String("app-icon")) {
         const QString id = message.text("id");
         m_icons[id] = dataUrl(message.blob);

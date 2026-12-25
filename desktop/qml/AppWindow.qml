@@ -26,6 +26,9 @@ Window {
         room.tell()
         keys.forceActiveFocus()
     }
+    // the desktop knows the window only once it is there
+    onActiveChanged: if (active && !raised) { raised = true; if (cast.above) app.keepAbove(window, true) }
+    property bool raised: false
     onClosing: app.closeApp(cast)
     // nobody sees it, so the phone can rest
     readonly property bool away: visibility === Window.Minimized && !active
@@ -94,12 +97,29 @@ Window {
         }
         PopupMenu {
             id: menu
+            property bool listed: false
+            onAboutToShow: listed = app.inMenu(cast.phone, cast.app)
             onClosed: keys.forceActiveFocus()
             PopupItem { text: "Show everything larger"; iconName: "plus"; onTriggered: cast.enlarge(1) }
             PopupItem { text: "Show everything smaller"; iconName: "minus"; onTriggered: cast.enlarge(-1) }
             PopupItem { text: "Turn the window"; iconName: "rotate"; enabled: !window.large; onTriggered: window.turn() }
+            PopupItem { visible: app.canKeepAbove; text: "Keep in front"; iconName: "layers"; chosen: cast.above; onTriggered: { cast.above = !cast.above; app.keepAbove(window, cast.above) } }
+            PopupItem { visible: cast.phone.can.windowSound === "yes"; text: "Sound of the phone here"; iconName: "volume"; chosen: settings.appSound; onTriggered: settings.appSound = !settings.appSound }
             PopupItem { text: "Save a picture"; iconName: "camera"; enabled: window.live; onTriggered: cast.capture() }
+            PopupItem { visible: !menu.listed; text: "Add to the start menu"; iconName: "monitor"; onTriggered: app.putInMenu(cast.phone, cast.app, cast.name, true) }
             PopupItem { text: "Open on the phone"; iconName: "phone"; onTriggered: { cast.phone.apps.start(cast.app); window.close() } }
+        }
+
+        // files for the phone
+        DropArea {
+            id: drop
+            anchors.fill: parent
+            keys: ["text/uri-list"]
+            enabled: cast.phone.connected
+            onDropped: event => {
+                event.acceptProposedAction()
+                cast.phone.transfers.sendFiles(event.urls)
+            }
         }
 
         // --- the app ---------------------------------------------------------------------------------------
@@ -166,6 +186,24 @@ Window {
                         emphasized: true
                         text: window.helped ? "Open again" : "Start the helper"
                         onClicked: window.helped ? cast.again() : app.askForHelper(cast.phone)
+                    }
+                }
+                Rectangle {
+                    visible: drop.containsDrag
+                    anchors.fill: parent
+                    radius: parent.radius
+                    color: "#c0000000"
+                    border { width: 2; color: Theme.accent }
+                    Text {
+                        anchors.centerIn: parent
+                        width: parent.width - 30
+                        text: "Send to " + cast.phone.name
+                        textFormat: Text.PlainText
+                        color: "#ffffff"
+                        font.pixelSize: 19
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
                     }
                 }
             }

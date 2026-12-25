@@ -60,6 +60,8 @@ Updater::Updater(const Services &services, Around around, QObject *parent) : QOb
                 note.title = tr("Symbolon %1 is running").arg(QCoreApplication::applicationVersion());
                 note.body = tr("The update is complete");
                 note.transient = true;
+                note.actions = {{QStringLiteral("default"), tr("What is new")}, {QStringLiteral("news"), tr("What is new")}};
+                note.activated = [this](const QString &, const QString &) { m_around.showNews(); };
                 m_services.notifier->show(note);
             });
         }
@@ -82,6 +84,39 @@ Updater::Updater(const Services &services, Around around, QObject *parent) : QOb
 }
 
 Updater::~Updater() { cancel(); }
+
+QVariantList Updater::history() const
+{
+    constexpr qsizetype most = 8;
+    static const QRegularExpression heading(QStringLiteral("^## (\\S+) \\((.+)\\)$"));
+    QFile file(QStringLiteral(":/CHANGELOG.md"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QVariantList versions;
+    QVariantMap version;
+    QStringList notes;
+    bool ended = false;  // only the first list of each version is meant for this
+    const auto keep = [&] {
+        if (!notes.isEmpty())
+            versions.append(QVariantMap{{QStringLiteral("version"), version[QStringLiteral("version")]}, {QStringLiteral("date"), version[QStringLiteral("date")]}, {QStringLiteral("notes"), notes}});
+        notes.clear();
+        ended = false;
+    };
+    for (const QString &line : QString::fromUtf8(file.readAll()).split(u'\n')) {
+        if (const auto found = heading.match(line); found.hasMatch()) {
+            keep();
+            if (versions.size() >= most)
+                break;
+            version = {{QStringLiteral("version"), found.captured(1)}, {QStringLiteral("date"), found.captured(2)}};
+        } else if (line.startsWith(QLatin1String("- ")) && !ended && !version.isEmpty()) {
+            notes += line.sliced(2);
+        } else if (!notes.isEmpty()) {
+            ended = true;
+        }
+    }
+    keep();
+    return versions;
+}
 
 bool Updater::able() { return Installation::portable(); }
 qint64 Updater::looked() const { return m_services.settings->value(QStringLiteral("updatesLooked")).toLongLong(); }

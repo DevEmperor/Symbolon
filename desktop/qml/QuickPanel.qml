@@ -65,7 +65,7 @@ Item {
                     Text { width: parent.width; text: panel.phone ? panel.phone.name : "No phone yet"; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; elide: Text.ElideRight }
                     Text {
                         width: parent.width
-                        text: !panel.phone ? "Open the window to pair one" : panel.there ? (panel.phone.charging ? "Charging" : panel.phone.network.length > 0 ? panel.phone.network : "Connected") : "Searching"
+                        text: !panel.phone ? "Open the window to pair one" : panel.there ? (panel.phone.charging ? "Charging" : panel.phone.network.length > 0 ? panel.phone.network : "Connected") : panel.phone.absence
                         textFormat: Text.PlainText
                         color: Theme.textDim
                         font.pixelSize: 13
@@ -149,9 +149,12 @@ Item {
             Row {
                 id: play
                 anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                IconButton { iconName: "previous"; tip: "Previous"; enabled: panel.media && panel.media.canPrevious; opacity: enabled ? 1 : 0.35; onClicked: panel.media.act("previous", 0) }
+                readonly property bool lengthy: panel.media && panel.media.lengthy
+                IconButton { visible: play.lengthy; iconName: "back-10"; iconSize: 22; tip: "10 seconds back"; onClicked: panel.media.skip(-10000) }
+                IconButton { visible: !play.lengthy; iconName: "previous"; tip: "Previous"; enabled: panel.media && panel.media.canPrevious; opacity: enabled ? 1 : 0.35; onClicked: panel.media.act("previous", 0) }
                 IconButton { iconName: panel.media && panel.media.playing ? "pause" : "play"; iconSize: 21; tint: Theme.accent; tip: panel.media && panel.media.playing ? "Pause" : "Play"; onClicked: panel.media.act("play-pause", 0) }
-                IconButton { iconName: "next"; tip: "Next"; enabled: panel.media && panel.media.canNext; opacity: enabled ? 1 : 0.35; onClicked: panel.media.act("next", 0) }
+                IconButton { visible: play.lengthy; iconName: "forward-10"; iconSize: 22; tip: "10 seconds forward"; onClicked: panel.media.skip(10000) }
+                IconButton { visible: !play.lengthy; iconName: "next"; tip: "Next"; enabled: panel.media && panel.media.canNext; opacity: enabled ? 1 : 0.35; onClicked: panel.media.act("next", 0) }
             }
         }
 

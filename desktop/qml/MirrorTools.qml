@@ -57,6 +57,13 @@ Rectangle {
             tip: tools.cast.muted ? "Sound on" : "Sound off"
             onClicked: tools.cast.muted = !tools.cast.muted
         }
+        Tool {
+            visible: tools.stage.phone.can.dark === "yes"
+            iconName: "phone-dark"
+            tint: settings.mirrorDark ? Theme.accent : "transparent"
+            tip: settings.mirrorDark ? "Light up the phone again" : "Keep the phone itself dark"
+            onClicked: settings.mirrorDark = !settings.mirrorDark
+        }
         Tool { iconName: "camera"; tip: "Save a picture"; onClicked: tools.cast.capture() }
         Tool {
             iconName: tools.cast.recording ? "stop" : "record"
@@ -78,6 +85,13 @@ Rectangle {
             iconName: tools.alone ? "receive" : "open"
             tip: tools.alone ? "Back into the main window" : "Into a window of its own"
             onClicked: tools.leave()
+        }
+        Tool {
+            visible: tools.alone && !tools.full && app.canKeepAbove
+            iconName: "layers"
+            tint: settings.mirrorAbove ? Theme.accent : "transparent"
+            tip: settings.mirrorAbove ? "Let other windows cover it" : "Keep in front of other windows"
+            onClicked: settings.mirrorAbove = !settings.mirrorAbove
         }
         Tool {
             visible: tools.alone

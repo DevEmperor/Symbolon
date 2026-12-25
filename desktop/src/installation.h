@@ -29,6 +29,8 @@ public:
     // What has to be started to get this program again, and whether that is a single file.
     static QString program();
     static bool portable();
+    // A path as the command of a menu entry
+    static QString quoted(const QString &path);
     // The part of the file that lies here while it runs: something in usr/ of the AppImage, or nothing.
     static QString part(const QString &path);
     // Whatever ends the session ends the process that holds the file open as well, which would tear the program away from itself while it is

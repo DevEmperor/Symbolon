@@ -1,4 +1,5 @@
 singleton Theme 1.0 Theme.qml
+singleton Places 1.0 Places.qml
 Bar 1.0 Bar.qml
 Battery 1.0 Battery.qml
 BusyDots 1.0 BusyDots.qml
@@ -43,6 +44,7 @@ Slide 1.0 Slide.qml
 StageCover 1.0 StageCover.qml
 TextButton 1.0 TextButton.qml
 ThemeGrid 1.0 ThemeGrid.qml
+TimeField 1.0 TimeField.qml
 TintStrip 1.0 TintStrip.qml
 Toggle 1.0 Toggle.qml
 TransferLine 1.0 TransferLine.qml

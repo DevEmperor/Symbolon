@@ -1,6 +1,8 @@
 #include "sound.h"
 
 #include <QBuffer>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QIcon>
 #include <QJsonArray>
 #include <QPixmap>
@@ -22,6 +24,16 @@ void done(pa_operation *operation)
 {
     if (operation)
         pa_operation_unref(operation);
+}
+
+// The sign on the screen that also comes with the volume keys of a keyboard. Only KDE lets others show it.
+void showVolume(int percent)
+{
+    QDBusMessage show = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/org/kde/osdService"),
+                                                       QStringLiteral("org.kde.osdService"), QStringLiteral("volumeChanged"));
+    show << percent;
+    show.setAutoStartService(false);
+    QDBusConnection::sessionBus().call(show, QDBus::NoBlock);
 }
 
 int percent(pa_volume_t volume) { return static_cast<int>((static_cast<uint64_t>(volume) * 100 + PA_VOLUME_NORM / 2) / PA_VOLUME_NORM); }
@@ -332,6 +344,8 @@ void Sound::set(const Message &message)
         done(pa_context_set_sink_mute_by_name(m_context, name.constData(), muted.toBool(), nullptr, nullptr));
     if (message.body[QStringLiteral("default")].toBool())
         done(pa_context_set_default_sink(m_context, name.constData(), nullptr, nullptr));
+    if (message.body[QStringLiteral("show")].toBool())
+        showVolume(volume.isDouble() ? std::clamp(volume.toInt(), 0, 100) : output->volume);
 }
 
 }  // namespace symbolon

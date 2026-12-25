@@ -56,6 +56,8 @@ Store Store::load(const QString &path)
         device.terminalKey = object[QStringLiteral("terminalKey")].toString().toStdString();
         device.mayWatch = object[QStringLiteral("mayWatch")].toBool();
         device.mayLook = object[QStringLiteral("mayLook")].toBool();
+        device.apart = object[QStringLiteral("apart")].toBool();
+        device.calledHere = object[QStringLiteral("calledHere")].toString().toStdString();
         store.devices.push_back(std::move(device));
     }
     store.secrets = root[QStringLiteral("secrets")].toObject();
@@ -75,6 +77,8 @@ bool Store::save(const QString &path) const
             {QStringLiteral("terminalKey"), QString::fromStdString(device.terminalKey)},
             {QStringLiteral("mayWatch"), device.mayWatch},
             {QStringLiteral("mayLook"), device.mayLook},
+            {QStringLiteral("apart"), device.apart},
+            {QStringLiteral("calledHere"), QString::fromStdString(device.calledHere)},
         });
     }
     QDir().mkpath(QFileInfo(path).path());

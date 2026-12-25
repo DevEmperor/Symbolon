@@ -31,21 +31,14 @@ Item {
     PageTitle {
         id: head
         width: parent.width
-        title: "Deck"
+        title: page.automatic ? "Rules" : "Deck"
+        TextButton { visible: !page.writes && !page.automatic && settings.commands.length > 0 && page.pages.length < 10; implicitHeight: 34; flat: true; text: "New page"; iconName: "layers"; onClicked: pageName.ask("", "") }
         TextButton { visible: !page.writes && (page.automatic || settings.commands.length > 0); implicitHeight: 34; text: "Add"; iconName: "plus"; onClicked: page.automatic ? byItself.item.open(null) : page.edit(null) }
-    }
-    Choice {
-        id: tabs
-        visible: !page.editing
-        anchors { left: parent.left; leftMargin: 26; top: head.bottom }
-        options: [{ id: false, text: "Buttons" }, { id: true, text: "Rules" }]
-        chosen: page.automatic
-        onPicked: id => app.page = id ? "commands/rules" : "commands"
     }
     Loader {
         id: byItself
         active: page.automatic
-        anchors { fill: parent; topMargin: head.height + 50 }
+        anchors { fill: parent; topMargin: head.height }
         source: active ? "RulesPage.qml" : ""
     }
     Loader {
@@ -58,9 +51,9 @@ Item {
     // --- pages ------------------------------------------------------------------------------------------------
     Flickable {
         id: pageRow
-        visible: !page.automatic && !page.editing && settings.commands.length > 0
-        anchors { left: tabs.right; leftMargin: 22; right: parent.right; rightMargin: 18; verticalCenter: tabs.verticalCenter }
-        height: 36
+        visible: !page.automatic && !page.editing && page.pages.length > 1
+        anchors { left: parent.left; leftMargin: 26; right: parent.right; rightMargin: 18; top: head.bottom }
+        height: visible ? 36 : 0
         contentWidth: pageChips.width
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -68,7 +61,7 @@ Item {
             id: pageChips
             spacing: 4
             Repeater {
-                model: page.pages.length > 1 ? page.pages : []
+                model: page.pages
                 TextButton {
                     id: chip
                     required property var modelData
@@ -79,7 +72,6 @@ Item {
                     TapHandler { acceptedButtons: Qt.RightButton; onTapped: { page.wanted = chip.modelData.id; pageMenu.show(chip) } }
                 }
             }
-            IconButton { visible: page.pages.length < 10; implicitHeight: 36; iconName: "plus"; tip: "New page"; onClicked: pageName.ask("", "") }
         }
     }
     PopupMenu {
@@ -138,7 +130,7 @@ Item {
     GridView {
         id: board
         visible: !page.automatic && !page.editing && page.list.length > 0
-        anchors { left: parent.left; leftMargin: 20; right: parent.right; rightMargin: 14; top: tabs.bottom; topMargin: 8; bottom: output.visible ? output.top : parent.bottom }
+        anchors { left: parent.left; leftMargin: 20; right: parent.right; rightMargin: 14; top: pageRow.bottom; topMargin: pageRow.visible ? 8 : 0; bottom: output.visible ? output.top : parent.bottom }
         clip: true
         readonly property int across: Math.max(2, Math.floor(width / 172))
         property int over: -1     // where the one that is being moved would go
@@ -202,7 +194,7 @@ Item {
                     Rectangle { anchors.fill: parent; radius: parent.radius; color: key.pressed ? Theme.surfacePressed : key.hovered ? Theme.surface : "transparent" }
                 }
                 contentItem: Item {
-                    Icon { x: 16; y: 15; iconName: cell.modelData.icon ?? "command"; size: 27; color: cell.lit ? Theme.penPlate(cell.hue) : Theme.pen(cell.hue) }
+                    DeckSign { x: 16; y: cell.modelData.picture ? 12 : 15; entry: cell.modelData; size: cell.modelData.picture ? 34 : 27; color: cell.lit ? Theme.penPlate(cell.hue) : Theme.pen(cell.hue) }
                     Text {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16; bottomMargin: 13 }
                         text: cell.modelData.name

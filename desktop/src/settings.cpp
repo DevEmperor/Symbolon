@@ -67,8 +67,11 @@ const QVariantHash kDefaults = {
     {QStringLiteral("systemFont"), false},
     {QStringLiteral("homeOrder"), QStringList()},              // cards of the first page, as far as the user has moved them
     {QStringLiteral("homeHidden"), QStringList()},
+    {QStringLiteral("quickActions"), QStringList()},           // the buttons below the pair, empty for the usual four
+    {QStringLiteral("hiddenPages"), QStringList()},           // pages that are not in the sidebar, see Places.qml
     {QStringLiteral("clipHistory"), true},
     {QStringLiteral("clipCount"), 50},
+    {QStringLiteral("clipPausedUntil"), qlonglong(0)},         // in milliseconds, -1 = until it goes on by hand
     // the screen of the phone on this PC
     {QStringLiteral("mirrorQuality"), QStringLiteral("balanced")},  // or "light", "sharp"
     {QStringLiteral("mirrorSound"), true},
@@ -83,6 +86,9 @@ const QVariantHash kDefaults = {
     {QStringLiteral("microphoneClear"), true},                 // without echo and noise
     {QStringLiteral("pinnedApps"), QStringList()},             // apps of the phone that come first
     {QStringLiteral("appWindows"), QVariantMap()},             // by app: width, height and zoom of its window
+    {QStringLiteral("appSound"), true},                        // the phone plays here while an app has a window
+    {QStringLiteral("mirrorAbove"), false},                    // the window with its screen stays in front of the others
+    {QStringLiteral("mirrorDark"), false},                     // and the screen of the phone itself goes dark meanwhile
     {QStringLiteral("helperByItself"), true},                  // starts the helper again when the phone is on the cable, see phonehelper.h
     {QStringLiteral("helperHint"), true},                      // says on the page with the apps that there is one
     // its photos
@@ -91,6 +97,13 @@ const QVariantHash kDefaults = {
     {QStringLiteral("backups"), QVariantMap()},                // by phone: on, folder, videos, last
     {QStringLiteral("syncs"), QVariantMap()},                  // by phone, see foldersync.h
     {QStringLiteral("copies"), QVariantMap()},                 // by phone: when its contacts, messages and calls were saved here
+};
+
+// What a copy of the settings leaves out: how things stand at the moment, and what belongs to a paired phone or to this installation
+const QStringList kOnlyHere = {
+    QStringLiteral("quietUntil"), QStringLiteral("clipPausedUntil"), QStringLiteral("deckOn"), QStringLiteral("updatesLooked"), QStringLiteral("updateTold"),
+    QStringLiteral("updatedFrom"), QStringLiteral("settledAs"), QStringLiteral("settleAsked"), QStringLiteral("introduced"), QStringLiteral("dolphinPlaces"),
+    QStringLiteral("backups"), QStringLiteral("syncs"), QStringLiteral("copies"),
 };
 }  // namespace
 
@@ -129,6 +142,29 @@ void Settings::setListed(const QString &key, const QString &entry, bool listed)
     if (listed)
         list.append(entry);
     set(key, list);
+}
+
+QJsonObject Settings::copy() const
+{
+    QJsonObject object;
+    for (auto it = kDefaults.begin(); it != kDefaults.end(); ++it) {
+        if (!kOnlyHere.contains(it.key()) && value(it.key()) != it.value())
+            object[it.key()] = QJsonValue::fromVariant(value(it.key()));
+    }
+    return object;
+}
+
+void Settings::take(const QJsonObject &copy)
+{
+    for (auto it = kDefaults.begin(); it != kDefaults.end(); ++it) {
+        if (kOnlyHere.contains(it.key()))
+            continue;
+        // somebody may have written in the file
+        const QJsonValue found = copy.value(it.key());
+        QVariant given = found.toVariant();
+        const bool fits = found.type() == QJsonValue::fromVariant(it.value()).type() && given.convert(it.value().metaType());
+        set(it.key(), fits ? given : it.value());
+    }
 }
 
 QString Settings::downloadFolder() const

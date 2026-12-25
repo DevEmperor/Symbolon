@@ -257,7 +257,7 @@ Item {
                     else if (entry.modelData.folder)
                         page.files.open(entry.modelData.path)
                     else
-                        page.files.openFile(entry.modelData.path)
+                        page.files.play(entry.modelData.path)
                 }
                 onPressAndHold: page.choose(entry.modelData.path)
                 IconButton {
@@ -304,7 +304,7 @@ Item {
         PopupItem {
             iconName: "open"
             text: menu.entry.folder ? "Open" : "Open on this PC"
-            onTriggered: menu.entry.folder ? page.files.open(menu.entry.path) : page.files.openFile(menu.entry.path)
+            onTriggered: menu.entry.folder ? page.files.open(menu.entry.path) : page.files.play(menu.entry.path)
         }
         PopupItem {
             iconName: "receive"

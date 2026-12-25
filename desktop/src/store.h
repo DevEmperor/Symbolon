@@ -19,6 +19,8 @@ struct Device {
     std::string terminalKey;  // hex; empty: it may not open a terminal
     bool mayWatch = false;    // sees the screen without a question
     bool mayLook = false;     // the same for the camera
+    bool apart = false;       // somebody has disconnected it on this PC, and it stays so until they connect it again
+    std::string calledHere;   // the name it has been given on this PC, or empty
 };
 
 struct Store {

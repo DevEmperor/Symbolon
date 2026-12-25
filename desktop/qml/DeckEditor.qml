@@ -9,6 +9,7 @@ Item {
     property string kind: "command"
     property string value
     property string icon: "command"
+    property string picture       // of the user, instead of the icon
     property string hue
     property bool ownName: false  // typed in by the user, so nothing else changes it
     property bool ownIcon: false
@@ -33,6 +34,7 @@ Item {
         kind = entry && entry.kind ? entry.kind : "command"
         value = entry && entry.command ? entry.command : ""
         icon = entry && entry.icon ? entry.icon : "terminal"
+        picture = entry && entry.picture ? entry.picture : ""
         hue = entry && entry.hue ? entry.hue : ""
         nameField.text = entry && entry.name ? entry.name : ""
         askField.checked = entry && entry.ask ? true : false
@@ -45,8 +47,9 @@ Item {
     function entry() {
         const all = []
         for (let i = 0; i < steps.count; ++i) all.push({ kind: steps.get(i).kind, command: steps.get(i).command, wait: steps.get(i).wait })
-        return { name: nameField.text, kind: kind, command: value, steps: all, ask: askField.checked, icon: icon, hue: hue, page: where }
+        return { name: nameField.text, kind: kind, command: value, steps: all, ask: askField.checked, icon: icon, picture: picture, hue: hue, page: where }
     }
+    Connections { target: commands; function onPictureChosen(name) { page.picture = name } }
     function choose(id) {
         if (id === kind) return
         const stepsStay = inSteps && (id === "several" || id === "switch")
@@ -131,7 +134,7 @@ Item {
                     radius: 22
                     color: Theme.penPlate(page.hue)
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                    Icon { x: 22; y: 22; iconName: page.icon; size: page.narrow ? 32 : 44; color: Theme.pen(page.hue) }
+                    DeckSign { x: 22; y: 22; entry: ({ icon: page.icon, picture: page.picture }); size: (page.narrow ? 32 : 44) + (page.picture ? 12 : 0); color: Theme.pen(page.hue) }
                     Text {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 20 }
                         text: nameField.text.trim() || "Name"
@@ -174,17 +177,18 @@ Item {
                         AbstractButton {
                             id: sign
                             required property string modelData
-                            readonly property bool on: page.icon === modelData
+                            readonly property bool on: page.icon === modelData && !page.picture
                             width: parent.cell
                             height: 40
                             hoverEnabled: true
                             Accessible.name: modelData
-                            onClicked: { page.icon = modelData; page.ownIcon = true }
+                            onClicked: { page.icon = modelData; page.ownIcon = true; page.picture = "" }
                             background: Rectangle { anchors { fill: parent; margins: 1 } radius: 11; color: sign.on ? Theme.penPlate(page.hue) : sign.hovered || sign.visualFocus ? Theme.surfaceHover : "transparent" }
                             contentItem: Item { Icon { anchors.centerIn: parent; iconName: sign.modelData; size: 19; color: sign.on ? Theme.pen(page.hue) : Theme.textDim } }
                         }
                     }
                 }
+                TextButton { text: page.picture ? "Another picture" : "Use a picture"; iconName: "photos"; onClicked: commands.choosePicture() }
             }
             Column {
                 id: does

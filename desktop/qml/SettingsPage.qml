@@ -15,7 +15,7 @@ Item {
         { id: "program", title: "This program", icon: "info", part: programPart }
     ]
     // "settings" or "settings/look"
-    readonly property var section: sections.find(s => app.page === "settings/" + s.id) ?? sections[0]
+    readonly property var section: sections.find(s => app.page.startsWith("settings/" + s.id)) ?? sections[0]
     readonly property bool narrow: width < 700
 
     component Switch: Toggle {
@@ -168,6 +168,35 @@ Item {
             Group {
                 Switch { key: "systemFont"; text: "Use the font of the desktop" }
                 Switch { key: "lessMotion"; text: "Less movement"; detail: "Pages and lines change without gliding" }
+            }
+            Note { width: parent.width; text: "Pages in the list on the left. Hidden ones are still found with the search." }
+            Rectangle {
+                width: parent.width
+                height: places.height + 28
+                radius: Theme.radiusCard
+                color: Theme.card
+                Flow {
+                    id: places
+                    x: 14
+                    y: 14
+                    width: parent.width - 28
+                    spacing: 8
+                    Repeater {
+                        model: Places.all.filter(place => place.fixed !== true)
+                        TextButton {
+                            required property var modelData
+                            readonly property bool on: settings.hiddenPages.indexOf(modelData.page) < 0
+                            implicitHeight: 36
+                            text: modelData.text
+                            iconName: on ? modelData.icon : "eye-off"
+                            flat: !on
+                            opacity: on ? 1 : 0.6
+                            Accessible.checkable: true
+                            Accessible.checked: on
+                            onClicked: settings.setListed("hiddenPages", modelData.page, on)
+                        }
+                    }
+                }
             }
         }
     }
@@ -530,24 +559,46 @@ Item {
                         anchors { fill: parent; margins: 18; leftMargin: 14 }
                         PhoneDrawing { id: drawn; anchors { top: parent.top; bottom: parent.bottom } width: implicitWidth; phone: pair.modelData }
                         Column {
-                            anchors { left: drawn.right; leftMargin: 16; right: bin.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            anchors { left: drawn.right; leftMargin: 16; right: deeds.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             spacing: 4
                             Text { width: parent.width; text: pair.modelData.name; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                            Text { width: parent.width; text: pair.modelData.connected ? "Connected" : app.lastSeen(pair.modelData.id); color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
+                            Text { width: parent.width; text: pair.modelData.connected || pair.modelData.apart ? pair.modelData.absence : app.lastSeen(pair.modelData.id); color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
                         }
-                        IconButton {
-                            id: bin
+                        Row {
+                            id: deeds
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            iconName: "trash"
-                            tip: "Remove this phone"
-                            onClicked: {
-                                remove.phone = pair.modelData.id
-                                remove.title = "Remove " + pair.modelData.name + "?"
-                                remove.open()
+                            spacing: 2
+                            TextButton {
+                                readonly property bool apart: pair.modelData.apart === "here"
+                                visible: apart || pair.modelData.connected
+                                implicitHeight: 34
+                                text: apart ? "Connect" : "Disconnect"
+                                onClicked: app.setApart(pair.modelData.id, !apart)
+                            }
+                            IconButton { iconName: "edit"; tip: "Rename"; onClicked: rename.ask(pair.modelData) }
+                            IconButton {
+                                iconName: "trash"
+                                tip: "Remove this phone"
+                                onClicked: {
+                                    remove.phone = pair.modelData.id
+                                    remove.title = "Remove " + pair.modelData.name + "?"
+                                    remove.open()
+                                }
                             }
                         }
                     }
                 }
+            }
+            Question {
+                id: rename
+                property var phone: null
+                function ask(phone) { rename.phone = phone; nameField.text = phone.name; open(); nameField.selectAll() }
+                title: "Name of the phone on this PC"
+                text: phone ? "It calls itself " + phone.ownName : ""
+                accept: "Rename"
+                onOpened: nameField.forceActiveFocus()
+                onAccepted: app.callPhone(phone.id, nameField.text)
+                Field { id: nameField; width: parent.width; placeholderText: rename.phone ? rename.phone.ownName : ""; maximumLength: 60; onAccepted: { rename.close(); rename.accepted() } }
             }
             TextButton { text: "Pair a phone"; iconName: "plus"; emphasized: app.phones.length === 0; onClicked: app.openPairing() }
             Note { width: parent.width; text: "Every pair has its own line where the two halves meet. PC and phone draw the same one." }
@@ -560,7 +611,7 @@ Item {
                         required property var modelData
                         readonly property string how: modelData.helper.state
                         text: app.phones.length > 1 ? "Helper on " + modelData.name : "Helper on the phone"
-                        detail: how === "yes" ? "It is running. Apps open in windows here, and Wi-Fi, Bluetooth and the hotspot can be switched." : how === "gone" ? "It ended when the phone was restarted or USB debugging was switched off" : "Opens apps of the phone in windows on this PC and switches Wi-Fi, Bluetooth and the hotspot. It is started over a cable."
+                        detail: how === "yes" && !modelData.connected ? "It was running when this phone was connected the last time" : how === "yes" ? "It is running. Apps open in windows here, and Wi-Fi, Bluetooth and the hotspot can be switched." : how === "gone" ? "It ended when the phone was restarted or USB debugging was switched off" : "Opens apps of the phone in windows on this PC and switches Wi-Fi, Bluetooth and the hotspot. It is started over a cable."
                         clickable: false
                         TextButton { visible: aide.how !== "yes"; enabled: aide.modelData.connected; implicitHeight: 34; text: aide.how === "gone" ? "Start again" : "Set up"; onClicked: app.askForHelper(aide.modelData) }
                     }
@@ -717,6 +768,7 @@ Item {
                     TextButton { implicitHeight: 34; enabled: updater.state === ""; text: "Check now"; onClicked: updater.look() }
                 }
                 Switch { key: "updates"; text: "Check once a day"; detail: "Asks GitHub for the newest version. " + (updater.able ? "Nothing is installed before you say so." : "Your package manager or the download page has it.") }
+                Line { text: "What is new"; detail: "In this version and the ones before it"; onClicked: app.page = "settings/program/news"; Icon { anchors.verticalCenter: parent.verticalCenter; iconName: "forward" } }
             }
             Group {
                 Toggle { width: parent.width; text: "Start when I log in"; checked: app.autostart; onClicked: app.autostart = checked }
@@ -736,11 +788,21 @@ Item {
             Group {
                 ShortcutLine { visible: shortcuts.possible; name: "panel"; text: "Shortcut for the small panel"; about: "Opens and closes it from everywhere on this PC" }
                 ShortcutLine { visible: shortcuts.possible; name: "window"; text: "Shortcut for the window"; about: "Opens and closes it from everywhere on this PC" }
+                ShortcutLine { visible: shortcuts.possible; name: "clipboard"; text: "Shortcut for the clipboard history"; about: "Choose with the arrow keys, and Enter copies it" }
                 Line {
                     visible: !shortcuts.possible
-                    text: "Shortcuts for the small panel and the window"
-                    detail: "In the keyboard settings of your desktop, let a shortcut run the command symbolon panel or symbolon window"
+                    text: "Shortcuts for the small panel, the window and the clipboard history"
+                    detail: "In the keyboard settings of your desktop, let a shortcut run the command symbolon panel, symbolon window or symbolon clips"
                     clickable: false
+                }
+            }
+            Group {
+                Line {
+                    text: "Copy of the settings"
+                    detail: settingsCopy.news || "The settings, the deck and the rules in a file, for another PC or a new start. Paired phones are not in it."
+                    clickable: false
+                    TextButton { implicitHeight: 34; text: "Save"; onClicked: settingsCopy.save() }
+                    TextButton { implicitHeight: 34; text: "Load"; onClicked: replace.open() }
                 }
             }
             Group {
@@ -748,6 +810,19 @@ Item {
                 Line { text: "Licence"; detail: "Symbolon is free software under the GNU General Public License 3 or later"; clickable: false }
             }
         }
+    }
+
+    Loader {
+        active: app.page === "settings/program/news"
+        sourceComponent: WhatsNew { onClosed: app.page = "settings/program" }
+    }
+
+    Question {
+        id: replace
+        title: "Replace your settings?"
+        text: "The settings, the deck and the rules of this PC are replaced by the ones in the file. Buttons and rules can start programs, so only take a file that you have saved yourself."
+        accept: "Choose the file"
+        onAccepted: settingsCopy.load()
     }
 
     Question {

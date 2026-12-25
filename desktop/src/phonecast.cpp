@@ -77,6 +77,13 @@ PhoneCast::PhoneCast(Phone *phone, Kind kind) : Feature(phone), m_kind(kind)
         m_level = m_pipe && !m_muted ? m_pipe->level() : 0;
         emit heard();
     });
+    if (m_kind == Kind::Screen || m_kind == Kind::App)
+        connect(m_services.settings, &Settings::changed, this, [this](const QString &key) {
+            if (key == QLatin1String("mirrorDark") && m_kind == Kind::Screen)
+                change({{QStringLiteral("dark"), m_services.settings->on("mirrorDark")}});
+            else if (key == QLatin1String("appSound") && m_kind == Kind::App)
+                change({{QStringLiteral("sound"), m_services.settings->on("appSound")}});
+        });
 }
 
 PhoneCast::~PhoneCast()
@@ -98,7 +105,8 @@ QVariantMap PhoneCast::usual() const
         return {{QStringLiteral("clear"), m_services.settings->on("microphoneClear")}};
     const QString quality = m_services.settings->text("mirrorQuality");
     const auto of = [this](int size, int rate, int fps) {
-        return QVariantMap{{QStringLiteral("size"), size}, {QStringLiteral("rate"), rate}, {QStringLiteral("fps"), fps}, {QStringLiteral("sound"), m_services.settings->on("mirrorSound")}};
+        return QVariantMap{{QStringLiteral("size"), size}, {QStringLiteral("rate"), rate}, {QStringLiteral("fps"), fps}, {QStringLiteral("sound"), m_services.settings->on("mirrorSound")},
+                           {QStringLiteral("dark"), m_services.settings->on("mirrorDark")}};
     };
     return quality == QLatin1String("light") ? of(1024, 3'000'000, 30) : quality == QLatin1String("sharp") ? of(2560, 20'000'000, 60) : of(1600, 8'000'000, 60);
 }

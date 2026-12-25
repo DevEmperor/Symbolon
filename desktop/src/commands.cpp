@@ -1,11 +1,22 @@
 #include "commands.h"
 
+#include "dialogs.h"
+#include "settings.h"
+
+#include <QBuffer>
+#include <QCryptographicHash>
 #include <QDir>
+#include <QImageReader>
 #include <QJsonArray>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPointer>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QSocketNotifier>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include <csignal>
@@ -118,12 +129,26 @@ private:
 Commands::Commands(const Services &services, Phones *phones, Deed deed, QObject *parent) : QObject(parent), m_services(services), m_phones(phones), m_deed(std::move(deed))
 {
     updateLit();
+    // pictures that no button has any more
+    QStringList unused = QDir(pictureFolder()).entryList({QStringLiteral("*.png")}, QDir::Files);
+    for (const QVariant &value : list())
+        unused.removeAll(value.toMap()[QStringLiteral("picture")].toString() + QStringLiteral(".png"));
+    for (const QString &name : std::as_const(unused))
+        QFile::remove(pictureFolder() + u'/' + name);
     connect(phones, &Phones::connected, this, &Commands::tell);
     connect(phones, &Phones::received, this, [this](Phone *phone, const Message &message) {
-        if (message.type() == QLatin1String("run-command"))
+        if (message.type() == QLatin1String("run-command")) {
             run(phone, message.text("id"));
-        else if (message.type() == QLatin1String("stop-command"))
+        } else if (message.type() == QLatin1String("stop-command")) {
             stop(phone->hexId() + message.text("id"));
+        } else if (message.type() == QLatin1String("deck-pictures")) {
+            // the ones it does not have yet
+            for (const QJsonValue value : message.body[QStringLiteral("names")].toArray()) {
+                const QString name = value.toString();
+                if (const QByteArray data = picture(name); !data.isEmpty())
+                    phone->send(QStringLiteral("deck-picture"), {{QStringLiteral("name"), name}}, data);
+            }
+        }
     });
 }
 
@@ -153,6 +178,8 @@ void Commands::tell(Phone *phone)
         QJsonObject button{{QStringLiteral("ask"), entry[QStringLiteral("ask")].toBool()}, {QStringLiteral("kind"), kindOf(entry)}};
         for (const QString &key : {QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("icon"), QStringLiteral("hue"), QStringLiteral("page")})
             button[key] = entry[key].toString();
+        if (const QString picture = entry[QStringLiteral("picture")].toString(); !picture.isEmpty())
+            button[QStringLiteral("picture")] = picture;
         buttons.append(button);
     }
     for (const QVariant &page : m_services.settings->value(QStringLiteral("deckPages")).toList())
@@ -173,6 +200,98 @@ void Commands::keep(const QVariantList &list)
     tellAll();
 }
 
+void Commands::renew()
+{
+    updateLit();
+    tellAll();
+}
+
+QString Commands::pictureFolder() const { return m_services.settings->folder() + QStringLiteral("/deck"); }
+
+QUrl Commands::pictureUrl(const QString &name) const { return QUrl::fromLocalFile(pictureFolder() + u'/' + name + QStringLiteral(".png")); }
+
+QByteArray Commands::picture(const QString &name) const
+{
+    // the name comes from the phone or from a file
+    static const QRegularExpression ours(QStringLiteral("\\A[0-9a-f]{32}\\z"));
+    QFile file(pictureUrl(name).toLocalFile());
+    return ours.match(name).hasMatch() && file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+QHash<QString, QByteArray> Commands::pictures() const
+{
+    QHash<QString, QByteArray> all;
+    for (const QVariant &value : list()) {
+        const QString name = value.toMap()[QStringLiteral("picture")].toString();
+        if (const QByteArray data = picture(name); !data.isEmpty())
+            all[name] = data;
+    }
+    return all;
+}
+
+void Commands::addPictures(const QHash<QString, QByteArray> &pictures)
+{
+    // Under the name that belongs to the content, whatever the file says. One that no button has goes with the next start.
+    for (const QByteArray &png : pictures) {
+        if (png.size() < 1'000'000 && !QImage::fromData(png, "PNG").isNull())
+            keepPicture(png);
+    }
+}
+
+QString Commands::keepPicture(const QByteArray &png) const
+{
+    const QString name = QString::fromLatin1(QCryptographicHash::hash(png, QCryptographicHash::Sha256).toHex().first(32));
+    QDir().mkpath(pictureFolder());
+    QSaveFile file(pictureUrl(name).toLocalFile());
+    return file.open(QIODevice::WriteOnly) && file.write(png) == png.size() && file.commit() ? name : QString();
+}
+
+void Commands::choosePicture()
+{
+    auto *dialog = new QFileDialog(nullptr, tr("Picture for the button"), QStandardPaths::writableLocation(QStandardPaths::PicturesLocation));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setFileMode(QFileDialog::ExistingFile);
+    dialog->setNameFilter(tr("Pictures (%1)").arg(QStringLiteral("*.png *.jpg *.jpeg *.webp *.svg *.gif *.bmp *.ico")));
+    connect(dialog, &QFileDialog::fileSelected, this, [this](const QString &file) {
+        if (const QString name = addPicture(QUrl::fromLocalFile(file)); !name.isEmpty())
+            emit pictureChosen(name);
+        else
+            m_services.warn(tr("This file cannot be used"), tr("It is not a picture that this program can open"));
+    });
+    openDialog(dialog);
+}
+
+QString Commands::addPicture(const QUrl &from)
+{
+    constexpr int side = 144;
+    QImageReader reader(from.toLocalFile());
+    reader.setAutoTransform(true);
+    if (const QSize size = reader.size(); size.isValid() && reader.supportsOption(QImageIOHandler::ScaledSize))
+        reader.setScaledSize(size.scaled(side, side, Qt::KeepAspectRatioByExpanding));
+    QImage image = reader.read();
+    if (image.isNull())
+        return {};
+    const bool photo = !image.hasAlphaChannel();
+    image = image.scaled(side, side, photo ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (photo) {
+        // a square with round corners, a sign with a clear background stays as it is
+        QImage round(side, side, QImage::Format_ARGB32_Premultiplied);
+        round.fill(Qt::transparent);
+        QPainter painter(&round);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath path;
+        path.addRoundedRect(round.rect(), side * 0.22, side * 0.22);
+        painter.setClipPath(path);
+        painter.drawImage((side - image.width()) / 2, (side - image.height()) / 2, image);
+        painter.end();
+        image = round;
+    }
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    return image.save(&buffer, "PNG") ? keepPicture(png) : QString();
+}
+
 void Commands::save(const QString &id, const QVariantMap &from)
 {
     QVariantList buttons = list();
@@ -183,6 +302,8 @@ void Commands::save(const QString &id, const QVariantMap &from)
         {QStringLiteral("icon"), from.value(QStringLiteral("icon"), QStringLiteral("command")).toString()},
         {QStringLiteral("hue"), from[QStringLiteral("hue")].toString()},
     };
+    if (const QString picture = from[QStringLiteral("picture")].toString(); !picture.isEmpty())
+        entry[QStringLiteral("picture")] = picture;
     if (kind == QLatin1String("several") || kind == QLatin1String("switch")) {
         QVariantList steps;
         for (const QVariant &value : from[QStringLiteral("steps")].toList().first(std::min<qsizetype>(kMostSteps, from[QStringLiteral("steps")].toList().size()))) {

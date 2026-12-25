@@ -1,12 +1,12 @@
 #include "exchange.h"
 
+#include "dialogs.h"
 #include "http.h"
 #include "notifier.h"
 #include "transfers.h"
 
 #include <QClipboard>
 #include <QDir>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHostAddress>
@@ -273,7 +273,7 @@ void Exchange::chooseFiles(const QString &device)
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::ExistingFiles);
     connect(dialog, &QFileDialog::filesSelected, this, [this, dialog, device] { send(device, dialog->selectedUrls()); });
-    dialog->open();
+    openDialog(dialog);
 }
 
 std::shared_ptr<Exchange::Visit> Exchange::depart(const QString &who, const QString &name)
