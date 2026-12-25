@@ -159,10 +159,15 @@ private fun Slides(model: AppModel, link: PcLink?, enabled: Boolean) {
 @Composable
 private fun Label(text: Int, modifier: Modifier = Modifier) = Text(stringResource(text), modifier, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
 
-/** A sign as wide as its neighbours. */
+/** A sign with its name below, as wide as its neighbours. */
 @Composable
 fun RowScope.IconKey(icon: Int, name: Int, enabled: Boolean, onClick: () -> Unit) =
-    BigKey(Modifier.weight(1f), 60.dp, enabled, onClick = onClick) { Ic(icon, stringResource(name), size = 28.dp, tint = colours.text) }
+    BigKey(Modifier.weight(1f), 68.dp, enabled, onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Ic(icon, null, size = 27.dp, tint = colours.text)
+            Fitting(stringResource(name), 13, Modifier.padding(top = 4.dp), align = TextAlign.Center)
+        }
+    }
 
 @Composable
 fun BigKey(modifier: Modifier, height: Dp, enabled: Boolean, ground: Color = colours.card, onClick: () -> Unit, content: @Composable () -> Unit) {

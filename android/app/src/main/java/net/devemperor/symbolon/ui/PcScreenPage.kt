@@ -190,14 +190,14 @@ private fun Monitors(screen: PcScreen, view: PcView, again: (PcView.What) -> Uni
         IconAction(if (camera) R.drawable.ic_webcam else R.drawable.ic_monitor, stringResource(if (camera) R.string.pc_camera_which else R.string.screen_monitors)) { menu = true }
         Menu(menu, { menu = false }) {
             if (!view.second) view.monitors.forEachIndexed { index, monitor ->
-                MenuItem(monitor.name, chosen = index == view.monitor) {
+                MenuItem(monitor.name, if (camera) R.drawable.ic_webcam else R.drawable.ic_monitor, index == view.monitor) {
                     menu = false
                     screen.choose(index)
                 }
             }
             if (!camera) {
                 if (!view.second) HorizontalDivider(color = colours.line)
-                MenuItem(stringResource(if (view.second) R.string.screen_first else R.string.screen_second), R.drawable.ic_plus.takeIf { !view.second }) {
+                MenuItem(stringResource(if (view.second) R.string.screen_first else R.string.screen_second), if (view.second) R.drawable.ic_monitor else R.drawable.ic_plus) {
                     menu = false
                     again(if (view.second) PcView.What.SCREEN else PcView.What.SECOND)
                 }

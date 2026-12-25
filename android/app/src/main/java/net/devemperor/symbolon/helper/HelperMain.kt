@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.util.Log
 import android.view.InputEvent
@@ -24,6 +25,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 import net.devemperor.symbolon.BuildConfig
 
@@ -176,6 +178,10 @@ object HelperMain {
         }
 
         override fun clip(): String = shielded("") { text() }
+
+        override fun screenAtOnce(on: Boolean) {
+            shielded("") { run("cmd", "appops", "set", "--user", "${uid / 100_000}", BuildConfig.APPLICATION_ID, "PROJECT_MEDIA", if (on) "allow" else "default") }
+        }
     }
 
     /** Whoever asks gets a clear answer, whatever this phone does not know. */
@@ -306,9 +312,11 @@ object HelperMain {
         runCatching {
             clipboard.addPrimaryClipChangedListener {
                 runCatching {
+                    val client = client ?: return@runCatching
                     val text = text()
                     val secret = clipboard.primaryClipDescription?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
-                    if (text.isNotEmpty()) client?.copied(text, secret)
+                    if (text.isNotEmpty()) client.copied(text, secret)
+                    else if (!secret) image()?.use { client.copiedImage(it) }
                 }.onFailure { Log.w(TAG, "The clipboard stays closed", it) }
             }
         }.onFailure { Log.w(TAG, "The clipboard does not say when it changes", it) }
@@ -316,6 +324,18 @@ object HelperMain {
 
     /** What is larger does not fit into one message. */
     private fun text(): String = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.take(200_000).orEmpty()
+
+    /** A picture lies in the app it was copied in. Whoever may read the clipboard may read it there, and the app gets it through a pipe. */
+    private fun image(): ParcelFileDescriptor? {
+        val clip = clipboard.primaryClip?.takeIf { it.itemCount > 0 && it.description.hasMimeType("image/*") } ?: return null
+        val uri = clip.getItemAt(0).uri ?: return null
+        // what lies in this app came from a PC
+        if (uri.scheme != "content" || uri.authority == "${BuildConfig.APPLICATION_ID}.files") return null
+        val (end, start) = ParcelFileDescriptor.createPipe()
+        val process = ProcessBuilder("content", "read", "--uri", "$uri", "--user", "${Process.myUid() / 100_000}").start()
+        thread { runCatching { process.inputStream.use { from -> ParcelFileDescriptor.AutoCloseOutputStream(start).use { from.copyTo(it) } } } }
+        return end
+    }
 
     // --------------------------------------------------------------------------------------------------------
 

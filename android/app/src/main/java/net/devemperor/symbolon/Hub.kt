@@ -135,7 +135,12 @@ class Hub(val app: Application) {
 
     init {
         network.watch { if (running) links.value.forEach { it.wake() } }
-        notifications.onListening = { media.listening(it != null) }
+        network.onCleared = { id -> links.value.filter { it.id == id }.forEach(PcLink::probe) }
+        notifications.onListening = {
+            media.listening(it != null)
+            bound = it != null
+            keep()
+        }
     }
 
     // --- running or not -------------------------------------------------------------------------------------
@@ -143,8 +148,7 @@ class Hub(val app: Application) {
     fun appeared(screen: Any) {
         synchronized(screens) { screens += screen }
         lock.came()
-        if (settings.value.background && links.value.isNotEmpty()) LinkService.start(app)
-        update()
+        keep()
         links.value.forEach { it.wake() }
         // the user may come back from the system settings
         tellPermissions()
@@ -166,10 +170,23 @@ class Hub(val app: Application) {
         update()
     }
 
+    /** Android hands the notifications of the phone to this app, and lets it run for that. */
+    @Volatile private var bound = false
+    private val stays get() = settings.value.background && links.value.isNotEmpty()
+    /** Otherwise only a service with a notification of its own keeps an app alive that is not on the screen. */
+    val needsService get() = stays && (!bound || settings.value.statusNote)
+
+    /** Sees to it that the connection stays while the app is not on the screen, if that is wanted, and without a notification if possible. */
+    fun keep() {
+        if (needsService) LinkService.start(app) else LinkService.stop(app)
+        update()
+    }
+
     @Synchronized
     private fun update() {
-        val wanted = visible || serviceRunning
-        if (wanted == running) return
+        val wanted = visible || serviceRunning || bound && stays
+        // a service that is about to begin takes over without a gap, and calls this again if it could not
+        if (wanted == running || !wanted && LinkService.coming) return
         running = wanted
         if (wanted) {
             features.forEach { it.start() }
@@ -225,7 +242,7 @@ class Hub(val app: Application) {
         links.update { list -> listOf(link) + list.filter { it.id != pc.id } }
         savePcs()
         if (running) link.start()
-        if (visible && settings.value.background) LinkService.start(app)
+        keep()
         return link
     }
 
@@ -241,7 +258,7 @@ class Hub(val app: Application) {
         terminals.forget(link.id)
         if (slides.pc.value == link.id) slides.end()
         savePcs()
-        if (links.value.isEmpty()) LinkService.stop(app)
+        keep()
     }
 
     /** A PC has another address or name. */
@@ -302,8 +319,8 @@ class Hub(val app: Application) {
             Permission.FILES to !s.browsing, Permission.CONTROL to !s.control,
         )
         val can = Permission.entries.associate { it.key to if (off[it] == true) "off" else if (it.granted(app)) "yes" else "permission" } +
-            // for these, somebody agrees each time
-            ("casts" to if (s.casts) "yes" else "off") + ("apps" to if (s.apps) "yes" else "off") +
+            // for these, somebody agrees each time, except for the screen if the helper was here once
+            ("casts" to if (s.casts) "yes" else "off") + ("screen-asks" to if (!s.screenAtOnce) "chosen" else if (Casts.unasked(app)) "no" else "yes") + ("apps" to if (s.apps) "yes" else "off") +
             // these need the helper that a PC starts by cable. "gone" is one that was there before
             ("helper" to if (helper.running.value != null) "yes" else if (helper.known) "gone" else "none") + ("windows" to if (s.windows) "yes" else "off")
         if (link == null && can == told) return
@@ -320,7 +337,7 @@ class Hub(val app: Application) {
         val before = this.settings.value
         this.settings.value = settings
         settings.save(store)
-        if (before.background != settings.background) if (settings.background) LinkService.start(app) else LinkService.stop(app)
+        if (before.background != settings.background || before.statusNote != settings.statusNote) keep()
         // the PC must not go on showing what has just been switched off
         tellPermissions()
         if (before.lock != settings.lock) lock.switched()
@@ -328,6 +345,7 @@ class Hub(val app: Application) {
         if (before.battery != settings.battery) status.switched()
         if (before.switches != settings.switches) controls.switched()
         if (before.casts && !settings.casts) casts.stopAsked()
+        if (before.screenAtOnce != settings.screenAtOnce) helper.screenAtOnce()
         if (before.windows && !settings.windows) casts.stop(Cast.Source.APP)
         if (before.notifications != settings.notifications) notifications.switched()
         if (before.calls != settings.calls) calls.switched()

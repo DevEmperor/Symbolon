@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -138,8 +139,14 @@ fun RecorderScreen(model: AppModel, state: UiState) {
 
 @Composable
 private fun Round(icon: Int, name: String, size: Dp, main: Boolean = false, onClick: () -> Unit) =
-    Box(Modifier.size(size).press(CircleShape, onClick = onClick).background(if (main) colours.fill else colours.card), Alignment.Center) {
-        Ic(icon, name, size = size * 0.4f, tint = if (main) Color.White else colours.text)
+    Column(Modifier.widthIn(min = 88.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        // all of them on one line, whatever their size is
+        Box(Modifier.height(88.dp), Alignment.Center) {
+            Box(Modifier.size(size).press(CircleShape, onClick = onClick).background(if (main) colours.fill else colours.card), Alignment.Center) {
+                Ic(icon, null, size = size * 0.4f, tint = if (main) Color.White else colours.text)
+            }
+        }
+        Text(name, fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 
 /** While it is recorded, the last words, coming from the right. Afterwards all of it, and how far one has listened. */

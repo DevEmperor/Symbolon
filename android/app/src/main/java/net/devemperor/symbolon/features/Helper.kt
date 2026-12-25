@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -19,6 +20,7 @@ import net.devemperor.symbolon.helper.HelperMain
 import net.devemperor.symbolon.helper.IHelper
 import net.devemperor.symbolon.helper.IHelperClient
 import net.devemperor.symbolon.media.Cast
+import net.devemperor.symbolon.media.Casts
 import net.devemperor.symbolon.net.Crypto
 import net.devemperor.symbolon.net.Message
 import net.devemperor.symbolon.net.toHex
@@ -44,6 +46,7 @@ class Helper(hub: Hub) : Feature(hub) {
 
     private val client = object : IHelperClient.Stub() {
         override fun copied(text: String, secret: Boolean) = hub.clipboards.copied(text, secret)
+        override fun copiedImage(image: ParcelFileDescriptor) = hub.clipboards.copied(image)
     }
 
     init {
@@ -72,7 +75,16 @@ class Helper(hub: Hub) : Feature(hub) {
         hub.store.edit { putBoolean(KNOWN, true) }
         running.value = helper
         hub.permissionsChanged()
+        screenAtOnce()
     }
+
+    /** Tells Android what the switch for it says. It remembers that, also without the helper. */
+    fun screenAtOnce() = switching.post {
+        val on = hub.settings.value.screenAtOnce
+        if (on == Casts.unasked(context)) return@post
+        runCatching { running.value?.screenAtOnce(on) }
+        hub.tellPermissions()
+    }.let { }
 
     private fun gone(helper: IHelper) {
         if (running.value != helper) return

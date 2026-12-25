@@ -28,4 +28,6 @@ interface IHelper {
     boolean set(String what, boolean on);
     /** The text on the clipboard. */
     String clip();
+    /** Whether Android lets this app show the screen without asking each time. It stays like that after the helper has gone. */
+    void screenAtOnce(boolean on);
 }

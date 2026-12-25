@@ -278,8 +278,12 @@ private fun Pages(pages: List<ScanPage>, at: Int, choose: (Int) -> Unit, take: (
             Alignment.Center,
         ) { small?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)), contentScale = ContentScale.Fit) } }
     }
-    Box(Modifier.size(52.dp, 70.dp).press(RoundedCornerShape(10.dp), onClick = take).background(colours.soft), Alignment.Center) { Ic(R.drawable.ic_plus, stringResource(R.string.scan_add), tint = colours.accent) }
-    Box(Modifier.size(52.dp, 70.dp).press(RoundedCornerShape(10.dp), onClick = pick).background(colours.card), Alignment.Center) { Ic(R.drawable.ic_photos, stringResource(R.string.scan_add_photo), tint = colours.dim) }
+    for ((icon, what, act) in listOf(Triple(R.drawable.ic_plus, R.string.scan_add, take), Triple(R.drawable.ic_photos, R.string.scan_add_photo, pick))) Named(stringResource(what)) {
+        val first = act === take
+        Box(Modifier.size(52.dp, 70.dp).press(RoundedCornerShape(10.dp), onClick = act).background(if (first) colours.soft else colours.card), Alignment.Center) {
+            Ic(icon, stringResource(what), tint = if (first) colours.accent else colours.dim)
+        }
+    }
 }
 
 /** The photo with four corners that can be dragged. What lies under the finger is shown larger beside it. */

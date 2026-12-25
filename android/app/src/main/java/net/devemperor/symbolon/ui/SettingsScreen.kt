@@ -2,6 +2,8 @@ package net.devemperor.symbolon.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
+import android.provider.Settings as SystemSettings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.devemperor.symbolon.Appearance
 import net.devemperor.symbolon.AppModel
+import net.devemperor.symbolon.Notes
 import net.devemperor.symbolon.Permission
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.Screen
@@ -53,6 +56,7 @@ import net.devemperor.symbolon.features.SpeedTest
 import net.devemperor.symbolon.features.ToolsWidget
 import net.devemperor.symbolon.features.WidgetActivity
 import net.devemperor.symbolon.features.Widgets
+import net.devemperor.symbolon.media.Casts
 import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Pc
 import net.devemperor.symbolon.net.fromHex
@@ -253,7 +257,7 @@ fun SharingSettings(model: AppModel, state: UiState) {
             Choice(R.string.feature_clipboard_from, null, s.clipboardFromPc, R.drawable.ic_receive) { on -> change { it.copy(clipboardFromPc = on) } }
             // the helper sees at once what is copied, and otherwise Android only lets the app read it that is in front
             val helped = model.hub.helper.running.collectAsStateWithLifecycle().value != null
-            Choice(if (helped) R.string.feature_clipboard_to else R.string.feature_clipboard_open, if (helped) R.string.feature_clipboard_to_more else R.string.feature_clipboard_open_more, s.clipboardOnOpen, R.drawable.ic_clipboard) { on -> change { it.copy(clipboardOnOpen = on) } }
+            Choice(R.string.feature_clipboard_to, if (helped) R.string.feature_clipboard_to_more else R.string.feature_clipboard_open_more, s.clipboardToPc, R.drawable.ic_clipboard) { on -> change { it.copy(clipboardToPc = on) } }
             PermissionChoice(R.string.feature_links, R.string.feature_links_more, s.openLinks, Permission.OVERLAY, icon = R.drawable.ic_link) { on -> change { it.copy(openLinks = on) } }
         }
         Section(R.string.waiting_for)
@@ -272,18 +276,21 @@ fun SharingSettings(model: AppModel, state: UiState) {
 fun RightsSettings(model: AppModel, state: UiState) {
     val s = state.settings
     val change = model::change
+    val helper = model.hub.helper
+    val runs = helper.running.collectAsStateWithLifecycle().value != null
+    val unasked = Casts.unasked(LocalContext.current)
     Page(stringResource(R.string.set_rights), model::back, picture = { Picture(Motif.RIGHTS, state, it) }) {
         Group {
             PermissionChoice(R.string.feature_files, R.string.feature_files_more, s.browsing, Permission.FILES, icon = R.drawable.ic_folder) { on -> change { it.copy(browsing = on) } }
             PermissionChoice(R.string.feature_control, R.string.feature_control_more, s.control, Permission.CONTROL, icon = R.drawable.ic_pointer) { on -> change { it.copy(control = on) } }
             Choice(R.string.feature_casts, R.string.feature_casts_more, s.casts, R.drawable.ic_cast) { on -> change { it.copy(casts = on) } }
+            // only the helper can bring this about, but Android remembers it without the helper
+            if (s.casts && (runs || helper.known || unasked || !s.screenAtOnce)) Choice(R.string.feature_screen_at_once, R.string.feature_screen_at_once_more, s.screenAtOnce, R.drawable.ic_eye) { on -> change { it.copy(screenAtOnce = on) } }
             PermissionChoice(R.string.feature_apps, R.string.feature_apps_more, s.apps, Permission.OVERLAY, icon = R.drawable.ic_grid) { on -> change { it.copy(apps = on) } }
             Choice(R.string.feature_switches, R.string.feature_switches_more, s.switches, R.drawable.ic_sliders) { on -> change { it.copy(switches = on) } }
             PermissionChoice(R.string.feature_phone_media, null, s.phoneMedia, Permission.NOTIFICATIONS, icon = R.drawable.ic_music) { on -> change { it.copy(phoneMedia = on) } }
             Choice(R.string.feature_battery, null, s.battery, R.drawable.ic_bolt) { on -> change { it.copy(battery = on) } }
         }
-        val helper = model.hub.helper
-        val runs = helper.running.collectAsStateWithLifecycle().value != null
         Section(R.string.helper)
         Group {
             Entry(stringResource(if (runs) R.string.helper_runs else R.string.helper_off), stringResource(if (runs) R.string.helper_runs_more else R.string.helper_off_more), R.drawable.ic_wand) {
@@ -304,6 +311,19 @@ fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.
     Section(R.string.set_background_section)
     Group {
         Choice(R.string.set_background, R.string.set_background_more, state.settings.background) { on -> model.change { it.copy(background = on) } }
+        if (state.settings.background) {
+            // whoever may read the notifications is kept alive by Android without showing one
+            val context = LocalContext.current
+            val reads = rememberPermissions(Permission.NOTIFICATIONS).granted
+            if (reads) Choice(R.string.set_status_note, R.string.set_status_note_more, state.settings.statusNote) { on -> model.change { it.copy(statusNote = on) } }
+            else Entry(stringResource(R.string.set_status_note_must), stringResource(R.string.set_status_note_must_more)) {
+                QuietButton(stringResource(R.string.set_status_note_hide)) {
+                    val page = Intent(SystemSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName).putExtra(SystemSettings.EXTRA_CHANNEL_ID, Notes.CONNECTION)
+                    runCatching { context.startActivity(page) }
+                }
+            }
+        }
         if (state.settings.background && !battery.granted) Entry(stringResource(R.string.set_battery), stringResource(R.string.set_battery_more)) { QuietButton(stringResource(R.string.allow), onClick = battery.ask) }
     }
     Section(R.string.set_pcs)

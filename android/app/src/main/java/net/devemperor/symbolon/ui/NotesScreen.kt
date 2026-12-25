@@ -109,9 +109,14 @@ fun NotesScreen(model: AppModel) {
                 verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) { items(shown, { it.id }) { note -> Sheet(note, Modifier.animateItem(), { line -> notes.write(note.id, note.ticked(line)) }) { write(note.id) } } }
         }
-        if (list.isNotEmpty()) Box(
-            Modifier.align(Alignment.BottomEnd).padding(18.dp).size(60.dp).press(RoundedCornerShape(20.dp)) { write(null) }.background(colours.fill), Alignment.Center,
-        ) { Ic(R.drawable.ic_plus, stringResource(R.string.notes_write), size = 28.dp, tint = androidx.compose.ui.graphics.Color.White) }
+        if (list.isNotEmpty()) Box(Modifier.align(Alignment.BottomEnd).padding(18.dp)) {
+            val name = stringResource(R.string.notes_write)
+            Named(name) {
+                Box(Modifier.size(60.dp).press(RoundedCornerShape(20.dp)) { write(null) }.background(colours.fill), Alignment.Center) {
+                    Ic(R.drawable.ic_plus, name, size = 28.dp, tint = androidx.compose.ui.graphics.Color.White)
+                }
+            }
+        }
         AnimatedVisibility(removed != null, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 94.dp, bottom = 22.dp), fadeIn(), fadeOut()) {
             // the last one, also while it fades
             val id = remember { removed }

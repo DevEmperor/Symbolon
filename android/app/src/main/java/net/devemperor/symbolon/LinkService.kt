@@ -17,7 +17,10 @@ import androidx.core.content.ContextCompat
 import net.devemperor.symbolon.features.Tap
 import net.devemperor.symbolon.features.Tool
 
-/** Keeps the connection while the app is not on the screen. Android wants a notification for that. */
+/**
+ * Keeps the connection while the app is not on the screen. Android wants a notification for that, so this only runs if nothing
+ * else keeps the app alive, or if somebody wants to see it. See [Hub.keep].
+ */
 class LinkService : Service() {
     private val hub get() = Hub.of(this)
 
@@ -25,10 +28,16 @@ class LinkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        coming = false
         try {
             ServiceCompat.startForeground(this, ID, notification(this), type)
         } catch (_: IllegalStateException) {
             // Android does not allow it at this moment; the next time the app is opened it does
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // in the meantime it is no longer needed
+        if (!hub.needsService) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -47,7 +56,14 @@ class LinkService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             val hub = Hub.of(context)
             if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) hub.updates.replaced()
-            if (hub.settings.value.background && hub.links.value.isNotEmpty()) start(context)
+            hub.keep()
+        }
+    }
+
+    /** Somebody has wiped the notification away, and does not want it back with the next change. */
+    class Wiped : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            wiped = true
         }
     }
 
@@ -55,18 +71,24 @@ class LinkService : Service() {
         private const val ID = 1
         /** Android may also start it again by itself. */
         @Volatile private var running = false
+        /** It was asked for and has not begun yet. Android does not forgive if it is stopped in between. */
+        @Volatile var coming = false
+            private set
+        @Volatile private var wiped = false
 
         fun start(context: Context) {
-            runCatching { ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java)) }
+            if (running || coming) return
+            coming = runCatching { ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java)) }.isSuccess
         }
 
         fun stop(context: Context) {
+            if (coming) return
             running = false
             context.stopService(Intent(context, LinkService::class.java))
         }
 
         fun refresh(context: Context) {
-            if (running) context.getSystemService(NotificationManager::class.java).notify(ID, notification(context))
+            if (running && !wiped) context.getSystemService(NotificationManager::class.java).notify(ID, notification(context))
         }
 
         private fun notification(context: Context): Notification {
@@ -75,6 +97,7 @@ class LinkService : Service() {
             return Notes.builder(context, Notes.CONNECTION)
                 .setContentTitle(if (connected.isEmpty()) context.getString(R.string.service_waiting) else context.getString(R.string.service_connected, connected.joinToString()))
                 .setContentIntent(open)
+                .setDeleteIntent(PendingIntent.getBroadcast(context, 0, Intent(context, Wiped::class.java), PendingIntent.FLAG_IMMUTABLE))
                 .setOngoing(true)
                 .setShowWhen(false)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)

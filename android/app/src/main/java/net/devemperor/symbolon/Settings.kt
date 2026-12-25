@@ -46,12 +46,14 @@ data class Settings(
     // connection
     /** Stay connected while the app is not on the screen. */
     val background: Boolean = true,
+    /** A notification says all the time what the connection is like. Without the permission to read notifications, there has to be one. */
+    val statusNote: Boolean = false,
     // app lock
     val lock: Boolean = false,
     val lockAgain: LockAgain = LockAgain.AT_ONCE,
     // what the PC gets
     val clipboardFromPc: Boolean = true,
-    val clipboardOnOpen: Boolean = false,
+    val clipboardToPc: Boolean = true,
     val battery: Boolean = true,
     /** Links from the PC open at once, not only after a tap on the notification. */
     val openLinks: Boolean = true,
@@ -74,6 +76,8 @@ data class Settings(
     val switches: Boolean = true,
     /** The PC may ask for the screen, the camera and the microphone. Each time, somebody has to agree here. */
     val casts: Boolean = true,
+    /** The PC sees the screen without a question. Only the helper can tell Android so. */
+    val screenAtOnce: Boolean = true,
     /** The PC lists the apps of this phone and opens them. */
     val apps: Boolean = true,
     /** The PC opens apps of this phone in windows of its own. Only works with the helper. */
@@ -102,6 +106,7 @@ data class Settings(
         putStringSet("homeHidden", homeHidden.map { it.name }.toSet())
         putBoolean("switches", switches)
         putBoolean("casts", casts)
+        putBoolean("screenAtOnce", screenAtOnce)
         putBoolean("apps", apps)
         putBoolean("windows", windows)
         putBoolean("windowsLocked", windowsLocked)
@@ -115,10 +120,11 @@ data class Settings(
         putFloat("airCalm", airCalm)
         putBoolean("airHold", airHold)
         putBoolean("background", background)
+        putBoolean("statusNote", statusNote)
         putBoolean("lock", lock)
         putString("lockAgain", lockAgain.name)
         putBoolean("clipboardFromPc", clipboardFromPc)
-        putBoolean("clipboardOnOpen", clipboardOnOpen)
+        putBoolean("clipboardToPc", clipboardToPc)
         putBoolean("battery", battery)
         putBoolean("openLinks", openLinks)
         putInt("waitFor", waitFor)
@@ -150,6 +156,7 @@ data class Settings(
                 homeHidden = store.getStringSet("homeHidden", emptySet())!!.let { hidden -> HomeCard.entries.filter { it.name in hidden }.toSet() },
                 switches = store.getBoolean("switches", switches),
                 casts = store.getBoolean("casts", casts),
+                screenAtOnce = store.getBoolean("screenAtOnce", screenAtOnce),
                 apps = store.getBoolean("apps", apps),
                 windows = store.getBoolean("windows", windows),
                 windowsLocked = store.getBoolean("windowsLocked", windowsLocked),
@@ -163,10 +170,11 @@ data class Settings(
                 airCalm = store.getFloat("airCalm", airCalm),
                 airHold = store.getBoolean("airHold", airHold),
                 background = store.getBoolean("background", background),
+                statusNote = store.getBoolean("statusNote", statusNote),
                 lock = store.getBoolean("lock", lock),
                 lockAgain = LockAgain.entries.find { it.name == store.getString("lockAgain", null) } ?: lockAgain,
                 clipboardFromPc = store.getBoolean("clipboardFromPc", clipboardFromPc),
-                clipboardOnOpen = store.getBoolean("clipboardOnOpen", clipboardOnOpen),
+                clipboardToPc = store.getBoolean("clipboardToPc", clipboardToPc),
                 battery = store.getBoolean("battery", battery),
                 openLinks = store.getBoolean("openLinks", openLinks),
                 waitFor = store.getInt("waitFor", waitFor),

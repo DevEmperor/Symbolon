@@ -63,6 +63,11 @@ class CastActivity : ComponentActivity() {
         val locked = getSystemService(KeyguardManager::class.java)
         if (locked.isKeyguardLocked) locked.requestDismissKeyguard(this, null)
         if (cast.source != Cast.Source.SCREEN) return ask(cast)
+        // Android would not ask, but the user wants to be asked
+        if (Casts.unasked(this) && !hub.settings.value.screenAtOnce) ask(cast) else begin(cast)
+    }
+
+    private fun begin(cast: Cast) {
         val sound = cast.request.optBoolean("sound") && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         val store = hub.store
         // whoever has said no to it once is not asked every time
@@ -90,7 +95,8 @@ class CastActivity : ComponentActivity() {
             if (open) {
                 Question(stringResource(cast.source.asks, cast.pc.pc.name), stringResource(R.string.cast_more), stringResource(R.string.allow), { open = false }) {
                     agreed = true
-                    if (checkSelfPermission(needed()) == PackageManager.PERMISSION_GRANTED) decide() else permission.launch(arrayOf(needed()))
+                    if (cast.source == Cast.Source.SCREEN) begin(cast)
+                    else if (checkSelfPermission(needed()) == PackageManager.PERMISSION_GRANTED) decide() else permission.launch(arrayOf(needed()))
                 }
             } else {
                 // the question closes first, and only then says what the answer was

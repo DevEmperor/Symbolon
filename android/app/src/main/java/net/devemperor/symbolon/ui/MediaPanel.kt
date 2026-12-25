@@ -120,7 +120,7 @@ private fun NowPlaying(media: Media, link: PcLink, player: Player, all: List<Pla
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(at(url, player.now)))) }
                         }
                     }
-                    if (all.size > 1) for (other in all) MenuItem(if (other.title.isEmpty()) other.name else "${other.name}: ${other.title}", chosen = other.id == player.id) {
+                    if (all.size > 1) for (other in all) MenuItem(if (other.title.isEmpty()) other.name else "${other.name}: ${other.title}", R.drawable.ic_music, other.id == player.id) {
                         open = false
                         choose(other.id)
                     }
@@ -187,7 +187,7 @@ private fun Volume(media: Media, link: PcLink, sound: Sound) {
             Box {
                 IconAction(R.drawable.ic_speaker, stringResource(R.string.remote_outputs), tint = colours.pcMark) { open = true }
                 Menu(open, { open = false }) {
-                    for (other in sound.outputs) MenuItem(other.name, chosen = other.id == output.id) { open = false; media.choose(link, other) }
+                    for (other in sound.outputs) MenuItem(other.name, R.drawable.ic_speaker, other.id == output.id) { open = false; media.choose(link, other) }
                     sound.microphone?.let { muted ->
                         MenuItem(stringResource(if (muted) R.string.remote_microphone_on else R.string.remote_microphone_off), if (muted) R.drawable.ic_mic else R.drawable.ic_mic_off) { open = false; media.muteMicrophone(link, !muted) }
                     }
@@ -214,10 +214,12 @@ private fun Programs(media: Media, link: PcLink, programs: List<Program>) {
             val name = stringResource(R.string.remote_program_volume, program.name)
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val word = stringResource(if (program.muted) R.string.remote_program_unmute else R.string.remote_program_mute, program.name)
-                Box(Modifier.size(48.dp).press(CircleShape) { media.setVolume(link, program, muted = !program.muted) }.semantics { contentDescription = word }, Alignment.Center) {
-                    val icon = icons[program.id]
-                    if (icon != null || !program.muted) Box(Modifier.alpha(if (program.muted) 0.35f else 1f)) { ProgramIcon(icon, 30) }
-                    if (program.muted) Ic(R.drawable.ic_muted, null, size = 24.dp, tint = colours.accent)
+                Named(word) {
+                    Box(Modifier.size(48.dp).press(CircleShape) { media.setVolume(link, program, muted = !program.muted) }.semantics { contentDescription = word }, Alignment.Center) {
+                        val icon = icons[program.id]
+                        if (icon != null || !program.muted) Box(Modifier.alpha(if (program.muted) 0.35f else 1f)) { ProgramIcon(icon, 30) }
+                        if (program.muted) Ic(R.drawable.ic_muted, null, size = 24.dp, tint = colours.accent)
+                    }
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                     Text(program.name, Modifier.padding(top = 4.dp), color = colours.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

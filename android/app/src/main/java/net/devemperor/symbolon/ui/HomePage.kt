@@ -29,8 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -138,12 +136,12 @@ private fun Header(model: AppModel, state: UiState, link: PcLink, there: Boolean
         }
         if (state.pcs.size > 1) Box {
             IconAction(R.drawable.ic_device, stringResource(R.string.overlay_other_pc), tint = colours.text) { menu = true }
-            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp), containerColor = colours.top) {
-                for (pc in state.pcs) DropdownMenuItem({ Text(pc.name, fontSize = 16.sp) }, {
+            Menu(menu, { menu = false }) {
+                for (pc in state.pcs) MenuItem(pc.name, R.drawable.ic_monitor, pc.id == link.id) {
                     menu = false
                     if (pc.id != link.id) model.use(pc)
-                }, trailingIcon = if (pc.id == link.id) ({ Ic(R.drawable.ic_check, tint = colours.accent) }) else null)
-                DropdownMenuItem({ Text(stringResource(R.string.set_pc_add), fontSize = 16.sp) }, { menu = false; model.show(Screen.CONNECT) }, leadingIcon = { Ic(R.drawable.ic_plus) })
+                }
+                MenuItem(stringResource(R.string.set_pc_add), R.drawable.ic_plus) { menu = false; model.show(Screen.CONNECT) }
             }
         }
     }

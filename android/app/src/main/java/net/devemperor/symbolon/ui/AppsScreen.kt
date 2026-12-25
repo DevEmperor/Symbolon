@@ -66,6 +66,13 @@ private val Share.label
         Share.NONE -> R.string.apps_none
     }
 
+private val Share.icon
+    get() = when (this) {
+        Share.ALL -> R.drawable.ic_bell
+        Share.NAME -> R.drawable.ic_eye_off
+        Share.NONE -> R.drawable.ic_bell_off
+    }
+
 /** How much of its notifications each app shows on the PC. */
 @Composable
 fun AppsScreen(model: AppModel) {
@@ -99,7 +106,7 @@ private fun AppRow(app: InstalledApp, share: Share, first: Boolean, last: Boolea
                 Text(stringResource(share.label), color = if (share == Share.ALL) colours.dim else colours.accent, fontSize = 14.sp)
                 Ic(R.drawable.ic_down, null, Modifier.padding(start = 6.dp), 18.dp)
             }
-            Menu(open, { open = false }) { for (choice in Share.entries) MenuItem(stringResource(choice.label), chosen = choice == share) { open = false; choose(choice) } }
+            Menu(open, { open = false }) { for (choice in Share.entries) MenuItem(stringResource(choice.label), choice.icon, choice == share) { open = false; choose(choice) } }
         }
     }
 }

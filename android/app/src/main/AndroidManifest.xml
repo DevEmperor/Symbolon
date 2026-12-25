@@ -551,6 +551,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".LinkService$Wiped" android:exported="false" />
         <receiver android:name=".features.Ringer$Stop" android:exported="false" />
         <receiver android:name=".features.Sharing$Cancel" android:exported="false" />
         <receiver android:name=".features.Updates$Start" android:exported="false" />

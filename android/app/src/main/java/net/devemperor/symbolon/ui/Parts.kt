@@ -49,8 +49,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -89,9 +92,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.log2
 import kotlin.math.pow
@@ -121,10 +128,35 @@ fun Modifier.press(shape: Shape, enabled: Boolean = true, role: Role = Role.Butt
     }.clip(shape).combinedClickable(touches, ripple(), enabled, role = role, onLongClick = onLong, onClick = onClick)
 }
 
-/** A round place for a sign that does something. */
+/** A round place for a sign that does something. Who does not know it holds the finger on it, and reads its name. */
 @Composable
 fun IconAction(icon: Int, name: String, modifier: Modifier = Modifier, tint: Color = colours.dim, enabled: Boolean = true, onClick: () -> Unit) =
-    Box(modifier.size(48.dp).press(CircleShape, enabled, onClick = onClick), Alignment.Center) { Ic(icon, name, tint = if (enabled) tint else tint.copy(alpha = 0.4f)) }
+    Box(modifier.size(48.dp)) {
+        Named(name) {
+            Box(Modifier.fillMaxSize().press(CircleShape, enabled, onClick = onClick), Alignment.Center) { Ic(icon, name, tint = if (enabled) tint else tint.copy(alpha = 0.4f)) }
+        }
+    }
+
+/** Shows [name] next to what is in it while a finger is held on it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Named(name: String, content: @Composable () -> Unit) = TooltipBox(
+    with(LocalDensity.current) { NextTo(6.dp.roundToPx()) },
+    {
+        PlainTooltip(shape = RoundedCornerShape(12.dp), containerColor = colours.text, contentColor = colours.ground) {
+            Text(name, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), color = colours.ground, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+    },
+    rememberTooltipState(), content = content,
+)
+
+/** Below what is at the top of the screen, and above everything else, so that it never covers what it is about. */
+private data class NextTo(val gap: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset(
+        (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(gap, maxOf(gap, windowSize.width - popupContentSize.width - gap)),
+        if (anchorBounds.center.y < windowSize.height / 4) anchorBounds.bottom + gap else anchorBounds.top - popupContentSize.height - gap,
+    )
+}
 
 /** A sign on a small ground of its own. */
 @Composable
@@ -466,9 +498,9 @@ fun Menu(open: Boolean, close: () -> Unit, content: @Composable ColumnScope.() -
     DropdownMenu(open, close, shape = RoundedCornerShape(16.dp), containerColor = colours.top, content = content)
 
 @Composable
-fun MenuItem(text: String, icon: Int? = null, chosen: Boolean = false, onClick: () -> Unit) = DropdownMenuItem(
+fun MenuItem(text: String, icon: Int, chosen: Boolean = false, onClick: () -> Unit) = DropdownMenuItem(
     { Text(text, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }, onClick,
-    leadingIcon = icon?.let { { Ic(it, null, size = 21.dp) } }, trailingIcon = if (chosen) ({ Ic(R.drawable.ic_check, stringResource(R.string.chosen), size = 20.dp, tint = colours.accent) }) else null,
+    leadingIcon = { Ic(icon, null, size = 21.dp) }, trailingIcon = if (chosen) ({ Ic(R.drawable.ic_check, stringResource(R.string.chosen), size = 20.dp, tint = colours.accent) }) else null,
 )
 
 // --- permissions --------------------------------------------------------------------------------------------

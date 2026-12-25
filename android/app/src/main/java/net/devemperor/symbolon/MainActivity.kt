@@ -257,9 +257,9 @@ class MainActivity : ComponentActivity() {
         sendClipboard()
     }
 
-    /** By itself, if the user wants that. The clipboard can only be read while the window has the focus. */
+    /** The clipboard can only be read while the window has the focus. */
     private fun sendClipboard() {
-        if (hasWindowFocus() && model.hub.settings.value.clipboardOnOpen && model.hub.lock.isOpen) model.hub.clipboards.send(onlyNew = true, quiet = true)
+        if (hasWindowFocus() && model.hub.lock.isOpen) model.hub.clipboards.look()
     }
 
     /** Air mouse: the volume keys are mouse buttons, felt without looking. Otherwise they change the PC's volume. */

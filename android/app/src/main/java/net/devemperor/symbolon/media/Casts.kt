@@ -1,5 +1,6 @@
 package net.devemperor.symbolon.media
 
+import android.app.AppOpsManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -11,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import java.util.concurrent.CompletableFuture
@@ -232,7 +234,13 @@ class Casts(hub: Hub) : Feature(hub) {
             .build()
     }
 
-    private companion object { const val WINDOWS = "windows" }
+    companion object {
+        private const val WINDOWS = "windows"
+
+        /** Android does not ask any more whether this app may show the screen, because the helper has told it so. */
+        fun unasked(context: Context) =
+            context.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow("android:project_media", Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
+    }
 
     class Stop : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {

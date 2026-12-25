@@ -141,8 +141,13 @@ private fun Tools(model: AppModel, state: UiState, modifier: Modifier) = Row(mod
         listOf(Triple(Tab.TOUCHPAD, stringResource(R.string.tab_touchpad), null), Triple(Tab.AIR, stringResource(R.string.tab_air), null), Triple(Tab.REMOTE, stringResource(R.string.tab_remote), null)),
         state.tab, Modifier.weight(1f), colours.card,
     ) { model.setTab(it) }
-    Box(Modifier.width(56.dp).fillMaxHeight().press(RoundedCornerShape(15.dp)) { model.setKeyboard(!state.keyboard) }.background(if (state.keyboard) colours.soft else colours.card), Alignment.Center) {
-        Ic(R.drawable.ic_keyboard, stringResource(R.string.tab_keyboard), tint = if (state.keyboard) colours.accent else colours.dim)
+    val name = stringResource(R.string.tab_keyboard)
+    Box(Modifier.width(56.dp).fillMaxHeight()) {
+        Named(name) {
+            Box(Modifier.fillMaxSize().press(RoundedCornerShape(15.dp)) { model.setKeyboard(!state.keyboard) }.background(if (state.keyboard) colours.soft else colours.card), Alignment.Center) {
+                Ic(R.drawable.ic_keyboard, name, tint = if (state.keyboard) colours.accent else colours.dim)
+            }
+        }
     }
 }
 
