@@ -48,7 +48,10 @@ def highlights(text):
             lines[-1] += " " + line.strip()
         elif lines:
             break
-    return [re.sub(r"\[([^]]*)\]\([^)]*\)|[*`]", r"\1", line) for line in lines]
+    lines = [re.sub(r"\[([^]]*)\]\([^)]*\)|[*`]", r"\1", line) for line in lines]
+    if len(lines) > 8 or any(len(line) > 95 for line in lines):
+        sys.exit("The first list of this version is too long to be read before an update. The rest belongs into a second one below it")
+    return lines
 
 
 def about(path, **more):

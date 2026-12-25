@@ -93,12 +93,14 @@ QVariantList Updater::history() const
     if (!file.open(QIODevice::ReadOnly))
         return {};
     QVariantList versions;
+    if (m_release && !m_release->notes.isEmpty())
+        versions.append(QVariantMap{{QStringLiteral("version"), m_release->version}, {QStringLiteral("notes"), m_release->notes}, {QStringLiteral("offered"), true}});
     QVariantMap version;
     QStringList notes;
     bool ended = false;  // only the first list of each version is meant for this
     const auto keep = [&] {
         if (!notes.isEmpty())
-            versions.append(QVariantMap{{QStringLiteral("version"), version[QStringLiteral("version")]}, {QStringLiteral("date"), version[QStringLiteral("date")]}, {QStringLiteral("notes"), notes}});
+            versions.append(QVariantMap{{QStringLiteral("version"), version[QStringLiteral("version")]}, {QStringLiteral("date"), version[QStringLiteral("date")]}, {QStringLiteral("notes"), notes}, {QStringLiteral("offered"), false}});
         notes.clear();
         ended = false;
     };
@@ -208,11 +210,11 @@ void Updater::tell()
     Notifier::Note note;
     note.id = kNote;
     note.title = tr("Symbolon %1 is available").arg(m_release->version);
-    note.body = m_release->notes.mid(0, 3).join(u'\n');
-    note.actions = {{QStringLiteral("default"), tr("Show")}, {QStringLiteral("update"), able() ? tr("Update") : tr("Open the download page")}, {QStringLiteral("later"), tr("Later")}};
+    note.body = tr("Click here to see what is new");
+    note.actions = {{QStringLiteral("default"), tr("What is new")}, {QStringLiteral("update"), able() ? tr("Update") : tr("Open the download page")}, {QStringLiteral("later"), tr("Later")}};
     note.activated = [this](const QString &action, const QString &) {
         if (action == QLatin1String("default"))
-            m_services.showPage(nullptr, QStringLiteral("settings/program"));
+            m_around.showNews();
         else if (action == QLatin1String("update"))
             able() ? update() : openPage();
     };

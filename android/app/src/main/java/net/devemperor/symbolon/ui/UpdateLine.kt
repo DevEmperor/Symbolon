@@ -2,10 +2,15 @@ package net.devemperor.symbolon.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +36,7 @@ import java.util.Date
 import java.util.Locale
 import net.devemperor.symbolon.AppModel
 import net.devemperor.symbolon.R
+import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.core.News
 import net.devemperor.symbolon.features.Updates
 import net.devemperor.symbolon.features.Updates.State
@@ -38,7 +45,7 @@ import net.devemperor.symbolon.features.Updates.State
 @Composable
 fun UpdateCard(model: AppModel) {
     val now by model.hub.updates.now.collectAsStateWithLifecycle()
-    if (now.release != null) Group(Modifier.padding(top = 10.dp)) { UpdateLine(model.hub.updates, now) }
+    if (now.release != null) Group(Modifier.padding(top = 10.dp)) { UpdateLine(model, now) }
 }
 
 /** In the settings: also what the last look has found. */
@@ -46,7 +53,7 @@ fun UpdateCard(model: AppModel) {
 fun UpdateEntry(model: AppModel) {
     val updates = model.hub.updates
     val now by updates.now.collectAsStateWithLifecycle()
-    if (now.release != null || now.state == State.FAILED) return UpdateLine(updates, now)
+    if (now.release != null || now.state == State.FAILED) return UpdateLine(model, now)
     val looked = updates.looked
     val then = Instant.ofEpochMilli(looked).atZone(ZoneId.systemDefault()).toLocalDate()
     Entry(
@@ -60,25 +67,36 @@ fun UpdateEntry(model: AppModel) {
     ) { QuietButton(stringResource(R.string.update_check), enabled = now.state == State.IDLE) { updates.look() } }
 }
 
-/** What has changed in this version and the ones before it. */
+/** What has changed in this version and the ones before it, and above them what a newer one brings. */
 @Composable
 fun NewsScreen(model: AppModel) = Page(stringResource(R.string.news), model::back) {
     val context = LocalContext.current
+    val now by model.hub.updates.now.collectAsStateWithLifecycle()
     val versions = remember { runCatching { News.read(context.assets.open("CHANGELOG.md").use { it.readBytes().decodeToString() }) }.getOrDefault(emptyList()) }
-    for ((i, news) in versions.withIndex()) {
+    val offered = now.release?.takeIf { it.notes.isNotEmpty() }?.let { News(it.version, stringResource(R.string.news_available), it.notes) }
+    for ((i, news) in (listOfNotNull(offered) + versions).withIndex()) {
         Row(Modifier.padding(start = 4.dp, top = if (i == 0) 6.dp else 24.dp, bottom = 9.dp).semantics(true) { heading() }, Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.news_version, news.version), Modifier.alignByBaseline(), color = if (i == 0) colours.accent else colours.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Hint(news.date, Modifier.alignByBaseline())
         }
         Column(Modifier.fillMaxWidth().background(colours.card, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(9.dp)) {
-            for (note in news.notes) Text(note, fontSize = 15.sp, lineHeight = 21.sp)
+            for (note in news.notes) Row(Modifier.fillMaxWidth()) {
+                // beside the first line, however large the letters are
+                Box(Modifier.height(with(LocalDensity.current) { 21.sp.toDp() }), Alignment.Center) { Box(Modifier.size(5.dp).background(colours.dim, CircleShape)) }
+                Text(note, Modifier.padding(start = 12.dp), fontSize = 15.sp, lineHeight = 21.sp)
+            }
+            if (news === offered && (now.state == State.IDLE || now.state == State.LOOKING)) MainButton(stringResource(R.string.update), Modifier.padding(top = 4.dp)) {
+                model.hub.updates.update()
+                model.back()
+            }
         }
     }
 }
 
-/** A newer version: what is new in it, and the way to it. */
+/** A newer version and the way to it. What is new in it has a page of its own. */
 @Composable
-private fun UpdateLine(updates: Updates, now: Updates.Now) = Row(Modifier.row().padding(14.dp), verticalAlignment = Alignment.Top) {
+private fun UpdateLine(model: AppModel, now: Updates.Now) = Row(Modifier.row().padding(14.dp), verticalAlignment = Alignment.Top) {
+    val updates = model.hub.updates
     val version = now.release?.version.orEmpty()
     val failed = now.state == State.FAILED
     Plate(if (failed) R.drawable.ic_warning else R.drawable.ic_receive, tint = if (failed) colours.warn else colours.accent)
@@ -96,14 +114,17 @@ private fun UpdateLine(updates: Updates, now: Updates.Now) = Row(Modifier.row().
             State.LOADING -> Hint(stringResource(R.string.update_loaded, megabytes(now.done), megabytes(size)))
             State.READY -> Hint(stringResource(R.string.update_ready_more))
             State.INSTALLING -> Hint(stringResource(R.string.update_installing_more))
-            else -> now.release?.notes?.forEach { Hint(it) }
+            else -> Hint(stringResource(R.string.update_size, megabytes(size)))
         }
         if (now.state == State.LOADING) ProgressLine(now.done.toFloat() / size.coerceAtLeast(1), Modifier.fillMaxWidth().padding(top = 8.dp))
         val button = Modifier.padding(top = 10.dp)
         when (now.state) {
             State.LOADING, State.READY -> QuietButton(stringResource(R.string.cancel), button) { updates.cancel() }
             State.FAILED -> QuietButton(stringResource(R.string.try_again), button) { if (now.release != null) updates.update() else updates.look() }
-            State.IDLE, State.LOOKING -> MainButton(stringResource(R.string.update), button) { updates.update() }
+            State.IDLE, State.LOOKING -> FlowRow(button, Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                MainButton(stringResource(R.string.update)) { updates.update() }
+                if (now.release?.notes?.isNotEmpty() == true) QuietButton(stringResource(R.string.news)) { model.show(Screen.NEWS) }
+            }
             State.INSTALLING -> {}
         }
     }

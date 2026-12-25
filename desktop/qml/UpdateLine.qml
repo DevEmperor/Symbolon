@@ -1,6 +1,6 @@
 import QtQuick
 
-// A newer version of the program: what is new, and the way to it. The first page and the settings show the same line.
+// A newer version of the program and the way to it. What is new in it has a window of its own. The first page and the settings show the same line.
 Item {
     id: line
     readonly property bool found: updater.version.length > 0
@@ -37,13 +37,15 @@ Item {
             width: parent.width
             textFormat: Text.PlainText
             text: line.failed ? updater.problem : line.ready ? "It starts as soon as nothing else is running"
-                              : line.loading ? line.megabytes(updater.size * updater.progress) + " of " + line.megabytes(updater.size) + " MB" : updater.notes.join("\n")
+                              : line.loading ? line.megabytes(updater.size * updater.progress) + " of " + line.megabytes(updater.size) + " MB"
+                              : line.megabytes(updater.size) + " MB to download"
         }
     }
     Row {
         id: tools
         anchors { right: parent.right; top: parent.top; topMargin: 6 }
         spacing: 4
+        TextButton { visible: line.found && !line.failed; flat: true; text: "What is new"; onClicked: list.active = true }
         TextButton {
             visible: !line.loading
             emphasized: line.found && !line.failed
@@ -59,5 +61,10 @@ Item {
         radius: 2
         color: Theme.surfacePressed
         Rectangle { width: parent.width * updater.progress; height: parent.height; radius: parent.radius; color: Theme.accent }
+    }
+    Loader {
+        id: list
+        active: false
+        sourceComponent: WhatsNew { onClosed: list.active = false }
     }
 }

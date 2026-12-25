@@ -702,6 +702,7 @@
     <string name="update_newest_at">This was the newest version at %1$s</string>
     <string name="update_newest_on">This was the newest version on %1$s</string>
     <string name="update_there">Symbolon %1$s is available</string>
+    <string name="update_size">%1$d MB to download</string>
     <string name="update_loading">Downloading Symbolon %1$s</string>
     <string name="update_loaded">%1$d of %2$d MB</string>
     <string name="update_ready">Symbolon %1$s is ready</string>
@@ -712,10 +713,11 @@
     <string name="update_question">Install Symbolon %1$s</string>
     <string name="update_question_more">Android asks once more before it does</string>
     <string name="update_done">Symbolon is now version %1$s</string>
-    <string name="update_done_more">Tap to see what is new</string>
+    <string name="update_tap">Tap to see what is new</string>
     <string name="news">What is new</string>
     <string name="news_more">In this version and the ones before it</string>
     <string name="news_version">Version %1$s</string>
+    <string name="news_available">available</string>
     <string name="update_unreachable">GitHub could not be reached: %1$s</string>
     <string name="update_interrupted">The download was interrupted: %1$s</string>
     <string name="update_not_signed">The answer was not signed by the developer of Symbolon, so it is ignored</string>

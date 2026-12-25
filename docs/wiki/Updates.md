@@ -22,8 +22,9 @@ whether to install this one. After that, your tap in the app is enough. The app 
 
 ## What is new
 
-After an update, a notification leads to a list of what has changed. You find it later under *Settings*, *This program*, **What is new** on the PC, and under
-*More*, **What is new** on the phone.
+While a new version waits, **What is new** beside **Update** shows what it brings. A click on the notification opens the same list, and so does the one
+that appears after an update. You always find it under *Settings*, *This program*, **What is new** on the PC, and under *More*, **What is new** on the
+phone, together with the versions before.
 
 ## Both versions
 

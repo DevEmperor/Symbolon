@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// What has changed in this version and the ones before it
+// What has changed in this version and the ones before it, and above them what a newer one brings
 Popup {
     id: news
     parent: Overlay.overlay
@@ -53,9 +53,26 @@ Popup {
                         spacing: 7
                         Item {
                             width: parent.width
-                            height: number.height + 3
-                            Text { id: number; text: "Version " + one.modelData.version; color: one.index === 0 ? Theme.accent : Theme.text; font { pixelSize: 15; weight: Font.DemiBold } }
-                            Text { anchors { left: number.right; leftMargin: 10; baseline: number.baseline } text: one.modelData.date; color: Theme.textFaint; font.pixelSize: 13 }
+                            height: update.visible ? update.height + 6 : number.height + 3
+                            Text {
+                                id: number
+                                anchors.verticalCenter: update.visible ? update.verticalCenter : undefined
+                                text: "Version " + one.modelData.version
+                                color: one.index === 0 ? Theme.accent : Theme.text
+                                font { pixelSize: 15; weight: Font.DemiBold }
+                            }
+                            Text { anchors { left: number.right; leftMargin: 10; baseline: number.baseline } text: one.modelData.offered ? "available" : one.modelData.date; color: Theme.textFaint; font.pixelSize: 13 }
+                            TextButton {
+                                id: update
+                                visible: one.modelData.offered && updater.state === ""
+                                anchors.right: parent.right
+                                emphasized: true
+                                text: updater.able ? "Update" : "Open the download page"
+                                onClicked: {
+                                    news.close()
+                                    updater.able ? updater.update() : updater.openPage()
+                                }
+                            }
                         }
                         Repeater {
                             model: one.modelData.notes

@@ -59,7 +59,8 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void restart();  // now, whatever is going on
     Q_INVOKABLE void openPage();
-    // What was new in this version and the ones before, maps with version, date and notes, the latest first
+    // What was new in this version and the ones before, maps with version, date and notes, the latest first. One that can be installed stands
+    // above them, without a date and with `offered`.
     Q_INVOKABLE QVariantList history() const;
 
     // The file with the news: {"signed": text, "signature": base64}. Nothing comes out if the signature is not that of the key (PEM),

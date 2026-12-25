@@ -238,26 +238,25 @@ class Updates(hub: Hub) : Feature(hub) {
         if (version != BuildConfig.VERSION_NAME) return
         Notes.show(context, NOTE, Notes.builder(context, Notes.UPDATES)
             .setContentTitle(context.getString(R.string.update_done, version))
-            .setContentText(context.getString(R.string.update_done_more))
-            .setContentIntent(PendingIntent.getActivity(context, Notes.OPEN_NEWS, Intent(context, MainActivity::class.java).putExtra("screen", Screen.NEWS.name), PendingIntent.FLAG_IMMUTABLE))
+            .setContentText(context.getString(R.string.update_tap))
+            .setContentIntent(news())
             .setAutoCancel(true)
             .setTimeoutAfter(10 * 60_000)
             .build())
     }
 
     private fun tell(release: Release) {
-        val text = release.notes.take(3).joinToString("\n")
         Notes.show(context, NOTE, Notes.builder(context, Notes.UPDATES)
             .setContentTitle(context.getString(R.string.update_there, release.version))
-            .setContentText(release.notes.firstOrNull())
-            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(open())
+            .setContentText(context.getString(R.string.update_tap))
+            .setContentIntent(news())
             .setAutoCancel(true)
             .addAction(0, context.getString(R.string.update), PendingIntent.getBroadcast(context, 0, Intent(context, Start::class.java), PendingIntent.FLAG_IMMUTABLE))
             .build())
     }
 
-    private fun open() = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    /** Opens the page with what is new. */
+    private fun news() = PendingIntent.getActivity(context, Notes.OPEN_NEWS, Intent(context, MainActivity::class.java).putExtra("screen", Screen.NEWS.name), PendingIntent.FLAG_IMMUTABLE)
 
     /** The button of the notification. */
     class Start : BroadcastReceiver() {
