@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -162,7 +163,7 @@ private fun Label(text: Int, modifier: Modifier = Modifier) = Text(stringResourc
 /** A sign with its name below, as wide as its neighbours. */
 @Composable
 fun RowScope.IconKey(icon: Int, name: Int, enabled: Boolean, onClick: () -> Unit) =
-    BigKey(Modifier.weight(1f), 68.dp, enabled, onClick = onClick) {
+    BigKey(Modifier.weight(1f).fillMaxHeight(), 68.dp, enabled, onClick = onClick) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Ic(icon, null, size = 27.dp, tint = colours.text)
             Fitting(stringResource(name), 13, Modifier.padding(top = 4.dp), align = TextAlign.Center)

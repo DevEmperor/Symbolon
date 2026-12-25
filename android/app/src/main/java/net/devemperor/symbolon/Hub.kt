@@ -13,7 +13,9 @@ import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -150,9 +152,27 @@ class Hub(val app: Application) {
         lock.came()
         keep()
         links.value.forEach { it.wake() }
+        look()
         // the user may come back from the system settings
         tellPermissions()
         features.forEach { it.appeared() }
+    }
+
+    private var looking: Job? = null
+
+    /** While somebody looks at the app, every PC is asked every few seconds whether it is still there. */
+    @Synchronized
+    private fun look() {
+        if (looking != null) return
+        looking = scope.launch {
+            while (visible) {
+                links.value.forEach(PcLink::probe)
+                delay(3000)
+            }
+            synchronized(this@Hub) { looking = null }
+            // it may have come back at this very moment
+            if (visible) look()
+        }
     }
 
     fun disappeared(screen: Any) {

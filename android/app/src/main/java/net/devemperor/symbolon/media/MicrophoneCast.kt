@@ -19,6 +19,10 @@ class MicrophoneCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONOb
 
     val level get() = synchronized(this) { sound?.level ?: 0f }
 
+    override fun goOn(before: Cast) {
+        muted.value = (before as? MicrophoneCast)?.muted?.value ?: return
+    }
+
     override fun begin(consent: Consent) {
         if (!listen()) end("busy")
     }

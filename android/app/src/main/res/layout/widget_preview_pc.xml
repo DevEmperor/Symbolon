@@ -36,21 +36,21 @@
             style="@style/WidgetTool"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:drawableTop="@drawable/ic_tool_lock"
+            android:drawableTop="@drawable/ic_lock"
             android:text="@string/tool_lock" />
 
         <TextView
             style="@style/WidgetTool"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:drawableTop="@drawable/ic_tool_screen_off"
+            android:drawableTop="@drawable/ic_monitor"
             android:text="@string/tool_screen_off" />
 
         <TextView
             style="@style/WidgetTool"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:drawableTop="@drawable/ic_tool_sleep"
+            android:drawableTop="@drawable/ic_moon"
             android:text="@string/power_sleep" />
     </LinearLayout>
 </LinearLayout>

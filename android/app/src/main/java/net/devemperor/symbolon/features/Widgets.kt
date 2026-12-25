@@ -72,15 +72,19 @@ abstract class PcWidget(val title: Int, val description: Int) : AppWidgetProvide
         return if (widest <= room) paint.textSize else (paint.textSize * room / widest).coerceAtLeast(9 * screen.density)
     }
 
-    /** A row of buttons, all of the same width. [columns] may be more than there are tools. Without [letters] the names are left out. */
-    protected fun row(context: Context, tools: List<Tool>, letters: Float?, columns: Int = tools.size): RemoteViews {
+    /** A row of buttons, each of them [width] dp wide. [columns] may be more than there are tools. Without [letters] the names are left out. */
+    protected fun row(context: Context, tools: List<Tool>, width: Int, letters: Float?, columns: Int = tools.size): RemoteViews {
         val row = views(context, R.layout.widget_tools_row)
+        // as soon as one name needs a second line, all of them get one. Otherwise its sign would stand higher than the others
+        val paint = Paint().apply { textSize = letters ?: 0f }
+        val lines = tools.any { paint.measureText(context.getString(it.label)) > (width - 5) * context.resources.displayMetrics.density }
         for (place in 0 until columns) {
             val cell = views(context, R.layout.widget_tool)
             tools.getOrNull(place)?.let { tool ->
                 val name = context.getString(tool.label)
                 cell.setTextViewCompoundDrawables(R.id.widget_tool_name, 0, tool.icon, 0, 0)
-                cell.setTextViewText(R.id.widget_tool_name, if (letters != null) name else "")
+                val short = lines && paint.measureText(name) <= (width - 5) * context.resources.displayMetrics.density
+                cell.setTextViewText(R.id.widget_tool_name, if (letters == null) "" else if (short) "$name\n" else name)
                 if (letters != null) cell.setTextViewTextSize(R.id.widget_tool_name, TypedValue.COMPLEX_UNIT_PX, letters)
                 cell.setContentDescription(R.id.widget_tool, name)
                 cell.setOnClickPendingIntent(R.id.widget_tool, Tap(tool).on(context))
@@ -130,8 +134,9 @@ open class ToolsWidget(
         val columns = (shown.size + rows - 1) / rows
         val views = views(context, R.layout.widget_tools)
         views.removeAllViews(android.R.id.background)
-        val letters = if (height / rows >= 56) letters(context, shown, (width - 12) / columns) else null
-        for (part in shown.chunked(columns)) views.addView(android.R.id.background, row(context, part, letters, columns))
+        val each = (width - 12) / columns
+        val letters = if (height / rows >= 56) letters(context, shown, each) else null
+        for (part in shown.chunked(columns)) views.addView(android.R.id.background, row(context, part, each, letters, columns))
         return views
     }
 
@@ -159,7 +164,8 @@ class PcStateWidget : PcWidget(R.string.tab_pc, R.string.widget_pc_more) {
         val tools = tools(hub, link).take((width - 12) / 62)
         val room = height >= 104 && tools.isNotEmpty()
         views.setViewVisibility(R.id.widget_rows, if (room) View.VISIBLE else View.GONE)
-        if (room) views.addView(R.id.widget_rows, row(context, tools, letters(context, tools, (width - 12) / tools.size)))
+        val each = (width - 12) / tools.size.coerceAtLeast(1)
+        if (room) views.addView(R.id.widget_rows, row(context, tools, each, letters(context, tools, each)))
         return views
     }
 

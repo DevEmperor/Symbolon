@@ -170,8 +170,22 @@ class PcLink(private val hub: Hub, pc: Pc) {
     private fun gotNothing(e: Exception) = e is SocketTimeoutException || e is NoRouteToHostException ||
         generateSequence<Throwable>(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.EHOSTUNREACH }
 
-    /** Finds out whether the other end is still there: if not, writing breaks the connection off, and the loop above starts again. */
-    fun probe() = send("alive")
+    /**
+     * Asks whether the other end is still there. If not, the connection breaks off, and the loop above starts again. Whoever looks at
+     * the app wants to know that within seconds, so [Hub] asks all the time then. In the background, that would only cost battery.
+     */
+    fun probe() {
+        val now = System.nanoTime()
+        val since = asked
+        if (since == 0L) asked = now
+        else if (answers && now - since > 8_000_000_000) lock.withLock { socket }?.close()
+        send("alive", JSONObject().put("ask", true))
+    }
+
+    /** Since when the PC owes an answer, or 0. */
+    @Volatile private var asked = 0L
+    /** Programs before 0.15.1 do not know the question. */
+    @Volatile private var answers = false
 
     private fun pause(mine: Int, exactly: Double? = null) = lock.withLock {
         val seconds = exactly ?: when {
@@ -201,12 +215,18 @@ class PcLink(private val hub: Hub, pc: Pc) {
         try {
             // the PC says something at least every 30 seconds
             socket.setTimeout(45_000)
+            asked = 0
+            answers = false
             tell(mine, LinkState.CONNECTED)
+            // after an interruption, these can take half a minute to notice that the PC is back. Starting again is faster
+            streams.filter(SecureSocket::stuck).forEach(SecureSocket::close)
+            probe()
             hub.connected(this)
             while (round == mine) {
                 val message = socket.readMessage()
+                asked = 0
                 when (message.type) {
-                    "alive" -> send("alive")
+                    "alive" -> if (message.body.optBoolean("answer")) answers = true else send("alive")
                     "hello" -> rename(message.text("name"), message.text("macs").split(' ').filter(String::isNotEmpty))
                     "stream" -> answerStream(message.body.getLong("ticket").toInt())
                     else -> try {

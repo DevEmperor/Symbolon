@@ -12,27 +12,27 @@
         style="@style/WidgetTool"
         android:layout_width="0dp"
         android:layout_weight="1"
-        android:drawableTop="@drawable/ic_tool_touchpad"
+        android:drawableTop="@drawable/ic_touchpad"
         android:text="@string/tab_touchpad" />
 
     <TextView
         style="@style/WidgetTool"
         android:layout_width="0dp"
         android:layout_weight="1"
-        android:drawableTop="@drawable/ic_tool_air"
+        android:drawableTop="@drawable/ic_air"
         android:text="@string/tab_air" />
 
     <TextView
         style="@style/WidgetTool"
         android:layout_width="0dp"
         android:layout_weight="1"
-        android:drawableTop="@drawable/ic_tool_keyboard"
+        android:drawableTop="@drawable/ic_keyboard"
         android:text="@string/tab_keyboard" />
 
     <TextView
         style="@style/WidgetTool"
         android:layout_width="0dp"
         android:layout_weight="1"
-        android:drawableTop="@drawable/ic_tool_terminal"
+        android:drawableTop="@drawable/ic_terminal"
         android:text="@string/terminal" />
 </LinearLayout>

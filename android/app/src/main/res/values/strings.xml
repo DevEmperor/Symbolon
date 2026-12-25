@@ -419,6 +419,8 @@
     <string name="widget_send">Files and clipboard</string>
     <string name="widget_send_more">Sends files and what you copied to the PC, and gets what was copied there</string>
     <string name="widget_media_more">What the PC is playing, with buttons and the volume</string>
+    <string name="widget_media_title">Moonlight Sonata</string>
+    <string name="widget_media_artist">Ludwig van Beethoven</string>
     <string name="widget_media_nothing">Nothing is playing</string>
     <string name="widget_pc_more">Shows whether the PC is connected, and locks it, puts it to sleep or wakes it</string>
     <string name="widget_choose_one">Which tool?</string>
@@ -562,7 +564,7 @@
     <string name="permission_files">All files</string>
     <string name="permission_files_why">Opens the folders and photos of this phone on the PC. Sending files works without it.</string>
     <string name="permission_overlay">Display over other apps</string>
-    <string name="permission_overlay_why">Opens links from the PC at once</string>
+    <string name="permission_overlay_why">Opens links and apps from the PC at once, and a page with a button to stop the ringing when the PC looks for this phone</string>
     <string name="permission_control">Accessibility</string>
     <string name="permission_control_why">Lets you use this phone with the mouse and keyboard of the PC</string>
     <string name="permission_control_long">Symbolon taps, swipes and types here when you do so on your paired PC. It only looks at the text field you are typing in, and it stores nothing.</string>

@@ -54,6 +54,12 @@ abstract class Cast(protected val hub: Hub, val pc: PcLink, private val stream: 
         private set
     @Volatile private var ended = false
     val waiting get() = !agreed && !ended
+    /** Agreed on, and then the network was gone. */
+    @Volatile var cutOff = false
+        private set
+
+    /** The same thing for the same PC. */
+    fun like(other: Cast) = source == other.source && pc == other.pc
 
     /** What somebody has said here. For the screen, Android hands over a [token] with it. */
     class Consent(val yes: Boolean, val code: Int = 0, val token: Intent? = null)
@@ -98,10 +104,13 @@ abstract class Cast(protected val hub: Hub, val pc: PcLink, private val stream: 
         if (agreed) sender.end(reason) else answer(Consent(false))
     }
 
+    /** Continues what the network has cut off. It stays the way somebody has set it here. */
+    open fun goOn(before: Cast) {}
     protected abstract fun begin(consent: Consent)
     protected abstract fun release()
 
     override fun over(reason: String?) {
+        cutOff = agreed && reason == "lost"
         ended = true
         answer(Consent(false))
         finished.countDown()
@@ -137,7 +146,10 @@ class Casts(hub: Hub) : Feature(hub) {
             return true
         }
         // a new one takes the place of an old one that may not have noticed yet that it is over
-        if (!window) all.value.filter { it.source == cast.source }.forEach { it.end("replaced") }
+        if (!window) all.value.filter { it.source == cast.source }.forEach {
+            if (it.agreed && it.like(cast)) remember(it)
+            it.end("replaced")
+        }
         else all.value.filterIsInstance<AppCast>().let { open -> (open.filter { it.app == (cast as AppCast).app } + open.dropLast(AppCast.AT_ONCE - 1)).distinct() }.forEach { it.end("replaced") }
         all.update { it + cast }
         cast.run()
@@ -145,6 +157,37 @@ class Casts(hub: Hub) : Feature(hub) {
     }
 
     override fun disconnected(pc: PcLink) = all.value.filter { it.pc == pc && it.waiting }.forEach { it.end("lost") }
+
+    // --- when the network is gone for a moment --------------------------------------------------------------
+
+    /**
+     * What the network has cut off. The PC comes back for it, and for a while nobody has to agree a second time: the phone may
+     * stand on a tripod in the middle of a call. The service goes on until then, because Android would not let a new one begin
+     * in the background.
+     */
+    val cut = MutableStateFlow<List<Cast>>(emptyList())
+
+    private fun remember(cast: Cast) {
+        cut.update { list -> list.filterNot(cast::like) + cast }
+        patience.postDelayed({ forget { it === cast } }, WHILE)
+    }
+
+    private fun forget(which: (Cast) -> Boolean) {
+        if (cut.value.none(which)) return
+        cut.update { it.filterNot(which) }
+        keepGoing()
+    }
+
+    /** A PC that is back asks at once, or it does not want it any more. */
+    override fun connected(pc: PcLink) {
+        val waiting = cut.value.filter { it.pc == pc }
+        if (waiting.isNotEmpty()) patience.postDelayed({ if (pc.connected) forget { it in waiting } }, 15_000)
+    }
+
+    fun before(cast: Cast) = cut.value.find(cast::like)
+
+    /** What the service is there for. For the screen, Android wants to be asked each time anyway. */
+    fun held() = all.value.filter { it.agreed } + cut.value.filter { it.source != Cast.Source.SCREEN }
 
     // --- begun on this phone --------------------------------------------------------------------------------
 
@@ -171,6 +214,10 @@ class Casts(hub: Hub) : Feature(hub) {
             offered.update { it - cast.source }
             return cast.answer(Cast.Consent(true))
         }
+        before(cast)?.takeIf { cast.source != Cast.Source.SCREEN }?.let {
+            cast.goOn(it)
+            return cast.answer(Cast.Consent(true))
+        }
         val intent = CastActivity.intent(context, cast)
         val mayAppear = hub.visible || Permission.OVERLAY.granted(context) || hub.phoneControl.service != null
         if (mayAppear) runCatching { context.startActivity(intent) }
@@ -186,6 +233,7 @@ class Casts(hub: Hub) : Feature(hub) {
     /** False if Android does not allow it at the moment. */
     fun begins(cast: Cast): Boolean {
         Notes.cancel(context, tag(cast))
+        cut.update { it.filterNot(cast::like) }
         all.update { it.toList() }
         if (cast.source == Cast.Source.APP) cast.serviceRuns()
         return keepGoing()
@@ -193,13 +241,15 @@ class Casts(hub: Hub) : Feature(hub) {
 
     fun ended(cast: Cast) {
         Notes.cancel(context, tag(cast))
+        // the next one may be running already
+        if (cast.cutOff && cast.source != Cast.Source.APP && all.value.none { it !== cast && it.agreed && it.like(cast) }) remember(cast)
         all.update { it - cast }
         keepGoing()
     }
 
     /** What runs goes on while the app is not on the screen, and a notification says so. */
     fun keepGoing(): Boolean {
-        val running = all.value.filter { it.agreed }
+        val running = held()
         val windows = running.any { it.source == Cast.Source.APP }
         val others = running.any { it.source != Cast.Source.APP } || hub.pcScreen.source != null
         if (windows || others) {
@@ -217,13 +267,22 @@ class Casts(hub: Hub) : Feature(hub) {
     }
 
     // Two functions on purpose: with one that takes null for "all", R8 9.4.24 leaves out the call that passes the null
-    fun stop(source: Cast.Source) = all.value.filter { it.source == source }.forEach { it.end("stopped") }
-    fun stopAll() = all.value.forEach { it.end("stopped") }
+    fun stop(source: Cast.Source) {
+        forget { it.source == source }
+        all.value.filter { it.source == source }.forEach { it.end("stopped") }
+    }
+    fun stopAll() {
+        forget { true }
+        all.value.forEach { it.end("stopped") }
+    }
     /** Those that ask each time. */
-    fun stopAsked() = all.value.filter { it.source != Cast.Source.APP }.forEach { it.end("stopped") }
+    fun stopAsked() {
+        forget { true }
+        all.value.filter { it.source != Cast.Source.APP }.forEach { it.end("stopped") }
+    }
 
     fun notification(): Notification {
-        val running = all.value.filter { it.agreed }.map { context.getString(it.source.runs, it.pc.pc.name) }.distinct() + listOfNotNull(hub.pcScreen.source?.let { context.getString(R.string.pc_sound_plays, it.pc.name) })
+        val running = held().map { context.getString(it.source.runs, it.pc.pc.name) }.distinct() + listOfNotNull(hub.pcScreen.source?.let { context.getString(R.string.pc_sound_plays, it.pc.name) })
         val stop = PendingIntent.getBroadcast(context, 0, Intent(context, Stop::class.java), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notes.builder(context, Notes.CASTS).setGroup("casts").setOnlyAlertOnce(true)
@@ -236,6 +295,8 @@ class Casts(hub: Hub) : Feature(hub) {
 
     companion object {
         private const val WINDOWS = "windows"
+        /** As long as the PC tries to come back. */
+        private const val WHILE = 120_000L
 
         /** Android does not ask any more whether this app may show the screen, because the helper has told it so. */
         fun unasked(context: Context) =

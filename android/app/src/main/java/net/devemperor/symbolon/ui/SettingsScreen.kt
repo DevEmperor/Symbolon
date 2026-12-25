@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -146,7 +147,7 @@ private fun ThemeCard(theme: Theme, own: String, chosen: Boolean, modifier: Modi
             Row(Modifier.fillMaxWidth().background(c.phone, shape).padding(7.dp), Arrangement.spacedBy(5.dp)) { repeat(3) { tile(c.phoneTile) } }
             Box(Modifier.fillMaxWidth().height(17.dp).background(c.fill, shape))
         }
-        Text(theme.name, Modifier.padding(vertical = 7.dp), fontSize = 14.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium, color = if (chosen) accent else colours.text, maxLines = 1)
+        Fitting(theme.name, 14, Modifier.padding(vertical = 7.dp), if (chosen) FontWeight.SemiBold else FontWeight.Medium, TextAlign.Center, 1, if (chosen) accent else colours.text)
     }
 }
 

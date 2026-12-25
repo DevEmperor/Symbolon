@@ -33,14 +33,17 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
+            <!-- the words are for the list of widgets, the real one writes its own -->
             <TextView
                 android:id="@+id/widget_title"
                 style="@style/WidgetPiece"
-                android:maxLines="2" />
+                android:maxLines="2"
+                android:text="@string/widget_media_title" />
 
             <TextView
                 android:id="@+id/widget_state"
-                style="@style/WidgetDetail" />
+                style="@style/WidgetDetail"
+                android:text="@string/widget_media_artist" />
         </LinearLayout>
     </LinearLayout>
 
@@ -73,12 +76,12 @@
             android:id="@+id/widget_quieter"
             style="@style/WidgetButton"
             android:contentDescription="@string/remote_volume_down"
-            android:src="@drawable/ic_tool_volume_down" />
+            android:src="@drawable/ic_quieter" />
 
         <ImageView
             android:id="@+id/widget_louder"
             style="@style/WidgetButton"
             android:contentDescription="@string/remote_volume_up"
-            android:src="@drawable/ic_tool_volume_up" />
+            android:src="@drawable/ic_louder" />
     </LinearLayout>
 </LinearLayout>

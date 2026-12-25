@@ -63,8 +63,8 @@ class CastActivity : ComponentActivity() {
         val locked = getSystemService(KeyguardManager::class.java)
         if (locked.isKeyguardLocked) locked.requestDismissKeyguard(this, null)
         if (cast.source != Cast.Source.SCREEN) return ask(cast)
-        // Android would not ask, but the user wants to be asked
-        if (Casts.unasked(this) && !hub.settings.value.screenAtOnce) ask(cast) else begin(cast)
+        // Android would not ask, but the user wants to be asked. Not again after the network was gone for a moment
+        if (Casts.unasked(this) && !hub.settings.value.screenAtOnce && hub.casts.before(cast) == null) ask(cast) else begin(cast)
     }
 
     private fun begin(cast: Cast) {

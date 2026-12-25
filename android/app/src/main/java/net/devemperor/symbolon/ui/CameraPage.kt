@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -77,7 +76,8 @@ fun CameraPage(model: AppModel, state: UiState) {
     val offered by casts.offered.collectAsStateWithLifecycle()
     val cast = all.firstNotNullOfOrNull { cast -> (cast as? CameraCast)?.takeIf { it.pc == link && it.agreed } }
     val sound = all.firstNotNullOfOrNull { cast -> (cast as? MicrophoneCast)?.takeIf { it.pc == link && it.agreed } }
-    val waits = Cast.Source.CAMERA in offered || all.any { it is CameraCast && it.pc == link }
+    val cut by casts.cut.collectAsStateWithLifecycle()
+    val waits = Cast.Source.CAMERA in offered || (all + cut).any { it is CameraCast && it.pc == link }
     val offer = offering { source -> casts.offer(link, source) }
 
     // whoever comes here wants the camera. After an end, it only begins again if somebody says so
@@ -190,9 +190,9 @@ private fun Tools(model: AppModel, cast: CameraCast?, sound: MicrophoneCast?, mo
 /** A round button with its name below. */
 @Composable
 private fun Round(icon: Int, name: String, on: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) =
-    Column(Modifier.width(56.dp).alpha(if (enabled) 1f else 0.35f), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(52.dp).press(CircleShape, enabled, Role.Button, onClick = onClick).background(if (on) Color.White else colours.tile), Alignment.Center) {
-            Ic(icon, name, tint = if (on) Color.Black else colours.text)
+    Column(Modifier.width(60.dp).alpha(if (enabled) 1f else 0.35f).press(RoundedCornerShape(18.dp), enabled, onClick = onClick).padding(vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.size(52.dp).background(if (on) Color.White else colours.tile, CircleShape), Alignment.Center) {
+            Ic(icon, null, tint = if (on) Color.Black else colours.text)
         }
         Fitting(name, 13, align = TextAlign.Center, lines = 1)
     }

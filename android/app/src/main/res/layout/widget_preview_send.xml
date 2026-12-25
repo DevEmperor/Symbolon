@@ -12,20 +12,20 @@
         style="@style/WidgetTool"
         android:layout_width="0dp"
         android:layout_weight="1"
-        android:drawableTop="@drawable/ic_tool_send_files"
+        android:drawableTop="@drawable/ic_file"
         android:text="@string/tool_send_files" />
 
     <TextView
         style="@style/WidgetTool"
         android:layout_width="0dp"
         android:layout_weight="1"
-        android:drawableTop="@drawable/ic_tool_clipboard_send"
+        android:drawableTop="@drawable/ic_clipboard"
         android:text="@string/send_clipboard" />
 
     <TextView
         style="@style/WidgetTool"
         android:layout_width="0dp"
         android:layout_weight="1"
-        android:drawableTop="@drawable/ic_tool_clipboard_get"
+        android:drawableTop="@drawable/ic_receive"
         android:text="@string/get_clipboard" />
 </LinearLayout>

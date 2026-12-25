@@ -68,6 +68,8 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
     private var encoder: VideoEncoder? = null
     private var target: CameraPainter.Target? = null
     private var preview: CameraPainter.Target? = null
+    /** Where the page on this phone wants to see it, with its width and height. */
+    private var mirror: Triple<Surface, Int, Int>? = null
     private var longest = request.optInt("size", 1280).coerceIn(640, 3840)
     private var fps = request.optInt("fps", 30).coerceIn(5, 60)
     private var most = request.optInt("rate", 4_000_000).coerceIn(500_000, 60_000_000)
@@ -88,14 +90,42 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
         }
     }
 
+    /** How many pictures the camera has given so far. */
+    private var pictures = 0L
+
+    /** A camera can also say nothing at all, for example when another app has only just let go of it. Then it is opened once more. */
+    private val watch = object : Runnable {
+        private var before = 0L
+
+        override fun run() {
+            if (released) return
+            if (pictures != before) {
+                before = pictures
+                retries = 0
+            } else {
+                Log.w("Symbolon", "The camera gives no pictures")
+                if (retries++ > 2) return end("failed")
+                if (!opening) again()
+            }
+            work.postDelayed(this, PATIENCE)
+        }
+    }
+
+    override fun goOn(before: Cast) {
+        val last = (before as? CameraCast)?.shown?.value ?: return
+        shown.value = shown.value.copy(front = last.front, fill = last.fill)
+    }
+
     override fun begin(consent: Consent) = work.post {
         try {
             val turned = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: 0
             held = (360 - turned * 90) % 360
             position.enable()
             painter = CameraPainter().also { it.input.setOnFrameAvailableListener({ paint() }, work) }
+            attach()
             build()
             open()
+            work.postDelayed(watch, PATIENCE)
         } catch (e: Exception) {
             Log.w("Symbolon", "Camera failed", e)
             end("failed")
@@ -257,6 +287,7 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
         if (released) return
         val input = painter.input
         runCatching { input.updateTexImage() }.onFailure { return }
+        pictures++
         input.getTransformMatrix(matrix)
         val crop = Framing.crop(matrix)
         val turn = (framing.turn(held) + extra) % 360
@@ -276,11 +307,18 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
     fun showOn(surface: Surface?, width: Int = 0, height: Int = 0) {
         val done = CountDownLatch(1)
         val sent = work.post {
-            preview?.let { painter?.forget(it) }
-            preview = if (surface == null || released) null else painter?.target(surface, width, height)
+            mirror = surface?.let { Triple(it, width, height) }
+            attach()
             done.countDown()
         }
         if (sent) done.await(1, TimeUnit.SECONDS)
+    }
+
+    /** The page can be there before the camera is: then this happens once more when it begins. */
+    private fun attach() {
+        val painter = painter ?: return
+        preview?.let(painter::forget)
+        preview = mirror?.takeIf { !released && it.first.isValid }?.let { (surface, width, height) -> painter.target(surface, width, height) }
     }
 
     // --- what can be changed --------------------------------------------------------------------------------
@@ -341,11 +379,17 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
             painter?.forget(target)
             painter?.forget(preview)
             preview = null
+            mirror = null
             encoder?.close()
             painter?.close()
             painter = null
         }
         // the camera still says that it is closed
         work.postDelayed({ thread.quitSafely() }, 2000)
+    }
+
+    private companion object {
+        /** Milliseconds without a picture. The slowest cameras need about a second for the first one. */
+        const val PATIENCE = 3500L
     }
 }

@@ -67,8 +67,22 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
         val head = ByteBuffer.allocate(4).putInt(total).array()
         head.copyInto(writeBuffer)
         outgoing.next(head, plain, length, writeBuffer, 4)
+        writing = System.nanoTime()
         output.write(writeBuffer, 0, total + 4)
+        writing = 0
         if (writeBuffer.size > 2 * PIECE) writeBuffer = ByteArray(0)
+    }
+
+    /** Since when, or 0. */
+    @Volatile private var writing = 0L
+    @Volatile private var awaiting = 0L
+    /** For seconds, nothing has moved, although there is something to write or to expect. */
+    val stuck get() = listOf(writing, awaiting).any { it != 0L && System.nanoTime() - it > 4_000_000_000 }
+
+    /** The next piece of something the other side has announced, and sends without a break. */
+    fun readNext(): ByteArray {
+        awaiting = System.nanoTime()
+        return read().also { awaiting = 0 }
     }
 
     fun readMessage(): Message {

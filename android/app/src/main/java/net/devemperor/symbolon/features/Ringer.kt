@@ -47,6 +47,7 @@ import net.devemperor.symbolon.Notes
 import net.devemperor.symbolon.PcLink
 import net.devemperor.symbolon.R
 import net.devemperor.symbolon.net.Message
+import net.devemperor.symbolon.ui.Bars
 import net.devemperor.symbolon.ui.SymbolonTheme
 import org.json.JSONObject
 
@@ -117,13 +118,17 @@ class Ringer(hub: Hub) : Feature(hub) {
         main.post(blink)
 
         val stop = PendingIntent.getBroadcast(context, 0, Intent(context, Stop::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val screen = PendingIntent.getActivity(context, 0, Intent(context, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val page = Intent(context, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val screen = PendingIntent.getActivity(context, 0, page, PendingIntent.FLAG_IMMUTABLE)
+        // since Android 14, a notification alone only brings up a whole page for clocks and phone apps
+        val shown = (hub.visible || android.provider.Settings.canDrawOverlays(context)) && runCatching { context.startActivity(page) }.isSuccess
         Notes.show(context, "ring", Notes.builder(context, Notes.RING)
             .setContentTitle(context.getString(R.string.ring_title, pcName))
             .setContentText(context.getString(R.string.ring_text))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
+            .setSilent(shown)   // the page is there already, no need to pop up over it
             .setContentIntent(stop)
             .setFullScreenIntent(screen, true)
             .addAction(0, context.getString(R.string.ring_stop), stop)
@@ -164,6 +169,7 @@ class RingActivity : ComponentActivity() {
             val name by ringer.lookedForBy.collectAsStateWithLifecycle()
             LaunchedEffect(name) { if (name == null) finish() }
             SymbolonTheme {
+                Bars()
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.ring_title, name.orEmpty()), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 34.sp)

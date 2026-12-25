@@ -215,6 +215,10 @@ class Sharing(hub: Hub) : Feature(hub) {
                 cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED).takeIf { it >= 0 }?.let { time = cursor.getLong(it) * 1000 }
                 if (time == 0L) cursor.getColumnIndex("last_modified").takeIf { it >= 0 }?.let { time = cursor.getLong(it) }
             }
+            picked(uri)?.let { (own, changed) ->
+                name = own
+                time = changed
+            }
             if (!name.contains('.')) {
                 context.contentResolver.getType(uri)?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType)?.let { name += ".$it" }
             }
@@ -226,6 +230,20 @@ class Sharing(hub: Hub) : Feature(hub) {
             val opened = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
             copy.delete()
             Source(name, opened.statSize, time, AssetFileDescriptor(opened, 0, opened.statSize))
+        }.getOrNull()
+    }
+
+    /**
+     * The name of a picture from the picker of Android, and when it was changed. The picker only gives it a number, such as "22.jpg".
+     * Whoever may see the pictures anyway can look it up. Null for everything else.
+     */
+    private fun picked(uri: Uri): Pair<String, Long>? {
+        val path = uri.pathSegments
+        if (uri.authority != MediaStore.AUTHORITY || path.size < 4 || !path[0].startsWith("picker") || path[path.size - 3] != "com.android.providers.media.photopicker") return null
+        val item = ContentUris.withAppendedId(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), path.last().toLongOrNull() ?: return null)
+        val columns = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_MODIFIED)
+        return runCatching {
+            context.contentResolver.query(item, columns, null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { name -> name to it.getLong(1) * 1000 } else null }
         }.getOrNull()
     }
 
@@ -355,8 +373,14 @@ class Sharing(hub: Hub) : Feature(hub) {
         val list = request.body.getJSONArray("files")
         val files = (0 until list.length()).map(list::getJSONObject)
         val title = titleOf(files.map { it.getString("name") })
-        val transfer = begin(Transfer(number(), title, true, files.sumOf { it.getLong("size") }), pc.pc.name)
+        val total = files.sumOf { it.getLong("size") }
         val again = request.body.optBoolean("again")
+        // the first try is no longer worth a word
+        if (again) transfers.value.filter { it.incoming && it.state == Transfer.State.FAILED && it.title == title && it.total == total && it.pc == pc.pc.name }.forEach { old ->
+            transfers.update { list -> list.filter { it.id != old.id } }
+            Notes.cancel(context, "transfer-${old.id}")
+        }
+        val transfer = begin(Transfer(number(), title, true, total), pc.pc.name)
         run(transfer, patient = false) {
             hold(transfer.id, stream)
             val saved = runCatching { files.map { save(it, stream, transfer.id, again) } }.onFailure {
@@ -418,7 +442,7 @@ class Sharing(hub: Hub) : Feature(hub) {
             (resolver.openOutputStream(uri) ?: throw IOException(context.getString(R.string.files_not_saved))).use { output ->
                 var left = file.getLong("size")
                 while (left > 0) {
-                    val piece = stream.read()
+                    val piece = stream.readNext()
                     if (piece.isEmpty() || piece.size > left) throw IOException("Strange piece")
                     try {
                         output.write(piece)

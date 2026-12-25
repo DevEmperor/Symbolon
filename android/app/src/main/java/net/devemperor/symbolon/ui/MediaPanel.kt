@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,17 +80,17 @@ fun MediaPanel(model: AppModel, link: PcLink?, enabled: Boolean) {
         }
         if (sound?.output != null) Volume(media, link, sound)
     } else {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) {
             IconKey(R.drawable.ic_previous, R.string.remote_track_previous, enabled) { act("previous", Keys.PREVIOUS_TRACK) }
             IconKey(R.drawable.ic_play, R.string.remote_play_pause, enabled) { act("play-pause", Keys.PLAY_PAUSE) }
             IconKey(R.drawable.ic_next, R.string.remote_track_next, enabled) { act("next", Keys.NEXT_TRACK) }
         }
         if (link != null && sound?.output != null) Box(Modifier.background(colours.pc, RoundedCornerShape(18.dp)).padding(horizontal = 8.dp, vertical = 5.dp)) { Column { Volume(media, link, sound) } }
     }
-    if (link == null || sound?.output == null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        IconKey(R.drawable.ic_tool_volume_down, R.string.remote_volume_down, enabled) { model.press(Keys.VOLUME_DOWN) }
-        IconKey(R.drawable.ic_tool_volume_off, R.string.remote_mute, enabled) { model.press(Keys.MUTE) }
-        IconKey(R.drawable.ic_tool_volume_up, R.string.remote_volume_up, enabled) { model.press(Keys.VOLUME_UP) }
+    if (link == null || sound?.output == null) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) {
+        IconKey(R.drawable.ic_quieter, R.string.remote_volume_down, enabled) { model.press(Keys.VOLUME_DOWN) }
+        IconKey(R.drawable.ic_muted, R.string.remote_mute, enabled) { model.press(Keys.MUTE) }
+        IconKey(R.drawable.ic_louder, R.string.remote_volume_up, enabled) { model.press(Keys.VOLUME_UP) }
     }
 }
 

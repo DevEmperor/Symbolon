@@ -57,6 +57,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -200,6 +201,9 @@ fun <T> Joined(options: List<Triple<T, String, Int?>>, chosen: T, modifier: Modi
     val at = options.indexOfFirst { it.first == chosen }
     val place by animateFloatAsState(at.coerceAtLeast(0).toFloat(), if (LocalCalm.current) snap() else spring(0.85f, Spring.StiffnessMediumLow), label = "chosen")
     val mark = colours.soft
+    // when one name needs smaller letters, all of them get them
+    val density = LocalDensity.current
+    val letters = remember(options.map { it.second }, density) { mutableFloatStateOf(1f) }
     Row(modifier.background(ground, RoundedCornerShape(15.dp)).padding(3.dp).height(IntrinsicSize.Min).selectableGroup().drawBehind {
         val wide = size.width / options.size
         if (at >= 0) drawRoundRect(mark, Offset(wide * place, 0f), Size(wide, size.height), CornerRadius(12.dp.toPx()))
@@ -210,9 +214,7 @@ fun <T> Joined(options: List<Triple<T, String, Int?>>, chosen: T, modifier: Modi
             val part = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
                 .selectable(on, role = Role.RadioButton) { onChoose(value) }.padding(horizontal = 6.dp, vertical = 8.dp)
             val sign = @Composable { if (icon != null) Ic(icon, null, size = 20.dp, tint = colour) }
-            val label = @Composable {
-                Text(name, color = colour, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+            val label = @Composable { Fitting(name, 14, weight = FontWeight.Medium, align = TextAlign.Center, colour = colour, share = letters) }
             // large letters need the whole width
             if (LocalDensity.current.fontScale > 1.15f) Column(part, Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 sign()
@@ -291,17 +293,20 @@ fun Section(title: Int, modifier: Modifier = Modifier) = Text(stringResource(tit
 fun Hint(text: String, modifier: Modifier = Modifier, colour: Color = colours.dim, align: TextAlign? = null) =
     Text(text, modifier, color = colour, fontSize = 14.sp, lineHeight = 19.sp, textAlign = align)
 
-/** A short name in a narrow field. If a word would be torn apart, the letters become smaller instead. */
+/** A short name in a narrow field. If a word would be torn apart or left out, the letters become smaller instead. With [share], several names have the same size. */
 @Composable
-fun Fitting(text: String, size: Int, modifier: Modifier = Modifier, weight: FontWeight? = null, align: TextAlign? = null, lines: Int = 2) {
+fun Fitting(text: String, size: Int, modifier: Modifier = Modifier, weight: FontWeight? = null, align: TextAlign? = null, lines: Int = 2, colour: Color = Color.Unspecified, share: MutableFloatState? = null) {
     val density = LocalDensity.current
-    var part by remember(text, density) { mutableFloatStateOf(1f) }
-    Text(text, modifier, fontSize = (size * part).sp, lineHeight = (size * part * 1.27f).sp, fontWeight = weight, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { shown ->
+    val own = remember(text, density) { mutableFloatStateOf(1f) }
+    var part by share ?: own
+    Text(text, modifier, colour, fontSize = (size * part).sp, lineHeight = (size * part * 1.27f).sp, fontWeight = weight, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { shown ->
         val torn = (0 until shown.lineCount - 1).any { line ->
             val end = shown.getLineEnd(line)
             end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
         }
-        if (torn && part > 0.66f) part *= 0.93f
+        // a file name may well end in dots after two lines
+        val cut = (lines == 1 || share != null) && shown.hasVisualOverflow
+        if ((torn || cut) && part > 0.66f) part *= 0.93f
     })
 }
 

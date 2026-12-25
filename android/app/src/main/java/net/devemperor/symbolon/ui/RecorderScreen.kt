@@ -139,10 +139,11 @@ fun RecorderScreen(model: AppModel, state: UiState) {
 
 @Composable
 private fun Round(icon: Int, name: String, size: Dp, main: Boolean = false, onClick: () -> Unit) =
-    Column(Modifier.widthIn(min = 88.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    // the name belongs to the button, a finger on it counts as well
+    Column(Modifier.widthIn(min = 88.dp).press(RoundedCornerShape(24.dp), onClick = onClick).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         // all of them on one line, whatever their size is
         Box(Modifier.height(88.dp), Alignment.Center) {
-            Box(Modifier.size(size).press(CircleShape, onClick = onClick).background(if (main) colours.fill else colours.card), Alignment.Center) {
+            Box(Modifier.size(size).background(if (main) colours.fill else colours.card, CircleShape), Alignment.Center) {
                 Ic(icon, null, size = size * 0.4f, tint = if (main) Color.White else colours.text)
             }
         }
