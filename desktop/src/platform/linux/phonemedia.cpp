@@ -43,6 +43,15 @@ PhoneMedia::PhoneMedia(Phone *phone) : Feature(phone)
         if (key == QLatin1String("phoneMedia"))
             publish();
     });
+    for (QTimer *timer : {&m_wish, &m_bare, &m_over})
+        timer->setSingleShot(true);
+    connect(&m_wish, &QTimer::timeout, this, &PhoneMedia::tell);
+    connect(&m_bare, &QTimer::timeout, this, [this] {
+        m_covered.clear();
+        keepCover({});
+        tell();
+    });
+    connect(&m_over, &QTimer::timeout, this, &PhoneMedia::disconnected);
 }
 
 PhoneMedia::~PhoneMedia()
@@ -72,11 +81,27 @@ void PhoneMedia::act(const QString &action, qint64 value)
         if (m_player)
             emit m_player->findChild<MprisPlayer *>()->Seeked(value * 1000);
     }
+    if (active() && (action == QLatin1String("play") || action == QLatin1String("pause") || action == QLatin1String("play-pause"))) {
+        const bool wanted = action == QLatin1String("play-pause") ? !playing() : action == QLatin1String("play");
+        m_body[QStringLiteral("position")] = position();
+        m_since.start();
+        m_wished = wanted;
+        m_wish.start(3000);
+        tell();
+    }
 }
 
 void PhoneMedia::disconnected()
 {
+    for (QTimer *timer : {&m_wish, &m_bare, &m_over})
+        timer->stop();
     m_body = {};
+    tell();
+}
+
+void PhoneMedia::tell()
+{
+    m_expected = position();
     publish();
     emit changed();
 }
@@ -85,10 +110,19 @@ bool PhoneMedia::received(const Message &message)
 {
     if (message.type() != QLatin1String("phone-media"))
         return false;
+    QJsonObject body = message.body;
+    body.remove(QStringLiteral("type"));
+    if (body.isEmpty() && active()) {
+        if (!m_over.isActive())
+            m_over.start(700);
+        return true;
+    }
+    m_over.stop();
     m_expected = position();
-    m_body = message.body;
-    m_body.remove(QStringLiteral("type"));
+    m_body = body;
     m_since.start();
+    if (m_wish.isActive() && flag("playing") == m_wished && m_wish.remainingTime() > 1000)
+        m_wish.start(1000);
     keepCover(message.blob);
     publish();
     emit changed();
@@ -97,6 +131,13 @@ bool PhoneMedia::received(const Message &message)
 
 void PhoneMedia::keepCover(const QByteArray &picture)
 {
+    if (picture.isEmpty() && !m_cover.isEmpty() && title() == m_covered && !title().isEmpty()) {
+        if (!m_bare.isActive())
+            m_bare.start(3000);
+        return;
+    }
+    m_bare.stop();
+    m_covered = title();
     QString path;
     if (!picture.isEmpty()) {
         const QString folder = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/symbolon");

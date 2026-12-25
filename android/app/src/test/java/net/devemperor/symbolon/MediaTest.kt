@@ -38,6 +38,30 @@ class MediaTest {
         Player("vlc", "VLC", "Title", "", "", true, minutes * 60_000L, 0, 0, tracks, tracks, seek, true, null, "")
 
     @Test
+    fun `the button follows the finger until the player has settled`() {
+        val plays = player(4).copy(position = 1000, since = 500)
+        val paused = Media.wished(plays, Media.Wish(false, 5000), 1500)
+        assertFalse(paused.playing)
+        assertEquals(2000, paused.at(9000))
+        // what it says itself counts again afterwards, or if nobody has asked for anything
+        assertTrue(Media.wished(plays, Media.Wish(false, 5000), 5000).playing)
+        assertTrue(Media.wished(plays, null, 1500).playing)
+        val stands = plays.copy(playing = false)
+        val goes = Media.wished(stands, Media.Wish(true, 5000), 1500)
+        assertTrue(goes.playing)
+        assertEquals(1500, goes.at(2000))
+        assertEquals(plays, Media.wished(plays, Media.Wish(true, 5000), 1500))
+    }
+
+    @Test
+    fun `a film that is still loading stands still`() {
+        val waits = player(90).copy(position = 1000, since = 0, waiting = true)
+        assertTrue(waits.playing)
+        assertEquals(1000, waits.at(4000))
+        assertEquals(5000, waits.copy(waiting = false).at(4000))
+    }
+
+    @Test
     fun `films have buttons for ten seconds where songs have previous and next`() {
         assertFalse(player(4).lengthy)
         assertTrue(player(90).lengthy)

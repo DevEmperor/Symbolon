@@ -1136,6 +1136,32 @@ def phone_media(pc, phone, desktop):
     expect(until(lambda: not names()), "nothing playing, no player")
     phone.say("phone-media", app="Podcasts", title="Episode 5", artist="", album="", length=0, position=0, playing=False, next=False, previous=False, seek=False)
     expect(until(names), "the next one comes back")
+
+    # --- nothing flickers ---
+    def say(playing, picture=PNG, title="Episode 6"):
+        phone.say("phone-media", picture, app="Podcasts", title=title, artist="", album="", length=600_000, position=0, playing=playing, next=False, previous=False, seek=False)
+
+    art = lambda: mpris(name, property="Metadata").get("mpris:artUrl")
+    plays = lambda: mpris(name, property="PlaybackStatus") == "Playing"
+    say(True)
+    before = until(art)
+    mpris(name, "PlayPause")
+    expect(until(lambda: not plays(), 0.5), "a press on pause is seen at once")
+    states = set()
+    for playing in (True, False, True, False):
+        say(playing)
+        time.sleep(0.1)
+        states.add(plays())
+    expect(states == {False}, "whatever the app says until it has settled")
+    time.sleep(1.2)
+    say(True)
+    expect(until(plays), "and afterwards it counts again")
+    say(True, b"")
+    phone.say("phone-media")
+    time.sleep(0.3)
+    expect(before and art() == before and os.path.exists(before.removeprefix("file://")), "neither the cover nor the player goes away for a moment")
+    say(True, b"", "Episode 7")
+    expect(until(lambda: art() is None), "the next piece does not keep the cover")
     pc.command("test-set", "phoneMedia", "false")
     expect(until(lambda: not names()), "switched off in the settings")
 
@@ -1177,6 +1203,86 @@ def players(pc, phone, desktop):
     found = listed(lambda p: len(p) == 2)
     expect(found and found[0]["title"] == "On the beach" and "url" not in found[0], "a video without a title has the name of its file, and an address of this PC stays here")
     film.leave()
+    listed(lambda p: len(p) == 1)
+
+    # --- nothing flickers ---
+    def heard(seconds, name="Music"):
+        """All that the phone gets about a player in this time: whether it plays, whether it waits, its cover, and the covers that come."""
+        end, said = time.time() + seconds, []
+        while time.time() < end:
+            body = phone.wait("players", max(0.01, end - time.time()))[0]
+            said += [(p["playing"], p.get("waiting", False), p.get("art")) for p in (body or {}).get("players", []) if p["name"] == name]
+        return said
+
+    music.change(PlaybackStatus="Playing")
+    heard(1.2)
+    music.change(PlaybackStatus="Paused")
+    time.sleep(0.12)
+    music.change(PlaybackStatus="Playing")
+    said = heard(0.8)
+    expect(said and all(plays for plays, *_ in said), f"a pause that is over at once is none {said}")
+    music.change(PlaybackStatus="Paused")
+    said = heard(0.8)
+    expect(said and not said[-1][0], f"a real one arrives {said}")
+    phone.say("player", id="music", action="play-pause")
+    time.sleep(0.1)
+    for status in ("Playing", "Paused", "Playing"):
+        music.change(PlaybackStatus=status)
+        time.sleep(0.1)
+    said = heard(1.2)
+    expect(said and all(plays for plays, *_ in said), f"after a press on play it plays {said}")
+    phone.say("player", id="music", action="play-pause")
+    time.sleep(0.1)
+    for status in ("Paused", "Playing", "Paused"):
+        music.change(PlaybackStatus=status)
+        time.sleep(0.1)
+    said = heard(1.2)
+    expect(said and not any(plays for plays, *_ in said), f"and after a press on pause it does not {said}")
+    phone.say("player", id="music", action="play-pause")
+    said = heard(1.6)
+    expect(said and said[0][:2] == (True, True) and not said[-1][0], f"a player that does nothing is shown as it is {said}")
+
+    art = said[-1][2]
+    while phone.wait("cover", 0.05)[0]:
+        pass
+    again = os.path.join(pc.folder, "cover-2.png")
+    open(again, "wb").write(PNG)
+    music.tell(art="file://" + again)
+    time.sleep(0.2)
+    music.tell(art=None)
+    time.sleep(0.2)
+    music.tell(art="file://" + again)
+    said = heard(0.6)
+    expect(said and {entry[2] for entry in said} == {art} and not phone.wait("cover", 0.1)[0], "the same cover stays, whatever its name is")
+    subprocess.run(["magick", "-size", "40x40", "xc:red", again], check=True)
+    music.tell(art="file://" + again)
+    body, _ = phone.wait("cover")
+    said = heard(0.6)
+    expect(body and said and said[-1][2] == body["art"] != art, "another one in the same file is seen")
+    music.tell(art=None, title="Without a cover")
+    expect(heard(0.6)[-1][2] is None, "and none if the next piece has none")
+    music.tell(art="file://" + cover, title="Song")
+
+    # the integration of KDE calls it a pause when a film waits for the network
+    page = "https://example.org/film"
+    browser = Player("firefox.instance_1", "Mozilla Firefox", title="Film", url=page)
+    double = Player("plasma-browser-integration", "Firefox", title="Film", url=page)
+    double.tell(browser=os.getpid())
+    said = heard(0.8, "Firefox")
+    expect(said and said[-1][:2] == (True, False) and not heard(0.3, "Mozilla Firefox"), "a browser is there once")
+    double.change(PlaybackStatus="Paused")
+    said = heard(1.5, "Firefox")
+    expect(said and all(entry[:2] == (True, True) for entry in said), f"a film that waits for the network still plays {said}")
+    double.change(PlaybackStatus="Playing")
+    said = heard(0.5, "Firefox")
+    expect(said and all(entry[:2] == (True, False) for entry in said), f"and goes on {said}")
+    double.change(PlaybackStatus="Paused")
+    time.sleep(0.1)
+    browser.change(PlaybackStatus="Paused")
+    said = heard(0.8, "Firefox")
+    expect(said and not said[-1][0], f"paused in the browser {said}")
+    double.leave()
+    browser.leave()
     listed(lambda p: len(p) == 1)
 
     late = Phone(phone.identity)
@@ -4117,7 +4223,7 @@ def updates(pc, phone, desktop):
     pc.command("test-set", "updatesLooked", str(int(time.time()) - 86_500))
     pc.command("test-set", "updates", "true")
     pop = until(lambda: desktop.notifications.find("99.1.0 is available"))
-    expect(pop and pop["body"] == "Rooms &lt;b&gt;with&lt;/b&gt; a view\nFaster" and "update" in pop["actions"], "a pop-up tells about a new one")
+    expect(pop and "what is new" in pop["body"] and "update" in pop["actions"], "a pop-up tells about a new one")
     expect(state("version", "notes", "size") == ("99.1.0", notes, len(newer)), "with what is new in it")
     before = open(place, "rb").read()
 

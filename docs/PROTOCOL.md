@@ -219,7 +219,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `call-log`, `face`, `dial` | before / number / number, sim. Codes with `*` and `#` are only put into the phone app |
 | `apps`, `app-icons`, `app-start`, `app-page` | nothing / ids / id / id, what: info, remove |
 | `make-copy` | what: contacts, messages or calls. The phone writes them into a file, sends it as `files`, and answers `copy-made` with what and error (empty, or `empty`, `off`, `permission`, `failed`) |
-| `players`, `cover`, `volume` | what the PC plays (`skip`: that action is possible), its speakers, and in `programs` the volume of each program (`set-volume` with `program` changes it) |
+| `players`, `cover`, `volume` | what the PC plays (`skip`: that action is possible, `waiting`: it plays, but its time stands still while more is loaded, `art`: the name of its cover, which arrives before), its speakers, and in `programs` the volume of each program (`set-volume` with `program` changes it) |
 | `program-icon` | id of such a program, with its icon as a PNG |
 | `phone-media-action` | action, value |
 | `deck-picture` | name, and the picture as a PNG: an answer to `deck-pictures` |

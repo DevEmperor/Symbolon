@@ -32,6 +32,11 @@ const auto kRoot = QStringLiteral("org.mpris.MediaPlayer2");
 const auto kPlayer = QStringLiteral("org.mpris.MediaPlayer2.Player");
 const auto kProperties = QStringLiteral("org.freedesktop.DBus.Properties");
 constexpr int kCoverSize = 640;
+// Milliseconds. After a press on a button, what was asked for is shown for this long, whatever the player says until it has settled.
+constexpr int kSettling = 1000;
+// A pause that is shorter than this is none, and a browser may wait for the network as long as that.
+constexpr int kBlink = 300;
+constexpr int kLoading = 8000;
 
 QDBusMessage properties(const QString &service, const QString &method) { return QDBusMessage::createMethodCall(service, kPath, kProperties, method); }
 
@@ -40,6 +45,11 @@ QString names(const QVariant &value) { return value.typeId() == QMetaType::QStri
 
 // A video of the phone that plays here, for example. Nobody else can open that address.
 bool isHere(const QUrl &url) { return url.isLocalFile() || url.host() == QLatin1String("localhost") || QHostAddress(url.host()).isLoopback(); }
+
+bool saysPlaying(const QVariantMap &values) { return values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing"); }
+
+// The browser that the integration of KDE speaks for
+uint browserOf(const QVariantMap &metadata) { return metadata.value(QStringLiteral("kde:pid")).toUInt(); }
 
 // A file without a title still has a name.
 QString titleOf(const QVariantMap &metadata)
@@ -70,7 +80,13 @@ Players::Players(const Services &services, Phones *phones, QObject *parent) : QO
     m_soon.setSingleShot(true);
     m_soon.setInterval(60);
     connect(&m_soon, &QTimer::timeout, this, [this] { tell(); });
-    connect(phones, &Phones::connected, this, [this](Phone *phone) { tell(phone); });
+    connect(phones, &Phones::connected, this, [this](Phone *phone) {
+        m_sent.remove(phone->hexId());
+        m_fetching.clear();
+        for (const Player &player : std::as_const(m_players))
+            fetchCover(artOf(player));
+        tell(phone);
+    });
     connect(phones, &Phones::received, this, [this](Phone *, const Message &message) {
         if (message.type() == QLatin1String("player"))
             act(message);
@@ -156,10 +172,12 @@ void Players::propertiesChanged(const QString &interface, const QVariantMap &val
     Player *player = interface == kPlayer ? byOwner(message.service()) : nullptr;
     if (!player)
         return;
-    player->changed = QDateTime::currentMSecsSinceEpoch();
+    const bool much = values.contains(QStringLiteral("PlaybackStatus")) || values.contains(QStringLiteral("Metadata"));
+    if (much)
+        player->changed = QDateTime::currentMSecsSinceEpoch();
     take(*player, values);
     // players do not say where they are when they start, stop or go to the next piece
-    if (values.contains(QStringLiteral("PlaybackStatus")) || values.contains(QStringLiteral("Metadata")))
+    if (much)
         askPosition(player->service);
 }
 
@@ -191,16 +209,22 @@ void Players::askPosition(const QString &service)
 
 void Players::take(Player &player, const QVariantMap &values)
 {
-    if (player.values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing") && player.since.isValid())
+    const bool before = saysPlaying(player.values);
+    if (before && player.since.isValid())
         player.position += player.since.elapsed();
     player.since.start();
     for (auto it = values.begin(); it != values.end(); ++it)
         player.values[it.key()] = it.value();
+    if (saysPlaying(player.values)) {
+        player.interrupted.invalidate();
+    } else if (before && (player.wanted || !player.asked.isValid() || player.asked.hasExpired(kSettling))) {
+        player.interrupted.start();
+        tellAgain(kBlink);
+        tellAgain(kLoading);
+    }
     if (const QVariant metadata = values.value(QStringLiteral("Metadata")); metadata.isValid()) {
-        const QString before = artOf(player);
         player.metadata = qdbus_cast<QVariantMap>(metadata);
-        if (artOf(player) != before)
-            sendCover(artOf(player), nullptr);
+        fetchCover(artOf(player));
     }
     if (const QVariant position = values.value(QStringLiteral("Position")); position.isValid())
         player.position = position.toLongLong() / 1000;
@@ -209,47 +233,71 @@ void Players::take(Player &player, const QVariantMap &values)
 
 QString Players::artOf(const Player &player) const { return player.metadata.value(QStringLiteral("mpris:artUrl")).toString(); }
 
+// The integration of KDE calls it a pause when a film waits for the network, which happens after each jump and often at the start. Shown like
+// that, the button would change back and forth. The browser itself knows better, and anything else has to be paused for a moment to count.
+bool Players::plays(const Player &player) const
+{
+    if (player.asked.isValid() && !player.asked.hasExpired(kSettling))
+        return player.wanted;
+    if (saysPlaying(player.values))
+        return true;
+    if (!player.interrupted.isValid())
+        return false;
+    qint64 patience = kBlink;
+    if (const uint browser = browserOf(player.metadata)) {
+        const QVariant page = player.metadata.value(QStringLiteral("xesam:url"));
+        for (const Player &other : std::as_const(m_players)) {
+            // it may be another page that plays there
+            const QVariant there = other.metadata.value(QStringLiteral("xesam:url"));
+            if (&other != &player && other.process == browser && saysPlaying(other.values) && (!there.isValid() || !page.isValid() || there == page))
+                patience = kLoading;
+        }
+    }
+    return player.interrupted.elapsed() < patience;
+}
+
 QList<const Players::Player *> Players::worthShowing() const
 {
     // With the browser integration of KDE, a browser appears twice. The integration knows more and says whom it speaks for.
     QList<uint> doubled;
     for (const Player &player : std::as_const(m_players)) {
-        if (const uint browser = player.metadata.value(QStringLiteral("kde:pid")).toUInt())
+        if (const uint browser = browserOf(player.metadata))
             doubled += browser;
     }
-    QList<const Player *> list;
+    struct Entry { const Player *player; bool plays; };
+    QList<Entry> entries;
     for (const Player &player : std::as_const(m_players)) {
-        if (doubled.contains(player.process) && !player.metadata.contains(QStringLiteral("kde:pid")))
+        if (doubled.contains(player.process) && !browserOf(player.metadata))
             continue;
         // nothing opened yet
         if (player.values.value(QStringLiteral("PlaybackStatus")).toString() != QLatin1String("Stopped") || !player.metadata.value(QStringLiteral("xesam:title")).toString().isEmpty())
-            list.append(&player);
+            entries.append({&player, plays(player)});
     }
-    std::ranges::sort(list, [](const Player *a, const Player *b) {
-        const bool playingA = a->values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing");
-        const bool playingB = b->values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing");
-        return playingA != playingB ? playingA : a->changed > b->changed;
-    });
+    std::ranges::sort(entries, [](const Entry &a, const Entry &b) { return a.plays != b.plays ? a.plays : a.player->changed > b.player->changed; });
+    QList<const Player *> list;
+    for (const Entry &entry : std::as_const(entries))
+        list += entry.player;
     return list;
 }
 
 void Players::updateNow()
 {
+    QSet<QString> used;
+    for (Player &player : m_players) {
+        used += artOf(player);
+        chooseCover(player);
+    }
+    m_covers.removeIf([&used](const auto &it) { return !used.contains(it.key()); });
+    m_fetching.intersect(used);
+
     QVariantMap now;
     if (const QList<const Player *> list = worthShowing(); !list.isEmpty()) {
         const Player &player = *list.first();
-        const QString art = artOf(player);
-        // what lies on the internet comes with the cover for the phone
-        const QUrl url(art);
-        QString cover = url.isLocalFile() || art.startsWith(QLatin1String("data:")) ? art : QString();
-        if (cover.isEmpty() && m_covers.contains(art))
-            cover = dataUrl(m_covers[art]);
         now = {
             {QStringLiteral("name"), player.name}, {QStringLiteral("title"), titleOf(player.metadata)},
-            {QStringLiteral("artist"), names(player.metadata.value(QStringLiteral("xesam:artist")))},
-            {QStringLiteral("playing"), player.values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing")},
+            {QStringLiteral("artist"), names(player.metadata.value(QStringLiteral("xesam:artist")))}, {QStringLiteral("playing"), plays(player)},
             {QStringLiteral("next"), player.values.value(QStringLiteral("CanGoNext")).toBool()}, {QStringLiteral("previous"), player.values.value(QStringLiteral("CanGoPrevious")).toBool()},
-            {QStringLiteral("cover"), cover}, {QStringLiteral("id"), player.service.mid(kPrefix.size())},
+            {QStringLiteral("cover"), player.cover.id.isEmpty() ? QString() : dataUrl(player.cover.picture)}, {QStringLiteral("id"), player.service.mid(kPrefix.size())},
             // what has a .desktop file most likely has a window
             {QStringLiteral("raise"), player.canRaise || (!player.program.isEmpty() && WindowLayer::canBringForward())},
         };
@@ -276,7 +324,7 @@ void Players::raise()
     // some cannot do that, and under Wayland, none comes to the front by itself
     if (!WindowLayer::canBringForward())
         return;
-    const uint browser = player->metadata.value(QStringLiteral("kde:pid")).toUInt();
+    const uint browser = browserOf(player->metadata);
     WindowLayer::bringForward(browser ? browser : player->process, player->program, this);
 }
 
@@ -286,65 +334,90 @@ void Players::tell(Phone *phone)
     if (!phone && !m_phones->anyConnected())
         return;
     QJsonArray players;
-    QStringList used;
+    QHash<QString, QByteArray> covers;
     for (const Player *player : worthShowing()) {
         const auto flag = [player](const char *key) { return player->values.value(QLatin1StringView(key)).toBool(); };
-        const bool playing = player->values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing");
-        const QString art = artOf(*player);
-        used += art;
+        const bool moves = saysPlaying(player->values), playing = plays(*player);
         QJsonObject entry{
             {QStringLiteral("id"), player->service.mid(kPrefix.size())}, {QStringLiteral("name"), player->name},
             {QStringLiteral("title"), titleOf(player->metadata)},
             {QStringLiteral("artist"), names(player->metadata.value(QStringLiteral("xesam:artist")))},
             {QStringLiteral("album"), player->metadata.value(QStringLiteral("xesam:album")).toString()}, {QStringLiteral("playing"), playing},
             {QStringLiteral("length"), player->metadata.value(QStringLiteral("mpris:length")).toLongLong() / 1000},
-            {QStringLiteral("position"), player->position + (playing && player->since.isValid() ? player->since.elapsed() : 0)},
+            {QStringLiteral("position"), player->position + (moves && player->since.isValid() ? player->since.elapsed() : 0)},
             {QStringLiteral("next"), flag("CanGoNext")}, {QStringLiteral("previous"), flag("CanGoPrevious")}, {QStringLiteral("seek"), flag("CanSeek")},
             {QStringLiteral("skip"), flag("CanSeek")},  // older versions know only "position"
         };
-        if (!art.isEmpty())
-            entry[QStringLiteral("art")] = QString::fromLatin1(QCryptographicHash::hash(art.toUtf8(), QCryptographicHash::Sha1).toHex());
+        if (playing && !moves)
+            entry[QStringLiteral("waiting")] = true;
+        if (!player->cover.id.isEmpty()) {
+            entry[QStringLiteral("art")] = player->cover.id;
+            covers[player->cover.id] = player->cover.picture;
+        }
         if (const QUrl page(player->metadata.value(QStringLiteral("xesam:url")).toString()); page.scheme().startsWith(QLatin1String("http")) && !isHere(page))
             entry[QStringLiteral("url")] = page.toString();
         players.append(entry);
     }
-    for (auto it = m_covers.begin(); it != m_covers.end();)
-        it = used.contains(it.key()) ? std::next(it) : m_covers.erase(it);
-    const QJsonObject body{{QStringLiteral("players"), players}};
-    if (!phone)
-        return m_phones->broadcast(QStringLiteral("players"), body);
-    phone->send(QStringLiteral("players"), body);
-    used.removeDuplicates();
-    for (const QString &art : std::as_const(used))
-        sendCover(art, phone);
+    for (Phone *each : phone ? QList<Phone *>{phone} : m_phones->all()) {
+        if (!each->connected())
+            continue;
+        // the cover goes first, so that the phone never has to show the piece without it
+        QSet<QString> &sent = m_sent[each->hexId()];
+        for (auto it = covers.cbegin(); it != covers.cend(); ++it) {
+            if (!sent.contains(it.key()))
+                each->send(QStringLiteral("cover"), {{QStringLiteral("art"), it.key()}}, it.value());
+        }
+        sent = QSet<QString>(covers.keyBegin(), covers.keyEnd());
+        each->send(QStringLiteral("players"), {{QStringLiteral("players"), players}});
+    }
 }
 
-void Players::sendCover(const QString &art, Phone *phone)
+// Browsers leave the cover out for a moment or give the same one another name. The one before stays until the next one is there.
+void Players::chooseCover(Player &player)
 {
-    if (art.isEmpty() || (!phone && !m_phones->anyConnected()))
+    const QString art = artOf(player), title = titleOf(player.metadata);
+    if (const auto found = m_covers.constFind(art); !art.isEmpty() && found != m_covers.constEnd()) {
+        player.cover = *found;
+        player.covered = title;
+        player.bare.invalidate();
         return;
-    const auto send = [this, art, phone = QPointer(phone), all = phone == nullptr](const QByteArray &data) {
-        const QByteArray cover = m_covers.contains(art) ? m_covers[art] : smallCover(data);
-        if (cover.isEmpty())
-            return;
-        m_covers[art] = cover;
-        updateNow();
-        const QJsonObject body{{QStringLiteral("art"), QString::fromLatin1(QCryptographicHash::hash(art.toUtf8(), QCryptographicHash::Sha1).toHex())}};
-        if (all)
-            m_phones->broadcast(QStringLiteral("cover"), body, cover);
-        else if (phone)
-            phone->send(QStringLiteral("cover"), body, cover);
-    };
-    if (m_covers.contains(art))
-        return send({});
+    }
+    if (player.cover.id.isEmpty())
+        return;
+    const int longest = title == player.covered ? 3000 : art.isEmpty() ? 0 : 1500;
+    if (!player.bare.isValid()) {
+        player.bare.start();
+        tellAgain(longest);
+    }
+    if (player.bare.elapsed() >= longest)
+        player.cover = {};
+}
+
+void Players::keepCover(const QString &art, const QByteArray &data)
+{
+    const QByteArray source = QCryptographicHash::hash(data, QCryptographicHash::Sha1);
+    if (const auto known = m_covers.constFind(art); known != m_covers.constEnd() && known->source == source)
+        return;
+    const QByteArray picture = smallCover(data);
+    if (picture.isEmpty())
+        return;
+    m_covers[art] = {source, picture, QString::fromLatin1(QCryptographicHash::hash(picture, QCryptographicHash::Sha1).toHex())};
+    m_soon.start();
+}
+
+void Players::fetchCover(const QString &art)
+{
     const QUrl url(art);
     if (url.isLocalFile()) {
+        // read each time: some browsers write the next cover into the same file
         QFile file(url.toLocalFile());
         if (file.open(QIODevice::ReadOnly))
-            send(file.read(20'000'000));
+            keepCover(art, file.read(20'000'000));
     } else if (url.scheme() == QLatin1String("data")) {
-        send(QByteArray::fromBase64(art.section(u',', 1).toLatin1()));
-    } else if (url.scheme() == QLatin1String("https")) {  // nothing leaves this PC in the open
+        keepCover(art, QByteArray::fromBase64(art.section(u',', 1).toLatin1()));
+    } else if (url.scheme() == QLatin1String("https") && !m_covers.contains(art) && !m_fetching.contains(art) && m_phones->anyConnected()) {
+        // over https, so that nothing leaves this PC in the open
+        m_fetching += art;
         if (!m_network)
             m_network = new QNetworkAccessManager(this);
         QNetworkRequest request(url);
@@ -354,10 +427,10 @@ void Players::sendCover(const QString &art, Phone *phone)
             if (now > 20'000'000)
                 reply->abort();
         });
-        connect(reply, &QNetworkReply::finished, this, [reply, send] {
+        connect(reply, &QNetworkReply::finished, this, [this, reply, art] {
             reply->deleteLater();
             if (reply->error() == QNetworkReply::NoError)
-                send(reply->readAll());
+                keepCover(art, reply->readAll());
         });
     }
 }
@@ -376,12 +449,14 @@ void Players::act(const Message &message)
         return;
     const QString action = message.text("action");
     if (action == QLatin1String("play-pause")) {
+        want(*found, !plays(*found));
         call(found->service, QStringLiteral("PlayPause"));
     } else if (action == QLatin1String("next")) {
         call(found->service, QStringLiteral("Next"));
     } else if (action == QLatin1String("previous")) {
         call(found->service, QStringLiteral("Previous"));
     } else if (action == QLatin1String("stop")) {
+        want(*found, false);
         call(found->service, QStringLiteral("Stop"));
     } else if (action == QLatin1String("position")) {
         const qint64 wanted = message.body[QStringLiteral("value")].toInteger();
@@ -391,8 +466,7 @@ void Players::act(const Message &message)
         if (!path.path().isEmpty()) {
             call(found->service, QStringLiteral("SetPosition"), {QVariant::fromValue(path), QVariant::fromValue<qlonglong>(wanted * 1000)});
         } else {
-            const bool playing = found->values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing");
-            const qint64 now = found->position + (playing ? found->since.elapsed() : 0);
+            const qint64 now = found->position + (saysPlaying(found->values) ? found->since.elapsed() : 0);
             call(found->service, QStringLiteral("Seek"), {QVariant::fromValue<qlonglong>((wanted - now) * 1000)});
         }
         askSoon(found->service);
@@ -408,11 +482,33 @@ void Players::askSoon(const QString &service)
     QTimer::singleShot(150, this, [this, service] { askPosition(service); });
 }
 
+void Players::want(Player &player, bool playing)
+{
+    player.wanted = playing;
+    player.asked.start();
+    // while it waits for the network, the player calls itself paused already and may not say anything any more
+    if (!playing)
+        player.interrupted.invalidate();
+    m_soon.start();
+    tellAgain(kSettling);
+}
+
+void Players::tellAgain(int later)
+{
+    QTimer::singleShot(later + 20, &m_soon, qOverload<>(&QTimer::start));
+}
+
+void Players::pauseOne(Player &player)
+{
+    want(player, false);
+    call(player.service, QStringLiteral("Pause"));
+}
+
 void Players::pause()
 {
-    for (const Player &player : std::as_const(m_players)) {
-        if (player.values.value(QStringLiteral("PlaybackStatus")) == QLatin1String("Playing"))
-            call(player.service, QStringLiteral("Pause"));
+    for (Player &player : m_players) {
+        if (plays(player))
+            pauseOne(player);
     }
 }
 
@@ -423,11 +519,11 @@ void Players::hold(const QString &phone, bool on)
     else if (!m_calling.remove(phone) || !m_calling.isEmpty())
         return;
     if (on) {
-        for (const Player &player : std::as_const(m_players)) {
-            if (player.values.value(QStringLiteral("PlaybackStatus")) != QLatin1String("Playing") || m_held.contains(player.service))
+        for (Player &player : m_players) {
+            if (!plays(player) || m_held.contains(player.service))
                 continue;
             m_held += player.service;
-            call(player.service, QStringLiteral("Pause"));
+            pauseOne(player);
         }
         return;
     }

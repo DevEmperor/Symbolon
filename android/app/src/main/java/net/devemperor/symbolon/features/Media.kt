@@ -52,8 +52,12 @@ data class Player(
     /** The page of a video, to go on watching here. */
     val url: String?,
     val art: String,
+    /** It plays, but stands still until more of it has been loaded. */
+    val waiting: Boolean = false,
 ) {
-    val now get() = (if (playing) position + SystemClock.elapsedRealtime() - since else position).coerceIn(0, if (length > 0) length else Long.MAX_VALUE)
+    val moves get() = playing && !waiting
+    val now get() = at(SystemClock.elapsedRealtime())
+    fun at(clock: Long) = (if (moves) position + clock - since else position).coerceIn(0, if (length > 0) length else Long.MAX_VALUE)
     /** A film or an episode. Where there is room for three buttons, these are 10 seconds back and forward instead of previous and next. */
     val lengthy get() = canSeek && (length >= 10 * 60_000 || !canNext && !canPrevious)
 }
@@ -90,11 +94,15 @@ class Media(hub: Hub) : Feature(hub) {
                     Player(
                         p.getString("id"), p.optString("name"), p.optString("title"), p.optString("artist"), p.optString("album"), p.optBoolean("playing"),
                         p.optLong("length"), p.optLong("position"), now, p.optBoolean("next"), p.optBoolean("previous"), p.optBoolean("seek"),
-                        p.optBoolean("skip"), p.optString("url").ifEmpty { null }, p.optString("art"),
+                        p.optBoolean("skip"), p.optString("url").ifEmpty { null }, p.optString("art"), p.optBoolean("waiting"),
                     )
                 }
-                players.update { it + (pc.id to all) }
-                main.post(::showSession)
+                main.post {
+                    said[pc.id] = all
+                    for (player in all) wishes[pc.id to player.id]?.let { if (player.playing == it.playing) it.until = minOf(it.until, now + SETTLING) }
+                    show(pc.id)
+                }
+                return true
             }
             "cover" -> {
                 val cover = Notifications.picture(message.blob, 1200) ?: return true
@@ -129,21 +137,57 @@ class Media(hub: Hub) : Feature(hub) {
     }
 
     override fun disconnected(pc: PcLink) {
-        players.update { it - pc.id }
         sound.update { it - pc.id }
-        main.post(::showSession)
+        main.post {
+            said -= pc.id
+            wishes.keys.removeAll { it.first == pc.id }
+            players.update { it - pc.id }
+            showSession()
+        }
+    }
+
+    /** What a press on play or pause should lead to. The clock [until] counts since the phone was started. */
+    class Wish(val playing: Boolean, var until: Long)
+
+    // both only on the main thread: what the PCs have said last, and the wishes by PC and player
+    private val said = HashMap<String, List<Player>>()
+    private val wishes = HashMap<Pair<String, String>, Wish>()
+
+    /** Many players start and stop several times until they have settled. The button follows the finger, and not each of these steps. */
+    private fun show(pc: String) {
+        val now = SystemClock.elapsedRealtime()
+        val all = said[pc] ?: return
+        players.update { it + (pc to all.map { player -> wished(player, wishes[pc to player.id], now) }) }
+        main.removeCallbacks(settled)
+        wishes.values.minOfOrNull { it.until }?.let { main.postDelayed(settled, (it - now).coerceAtLeast(0) + 1) }
+        showSession()
+        Widgets.refresh(context)
+    }
+
+    private val settled: Runnable = Runnable {
+        val now = SystemClock.elapsedRealtime()
+        val over = wishes.filterValues { it.until <= now }.keys
+        wishes -= over
+        over.map { it.first }.distinct().forEach(::show)
     }
 
     override fun connected(pc: PcLink) = main.post { tellPhoneMedia(pc) }.let { }
 
     /** One of the two switches has been moved. */
     fun switched() = main.post {
+        posted = null
         showSession()
         tell.run()
     }.let { }
 
-    fun control(pc: PcLink, player: Player, action: String, value: Long = 0) =
+    fun control(pc: PcLink, player: Player, action: String, value: Long = 0) {
         pc.send("player", JSONObject().put("id", player.id).put("action", action).put("value", value))
+        if (action == "play-pause") main.post {
+            val shown = players.value[pc.id]?.find { it.id == player.id } ?: player
+            wishes[pc.id to player.id] = Wish(!shown.playing, SystemClock.elapsedRealtime() + PATIENCE)
+            show(pc.id)
+        }
+    }
 
     /** 10 seconds back or forward. */
     fun skip(pc: PcLink, player: Player, forward: Boolean) {
@@ -151,9 +195,11 @@ class Media(hub: Hub) : Feature(hub) {
         val target = (player.now + by).coerceIn(0, if (player.length > 0) player.length else Long.MAX_VALUE)
         if (player.canSkip) control(pc, player, "skip", by) else control(pc, player, "position", target)
         // the line moves at once, and the PC corrects it a moment later
-        val there = player.copy(position = target, since = SystemClock.elapsedRealtime())
-        players.update { all -> all + (pc.id to all[pc.id].orEmpty().map { if (it.id == player.id) there else it }) }
-        main.post(::showSession)
+        val since = SystemClock.elapsedRealtime()
+        main.post {
+            said[pc.id] = said[pc.id].orEmpty().map { if (it.id == player.id) it.copy(position = target, since = since) else it }
+            show(pc.id)
+        }
     }
 
     /** Where the volume keys are going, and when the last one was pressed. The PC may still be telling about the one before. */
@@ -202,6 +248,30 @@ class Media(hub: Hub) : Feature(hub) {
 
     private var session: MediaSession? = null
     private var shown: Pair<String, Player>? = null
+    /** All that the notification was made of. Android draws it again each time it comes, which can be seen. */
+    private var posted: List<Any?>? = null
+    private var volume: Slider? = null
+
+    /** The slider of Android, which has the same steps as its keys. */
+    private inner class Slider(val pc: PcLink, val output: String, percent: Int) : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100 / STEP, steps(percent)) {
+        private val now get() = sound.value[pc.id]?.outputs?.find { it.id == output }
+        override fun onSetVolumeTo(volume: Int) {
+            now?.let { setVolume(pc, it, volume = volume * STEP) }
+        }
+        override fun onAdjustVolume(direction: Int) {
+            if (direction != 0) step(pc, direction > 0)
+        }
+    }
+
+    private fun showVolume(session: MediaSession, pc: PcLink) {
+        val output = sound.value[pc.id]?.output ?: return
+        val slider = volume
+        if (slider != null && slider.pc === pc && slider.output == output.id) {
+            if (slider.currentVolume != steps(output.volume)) slider.currentVolume = steps(output.volume)
+        } else {
+            volume = Slider(pc, output.id, output.volume).also(session::setPlaybackToRemote)
+        }
+    }
 
     private val callback = object : MediaSession.Callback() {
         override fun onPlay() = act("play-pause")
@@ -236,6 +306,8 @@ class Media(hub: Hub) : Feature(hub) {
         if (choice == null) {
             session?.release()
             session = null
+            posted = null
+            volume = null
             return Notes.cancel(context, "media")
         }
         val (pcId, player) = choice
@@ -245,7 +317,10 @@ class Media(hub: Hub) : Feature(hub) {
             session = it
         }
         val cover = covers.value[player.art]
-        session.setMetadata(MediaMetadata.Builder()
+        val parts = with(player) { listOf(pc.pc.name, id, name, title, artist, album, length, playing, canNext, canPrevious, canSeek, cover) }
+        val changed = parts != posted
+        posted = parts
+        if (changed) session.setMetadata(MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, player.title.ifEmpty { player.name })
             .putString(MediaMetadata.METADATA_KEY_ARTIST, player.artist)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, player.album)
@@ -266,17 +341,11 @@ class Media(hub: Hub) : Feature(hub) {
         if (player.canPrevious && player.lengthy) own("previous", R.string.remote_track_previous, R.drawable.ic_previous)
         if (player.canNext && player.lengthy) own("next", R.string.remote_track_next, R.drawable.ic_next)
         session.setPlaybackState(state
-            .setState(if (player.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, player.position, if (player.playing) 1f else 0f, player.since)
+            .setState(if (player.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, player.position, if (player.moves) 1f else 0f, player.since)
             .build())
-        val output = sound.value[pcId]?.output
-        // the slider of Android has the same steps as its keys
-        if (output != null) session.setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100 / STEP, (output.volume.coerceIn(0, 100) + STEP / 2) / STEP) {
-            override fun onSetVolumeTo(volume: Int) = setVolume(pc, output, volume = volume * STEP)
-            override fun onAdjustVolume(direction: Int) {
-                if (direction != 0) step(pc, direction > 0)
-            }
-        })
-        session.isActive = true
+        showVolume(session, pc)
+        if (!session.isActive) session.isActive = true
+        if (!changed) return
 
         fun action(icon: Int, name: Int, what: String) = Notification.Action.Builder(
             Icon.createWithResource(context, icon), context.getString(name),
@@ -408,8 +477,20 @@ class Media(hub: Hub) : Feature(hub) {
         private const val STEP = 5
         /** Milliseconds. */
         private const val SKIP = 10_000L
+        /** So long, a press on play or pause waits for an answer of the PC, and so long it counts after the answer. */
+        private const val PATIENCE = 3000L
+        private const val SETTLING = 1000L
         private const val BACK = "back"
         private const val FORWARD = "forward"
+
+        private fun steps(percent: Int) = (percent.coerceIn(0, 100) + STEP / 2) / STEP
+
+        /** What to show of a player after a press on play or pause. */
+        fun wished(said: Player, wish: Wish?, clock: Long) = when {
+            wish == null || wish.until <= clock || wish.playing == said.playing -> said
+            wish.playing -> said.copy(playing = true, since = clock)
+            else -> said.copy(playing = false, position = said.at(clock), since = clock)
+        }
 
         /** Always ends at a full step: from 84 it is 85 or 80. Speakers that are set louder than 100 % do not become quieter by the louder key. */
         fun stepped(volume: Int, louder: Boolean) =

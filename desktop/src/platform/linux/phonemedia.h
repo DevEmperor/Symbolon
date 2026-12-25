@@ -8,6 +8,7 @@
 #include <QDBusConnection>
 #include <QDBusObjectPath>
 #include <QElapsedTimer>
+#include <QTimer>
 #include <QVariantMap>
 
 #include <memory>
@@ -39,7 +40,8 @@ public:
     QString artist() const { return text("artist"); }
     QString album() const { return text("album"); }
     QString cover() const;  // as a file, because the desktop wants it that way
-    bool playing() const { return flag("playing"); }
+    // After a press on a button here it is what was asked for, until the phone has answered and settled
+    bool playing() const { return m_wish.isActive() ? m_wished : flag("playing"); }
     bool canNext() const { return flag("next"); }
     bool canPrevious() const { return flag("previous"); }
     bool canSeek() const { return flag("seek"); }
@@ -65,11 +67,18 @@ private:
     QString text(const char *key) const { return m_body[QLatin1StringView(key)].toString(); }
     bool flag(const char *key) const { return m_body[QLatin1StringView(key)].toBool(); }
     void publish();
+    void tell();
     void keepCover(const QByteArray &picture);
 
     QJsonObject m_body;
     QElapsedTimer m_since;
     QString m_cover;
+    QString m_covered;  // the title it belongs to
+    bool m_wished = false;
+    QTimer m_wish;
+    // Between two pieces, apps have no cover or nothing at all for a moment. Only what stays away is gone.
+    QTimer m_bare;
+    QTimer m_over;
     std::unique_ptr<QObject> m_player;  // the object on the bus while something is there to play
     QVariantMap m_published;
     qint64 m_expected = 0;              // to notice jumps

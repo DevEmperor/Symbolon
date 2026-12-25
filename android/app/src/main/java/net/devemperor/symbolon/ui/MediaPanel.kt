@@ -163,7 +163,7 @@ private fun Position(media: Media, link: PcLink, player: Player) {
     var now by remember(player) { mutableLongStateOf(player.now) }
     var dragged by remember(player.id) { mutableStateOf<Float?>(null) }
     LaunchedEffect(player) {
-        while (player.playing) {
+        while (player.moves) {
             delay(500)
             now = player.now
         }

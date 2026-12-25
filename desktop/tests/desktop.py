@@ -145,7 +145,18 @@ class Player(Service):
     def change(self, **values):
         self.properties.update(values)
         self.connection.emit_signal(None, self.path, "org.freedesktop.DBus.Properties", "PropertiesChanged", GLib.Variant(
-            "(sa{sv}as)", ("org.mpris.MediaPlayer2.Player", {k: GLib.Variant("s", v) for k, v in values.items()}, [])))
+            "(sa{sv}as)", ("org.mpris.MediaPlayer2.Player", {k: GLib.Variant("s", v) if isinstance(v, str) else GLib.Variant("a{sv}", v) for k, v in values.items()}, [])))
+
+    def tell(self, **data):
+        """Another title or cover, or none with None."""
+        kinds = {"title": ("xesam:title", "s"), "art": ("mpris:artUrl", "s"), "url": ("xesam:url", "s"), "browser": ("kde:pid", "u")}
+        metadata = dict(self.properties["Metadata"])
+        for name, value in data.items():
+            key, kind = kinds[name]
+            metadata.pop(key, None)
+            if value is not None:
+                metadata[key] = GLib.Variant(kind, value)
+        self.change(Metadata=metadata)
 
 
 class ScreenSaver(Service):
