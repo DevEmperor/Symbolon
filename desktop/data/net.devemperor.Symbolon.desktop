@@ -9,4 +9,6 @@ Terminal=false
 Categories=Utility;Qt;
 Keywords=phone;android;mouse;touchpad;air mouse;remote;keyboard;files;clipboard;sms;notifications;
 StartupWMClass=net.devemperor.Symbolon
+# KDE takes every button of a notification for the start of a program, and lets the icon jump beside the pointer
+X-KDE-StartupNotify=false
 SingleMainWindow=true

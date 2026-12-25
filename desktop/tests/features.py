@@ -4182,6 +4182,7 @@ def updates(pc, phone, desktop):
     expect(f'Exec="{place}" --background' in open(login).read(), "the next login starts the installed one")
     entry = open(data + "applications/net.devemperor.Symbolon.desktop").read()
     expect(f'Exec="{place}"\n' in entry, "the menu names the file, with quotes because of the space")
+    expect("\nX-KDE-StartupNotify=false\n" in entry, "KDE does not take the buttons of a notification for the start of a program")
     menus = ["applications/net.devemperor.Symbolon.open.desktop", "kio/servicemenus/symbolon.desktop", "Thunar/sendto/symbolon.desktop", "nemo/actions/symbolon.nemo_action", "nautilus-python/extensions/symbolon.py"]
     expect(all(place in open(data + menu).read() for menu in menus), "and so do the menus of the file managers")
     checked = subprocess.run(["desktop-file-validate", *(data + menu for menu in ("applications/net.devemperor.Symbolon.desktop", menus[0], menus[2]))], capture_output=True, text=True)
