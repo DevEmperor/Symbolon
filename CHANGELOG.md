@@ -2,6 +2,23 @@
 
 What changes for the people who use Symbolon. The first list of each version is also what both programs show before they update.
 
+## 0.15.1 (25 December 2026)
+
+- The buttons that minimize, maximize and close the window of the PC program work again
+- The PC program no longer crashes when an app window, the screen or the camera of the phone is closed at the wrong moment, or when you log out
+- The app notices within ten seconds that the PC is gone
+- Screen, app windows, camera and microphone go on by themselves after an interruption, and files go on sooner
+- The PC program needs a good deal less memory, and nothing is drawn while nothing changes
+- The sound of the PC on the phone no longer stops after a quiet moment
+- The page that ends the ringing of the phone appears again
+- A phone that only vibrates stays that way after a call that was silenced from the PC
+- Declined calls are no longer reported as missed, and photos keep their names when you send them
+- Files open with the program that you have chosen for them
+- A right click next to the files of the phone makes a new folder there
+- Widgets have the icons of the app, and large letters fit everywhere
+
+For the ten seconds, the app has to be open, and the PC needs this version as well.
+
 ## 0.15.0 (25 December 2026)
 
 - Phone and PC keep the same clipboard by themselves, and what was copied last wins

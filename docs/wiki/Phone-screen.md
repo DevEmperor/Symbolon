@@ -50,6 +50,13 @@ Before you start, choose what matters more:
 **With sound** plays the sound of the phone on the PC, and the phone itself is silent meanwhile. Some apps do not let others hear them, for
 example during calls.
 
+## When the connection is lost
+
+If the Wi-Fi is gone for a moment, the PC waits up to two minutes and then goes on by itself. **Cancel** ends the waiting. The same goes for app
+windows, the camera and the microphone.
+
+The phone does not ask you again for that. Only for its screen Android does, if it [asks each time](#without-a-question-on-the-phone) anyway.
+
 ## What stays black
 
 Banking apps, password managers and films with copy protection forbid other apps to see them. Android then shows black there, and

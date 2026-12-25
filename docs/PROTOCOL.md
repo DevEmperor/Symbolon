@@ -142,6 +142,11 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
   * `{"kind":"files"}`, `{"kind":"browse"}`, `{"kind":"terminal"}`, `{"kind":"speed"}`, `{"kind":"pc-screen"}`,
     `{"kind":"pc-camera"}` or `{"kind":"pc-sound"}` with ticket 0: a stream that the phone wants.
 * The PC sends `alive` every 30 s and the phone answers it. The phone gives up after 45 s without a word, the PC after 75 s.
+* While somebody looks at the app, the phone sends `alive` with `ask: true` every 3 s, and the PC answers it with `alive` and
+  `answer: true`. The phone gives up when an answer is missing for 8 s. A PC that has never answered does not know the question, and
+  nothing follows from its silence.
+* When the control connection begins anew, both sides end the streams between them that have been waiting for 4 s. After an outage,
+  TCP itself might take half a minute to notice that they are of no use any more.
 * If the PC is silent in the same Wi-Fi, the phone asks for a direct link (TDLS) and ends it again. That clears up links that only
   one side still believes in. It tries this at once, and then after 8, 20, 60 and every 300 seconds until the PC answers.
 * Unknown messages and unknown fields are ignored, so that phone and PC may have different versions.
@@ -168,7 +173,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `notification` | key, package, app, time, title, text, clearable, actions, reply (what the empty field says), replyLabel, silent, known, and a PNG |
 | `notification-gone` | key |
 | `live` | something that runs, such as a delivery or a download: key, app, title, text, progress (0 to 1), running (no measure), until (end of a countdown), or gone. At most once a second for each. The PNG only comes with the first one |
-| `call` | state (ringing, talking, missed, over), number, name, time, and a picture |
+| `call` | state (ringing, talking, missed, over), number, name, time, quiet (it makes no sound, so it cannot be silenced), and a picture |
 | `sms-threads`, `sms-messages`, `sms-picture`, `sms-sent`, `sms-changed`, `contacts` | answers to the questions below. A message has id, text, mine, failed, from, time, sim, pictures (numbers of the parts) and others (part, kind, name) |
 | `call-log`, `face`, `dialled`, `calls-changed` | calls (id, number, name, kind in/out/missed/declined/blocked, time, seconds), older, more / number and a picture / how: calling, ready (the number stands in the phone app), failed |
 | `apps`, `app-icon`, `app-started`, `apps-changed` | apps (id, name, own) / id and a PNG / id, how: open, waiting (in the notifications), failed |
@@ -290,8 +295,8 @@ Every picture or sound has a stream of its own, so that nothing else has to wait
 with `{"kind":"screen"}`, `{"kind":"camera"}` or `{"kind":"microphone"}`, the phone the ones from the PC with
 `{"kind":"pc-screen"}`, `{"kind":"pc-camera"}` or `{"kind":"pc-sound"}`. What is wanted stands beside it: size (pixels of the
 longer side), fps, rate (bits per second), sound, and for the screen of the PC monitor and second (a monitor that only exists on
-the phone). The cameras of a PC are chosen like monitors, and have no pointer. For the camera of the phone: front, zoom, torch, fill (cut off instead of black bars), turn (degrees). For the microphone: muted, clear (Android
-takes away noise and echo).
+the phone). The cameras of a PC are chosen like monitors, and have no pointer. For the camera of the phone: front, zoom, torch,
+fill (cut off instead of black bars), turn (degrees). For the microphone: muted, clear (Android takes away noise and echo).
 
 The answer `{"ok":true}` or `{"ok":false,"error"}` may take two minutes, since somebody may have to agree first. Errors that
 both sides know are `refused`, `off`, `background` (Android does not let the app begin now), `replaced`, `lost`, `busy` (another
@@ -300,6 +305,10 @@ that can be shown.
 
 If the camera or the microphone is started on the phone, it says `cast-offer {"kind":"camera"}` or `{"kind":"microphone"}`. The
 PC opens the stream then, and for ten seconds the phone does not ask its user again.
+
+If the network cuts off a stream from the phone, the PC asks for it again as soon as the phone is back, for up to two minutes. In that time
+the phone does not ask its user a second time, as long as nobody has stopped it there. Only a stream that ended without packet 7 counts as
+cut off. For the screen, Android itself still asks, unless the helper has told it not to.
 
 `{"kind":"app"}` is one app of the phone in a window of the PC, with app (its id from `apps`), width, height, density (dots per
 inch, as Android counts them), fps and rate. It needs the helper. Nobody is asked, but the answer can be `helper` (it is not

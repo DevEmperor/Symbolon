@@ -39,7 +39,7 @@ outside of the home folder stay invisible. *Settings*, *What the phone may do*, 
 
 Files, links and texts wait and are sent as soon as phone and PC meet again, also after a restart of either. How long they wait is under
 *Settings*, *Files and clipboard* on the PC, and under *More*, *Sharing* on the phone. If the connection is lost in the middle, the rest is sent as
-soon as it is back. Files that have already arrived are not saved twice.
+soon as it is back. A file that was only there in part is sent again from its beginning, and files that have already arrived are not saved twice.
 
 ## Links
 
