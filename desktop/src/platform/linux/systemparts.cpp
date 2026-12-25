@@ -33,6 +33,11 @@ SystemParts::Call shell(const QString &script, const QStringList &values, const 
 }
 }  // namespace
 
+bool SystemParts::declined(int code, const QString &said)
+{
+    return code == 126 || (code == 127 && (said.contains(QLatin1String("Not authorized")) || said.contains(QLatin1String("incident has been reported"))));
+}
+
 bool SystemParts::canAsk() { return !QStandardPaths::findExecutable(QStringLiteral("pkexec")).isEmpty(); }
 
 bool SystemParts::mouseAllowed() { return ::access("/dev/uinput", W_OK) == 0; }
@@ -88,9 +93,7 @@ void SystemParts::run(const Call &call, const std::function<void(bool, const QSt
         process->deleteLater();
         const QString said = QString::fromUtf8(process->readAllStandardError()).trimmed().section(u'\n', -1).left(300);
         const bool done = status == QProcess::NormalExit && code == 0;
-        // 126: the window for the password was closed
-        const bool closed = status == QProcess::NormalExit && code == 126;
-        then(done, done || closed ? QString() : said.isEmpty() ? QCoreApplication::translate("SystemParts", "The system did not allow it") : said);
+        then(done, done || (status == QProcess::NormalExit && declined(code, said)) ? QString() : said.isEmpty() ? QCoreApplication::translate("SystemParts", "The system did not allow it") : said);
     });
     QObject::connect(process, &QProcess::errorOccurred, process, [process, then](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)

@@ -20,14 +20,16 @@ AbstractButton {
     Accessible.role: Accessible.CheckBox
     Accessible.name: text
     Accessible.checked: on
-    ToolTip.visible: refusal.length > 0 || (hovered && missing.length > 0)
-    ToolTip.delay: refusal.length > 0 ? 0 : 400
-    ToolTip.text: refusal.length > 0 ? refusal : missing === "helper" ? "The helper on the phone is not running, a click leads to it" : "The phone has to allow it, a click asks there"
+    Tip {
+        wanted: tile.refusal.length > 0 || (tile.hovered && tile.missing.length > 0)
+        delay: tile.refusal.length > 0 ? 0 : 350
+        text: tile.refusal.length > 0 ? tile.refusal : tile.missing === "helper" ? "The helper on the phone is not running, a click leads to it" : "The phone has to allow it, a click asks there"
+    }
 
     Timer { id: forget; interval: 7000; onTriggered: tile.refusal = "" }
     background: Rectangle {
         radius: 14
-        color: tile.on ? Theme.accentStrong : tile.pressed ? Theme.surfacePressed : tile.hovered ? Theme.surfaceHover : Theme.tile
+        color: tile.on ? (tile.pressed || tile.hovered ? Theme.accentOver : Theme.accentStrong) : Qt.tint(Theme.tile, tile.pressed ? Theme.surfacePressed : tile.hovered ? Theme.surfaceHover : "transparent")
         border { width: tile.visualFocus ? 2 : 0; color: Theme.accent }
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
         SequentialAnimation on opacity {

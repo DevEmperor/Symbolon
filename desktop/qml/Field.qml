@@ -14,6 +14,7 @@ TextField {
     selectedTextColor: "#ffffff"
     font.pixelSize: 14
     selectByMouse: true
+    ContextMenu.menu: EditMenu {}
     background: Rectangle {
         radius: 11
         color: Theme.surface

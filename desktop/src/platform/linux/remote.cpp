@@ -39,7 +39,7 @@ const QString Remote::kService = QStringLiteral("net.devemperor.Symbolon");
 
 Remote::Remote(App *app) : QObject(app), m_app(app) {}
 
-void Remote::show() { m_app->showWindow(); }
+void Remote::show() { m_app->fetchWindow(); }
 
 QString Remote::help()
 {
@@ -58,6 +58,7 @@ QString Remote::help()
         "  note TEXT          Writes a note that is on this PC and on the phones\n"
         "  screen             Shows the screen of the phone in a window\n"
         "  panel              Opens the small panel of the tray, or closes it. Useful for a shortcut\n"
+        "  window             Opens the window, or closes it. Useful for a shortcut\n"
         "  share [FILE...]    Shares files with any device, by a QR code\n"
         "  quickshare [DEVICE FILE...]\n"
         "                     Sends files to a phone with Quick Share, or lists the ones nearby\n"
@@ -244,7 +245,11 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
     }
 
     if (name == QLatin1String("panel")) {
-        m_app->openPanel();
+        m_app->openPanel(false);
+        return 0;
+    }
+    if (name == QLatin1String("window")) {
+        m_app->toggleWindow();
         return 0;
     }
 

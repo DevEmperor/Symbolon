@@ -51,6 +51,7 @@ Item {
                 height: 68
                 hoverEnabled: true
                 Accessible.name: cover.showing ? "Cancel" : "Show the screen"
+                Tip { text: "Cancel"; wanted: go.hovered && cover.showing }
                 onClicked: cover.showing ? cover.cast.stop() : cover.cast.start()
                 background: Rectangle {
                     radius: 34

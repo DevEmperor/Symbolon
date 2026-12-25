@@ -120,9 +120,7 @@ FocusScope {
         hoverEnabled: true
         focusPolicy: Qt.NoFocus
         Accessible.name: tip
-        ToolTip.visible: hovered && tip.length > 0
-        ToolTip.delay: 500
-        ToolTip.text: tip
+        Tip { text: round.tip; wanted: round.hovered && round.tip.length > 0 }
         background: Rectangle { radius: round.size / 2; color: round.pressed ? "#80ffffff" : round.hovered ? "#50ffffff" : "#99201c1c" }
         contentItem: Item { Icon { anchors.centerIn: parent; iconName: round.iconName; size: round.size * 0.45; color: "#ffffff" } }
     }

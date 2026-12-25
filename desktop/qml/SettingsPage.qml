@@ -85,9 +85,7 @@ Item {
                 Accessible.role: Accessible.PageTab
                 Accessible.name: modelData.title
                 onClicked: app.page = "settings/" + modelData.id
-                ToolTip.visible: hovered && page.narrow
-                ToolTip.delay: 300
-                ToolTip.text: modelData.title
+                Tip { text: entry.modelData.title; wanted: entry.hovered && page.narrow }
                 background: Rectangle {
                     radius: 13
                     color: entry.active ? Theme.card : entry.pressed ? Theme.surfacePressed : entry.hovered ? Theme.surface : "transparent"
@@ -690,7 +688,7 @@ Item {
                 Row {
                     anchors.centerIn: parent
                     spacing: 20
-                    Joint { width: 88; height: 88; corner: 24; swing: 8; split: 0.5; points: app.current ? app.current.seam : undefined }
+                    Image { width: 96; height: 96; sourceSize: Qt.size(192, 192); source: look.iconSource }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 5
@@ -733,6 +731,16 @@ Item {
                         text: installation.settled ? "Remove" : installation.outdated ? "Replace" : "Install"
                         onClicked: installation.settled ? leave.open() : installation.wanted()
                     }
+                }
+            }
+            Group {
+                ShortcutLine { visible: shortcuts.possible; name: "panel"; text: "Shortcut for the small panel"; about: "Opens and closes it from everywhere on this PC" }
+                ShortcutLine { visible: shortcuts.possible; name: "window"; text: "Shortcut for the window"; about: "Opens and closes it from everywhere on this PC" }
+                Line {
+                    visible: !shortcuts.possible
+                    text: "Shortcuts for the small panel and the window"
+                    detail: "In the keyboard settings of your desktop, let a shortcut run the command symbolon panel or symbolon window"
+                    clickable: false
                 }
             }
             Group {

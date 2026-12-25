@@ -245,6 +245,7 @@ Item {
                         selectedTextColor: "#ffffff"
                         font.pixelSize: 14
                         selectByMouse: true
+                        ContextMenu.menu: EditMenu {}
                         padding: 12
                         background: Rectangle { radius: 12; color: Theme.tile; border { width: words.activeFocus ? 1.5 : 0; color: Theme.accent } }
                     }

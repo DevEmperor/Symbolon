@@ -219,12 +219,12 @@ void Checkup::openFirewall(bool sharing)
     auto *process = new QProcess(this);
     connect(process, &QProcess::finished, this, [this, process](int code) {
         process->deleteLater();
-        // 126: the user has changed their mind
         m_opened = code == 0;
+        const QString said = QString::fromUtf8(process->readAllStandardError()).trimmed().left(300);
         if (code == 0)
             put(2, QStringLiteral("firewall"), State::Good, tr("Firewall"), tr("%1 lets phones from your own network through").arg(m_firewall));
-        else if (code != 126)
-            put(2, QStringLiteral("firewall"), State::Bad, tr("The firewall could not be changed"), QString::fromUtf8(process->readAllStandardError()).trimmed().left(300), QStringLiteral("firewall"));
+        else if (!SystemParts::declined(code, said))
+            put(2, QStringLiteral("firewall"), State::Bad, tr("The firewall could not be changed"), said, QStringLiteral("firewall"));
     });
     process->start(QStringLiteral("pkexec"), {QStringLiteral("/bin/sh"), QStringLiteral("-c"), script});
 }

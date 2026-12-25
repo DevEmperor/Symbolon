@@ -2855,6 +2855,12 @@ def switches(pc, phone, desktop):
     notes.press(note, "open")
     expect(pc.noted("open https://example.org/later"), "and open from there")
 
+    phone.say("clipboard", text="copied an hour ago", age=3_600_000)
+    phone.say("clipboard", text="copied just now", age=400)
+    expect(pc.noted("copy text/plain copied just now") and not pc.noted("copy text/plain copied an hour ago", 0), "what the phone has had for long does not take the place of what is here")
+    phone.say("clipboard", text="copied before that", age=60_000)
+    phone.say("clipboard", text="copied after that", age=0)
+    expect(pc.noted("copy text/plain copied after that") and not pc.noted("copy text/plain copied before that", 0), "and the newer one stays")
     switch("clipboardFromPhone", "false")
     phone.say("clipboard", text="by itself")
     phone.say("clipboard", text="sent on purpose", asked=True)

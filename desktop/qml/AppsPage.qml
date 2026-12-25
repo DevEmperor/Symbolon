@@ -42,7 +42,8 @@ Item {
         IconButton {
             visible: !missing.blocked
             iconName: "plus"
-            tip: "Install an app from a file"
+            label: "Install an app"
+            tip: "Install an app from an APK file on this PC"
             onClicked: page.apps.chooseInstaller()
         }
     }
@@ -76,7 +77,8 @@ Item {
             model: page.found
             // the page keeps its place when a picture or a pin changes
             property real kept: 0
-            onContentYChanged: if (moving || contentY > 0) kept = contentY
+            onContentYChanged: if (contentY > 0) kept = contentY
+            onMovementEnded: kept = contentY
             onModelChanged: Qt.callLater(() => contentY = Math.min(kept, Math.max(0, contentHeight - height)))
             delegate: Item {
                 id: cell
@@ -90,9 +92,7 @@ Item {
                     hoverEnabled: true
                     padding: 0
                     Accessible.name: "Open " + cell.it.name
-                    ToolTip.visible: hovered && label.truncated
-                    ToolTip.delay: 500
-                    ToolTip.text: cell.it.name
+                    Tip { text: cell.it.name; wanted: tile.hovered && label.truncated }
                     onClicked: page.apps.open(cell.it.id)
                     background: Rectangle {
                         radius: 18
@@ -202,7 +202,6 @@ Item {
         PopupMenu {
             id: menu
             property var it: null
-            implicitWidth: 230
             PopupItem { visible: page.windows; height: visible ? implicitHeight : 0; text: "Open in a window"; iconName: "open"; onTriggered: page.apps.window(menu.it.id) }
             PopupItem { text: page.windows ? "Show the screen of the phone" : "Open and show it here"; iconName: "cast"; onTriggered: page.apps.show(menu.it.id) }
             PopupItem { text: "Open on the phone"; iconName: "phone"; onTriggered: page.apps.start(menu.it.id) }

@@ -105,10 +105,12 @@ Item {
     }
     Rectangle {
         id: sheet
+        // in the middle of the window as long as it is full. With fewer results only its lower edge moves, not what one types.
+        readonly property real most: Math.min(field.height + 16 + 9 * 42, finder.height - 48)
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.max(20, finder.height * 0.14)
+        y: Math.round((finder.height - most) / 2)
         width: Math.min(620, finder.width - 40)
-        height: Math.min(field.height + 14 + list.contentHeight + 14, finder.height - y - 24)
+        height: Math.min(field.height + 16 + list.contentHeight, most)
         radius: Theme.radius
         color: Theme.raised
         border.color: Theme.border
@@ -121,16 +123,17 @@ Item {
             id: field
             width: parent.width
             height: 54
-            leftPadding: 50
-            rightPadding: 16
+            leftPadding: 52
+            rightPadding: 20
             placeholderText: "Search pages, actions and the deck"
             placeholderTextColor: Theme.textFaint
             color: Theme.text
             selectionColor: Theme.accentStrong
             selectedTextColor: "#ffffff"
             font.pixelSize: 16
+            ContextMenu.menu: EditMenu {}
             background: Item {
-                Icon { x: 18; anchors.verticalCenter: parent.verticalCenter; iconName: "search"; size: 19 }
+                Icon { x: 20; anchors.verticalCenter: parent.verticalCenter; iconName: "search"; size: 19 }
                 Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.border }
             }
             onTextChanged: list.currentIndex = 0
@@ -142,7 +145,7 @@ Item {
         }
         ListView {
             id: list
-            anchors { left: parent.left; right: parent.right; top: field.bottom; bottom: parent.bottom; margins: 7 }
+            anchors { left: parent.left; right: parent.right; top: field.bottom; bottom: parent.bottom; margins: 8 }
             clip: true
             model: finder.found
             boundsBehavior: Flickable.StopAtBounds
@@ -152,7 +155,8 @@ Item {
                 id: row
                 required property var modelData
                 required property int index
-                width: list.width
+                // the scroll bar has a place of its own
+                width: list.width - (list.contentHeight > list.height ? 10 : 0)
                 implicitHeight: 42
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus
@@ -161,9 +165,9 @@ Item {
                 onClicked: finder.run(modelData)
                 background: Rectangle { radius: 11; color: row.index === list.currentIndex ? Theme.surfaceHover : "transparent" }
                 contentItem: Item {
-                    Icon { id: sign; x: 8; anchors.verticalCenter: parent.verticalCenter; iconName: row.modelData.icon; size: 18; color: row.index === list.currentIndex ? Theme.accent : Theme.textDim }
+                    Icon { id: sign; x: 12; anchors.verticalCenter: parent.verticalCenter; iconName: row.modelData.icon; size: 18; color: row.index === list.currentIndex ? Theme.accent : Theme.textDim }
                     Text { anchors { left: sign.right; leftMargin: 14; right: kind.left; rightMargin: 10; verticalCenter: parent.verticalCenter } text: row.modelData.text; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; elide: Text.ElideRight }
-                    Text { id: kind; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: row.modelData.kind; color: Theme.textFaint; font.pixelSize: 12 }
+                    Text { id: kind; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: row.modelData.kind; color: Theme.textFaint; font.pixelSize: 12 }
                 }
             }
         }

@@ -24,6 +24,7 @@ namespace symbolon {
 
 class AppCast;
 class Checkup;
+class Shortcuts;
 class Commands;
 class Desktop;
 class Dolphin;
@@ -135,8 +136,8 @@ public:
     Q_INVOKABLE void closeApp(QObject *cast);
     // The question that leads to the helper which the phone needs for that.
     Q_INVOKABLE void askForHelper(symbolon::Phone *phone);
-    // The small panel next to the tray.
-    Q_INVOKABLE void openPanel();
+    // The small panel next to the tray, or where the mouse has clicked on it.
+    Q_INVOKABLE void openPanel(bool atMouse = true);
     Q_INVOKABLE void closePanel();
     bool trayAtTop() const;
     Q_INVOKABLE void copyText(const QString &text);
@@ -155,6 +156,8 @@ public:
 
 public slots:
     void showWindow();
+    void fetchWindow();   // the user wants it now: also in front of other programs
+    void toggleWindow();  // closes it if it is the one in use
     void showPage(const QString &page);
 
 signals:
@@ -236,6 +239,8 @@ private:
     QAction *m_quietAction = nullptr;
     QAction *m_pauseAction = nullptr;
     QList<QAction *> m_phoneActions;
+    QColor m_menuLine;  // the colour in which the icons of the menu are painted
+    Shortcuts *m_shortcuts = nullptr;
     QTimer m_pairingTimeout;
     QTimer m_addressTimer;
     QStringList m_shownAddresses;

@@ -32,17 +32,17 @@ Item {
             id: moon
             iconName: quiet.on ? "bell-off" : "moon"
             tint: quiet.on ? Theme.accent : "transparent"
-            tip: quiet.on ? "No pop-ups " + quiet.text : "Pause the pop-ups"
+            label: !head.roomy ? "" : quiet.on ? "Paused " + quiet.text : "Pause pop-ups"
+            tip: quiet.on ? "No pop-ups " + quiet.text + ", a click ends that" : "Show no pop-ups of the phone for a while"
             onClicked: quiet.on ? quiet.resume() : pauseMenu.popup(moon, moon.width - pauseMenu.implicitWidth, moon.height)
         }
     }
     PopupMenu {
         id: pauseMenu
-        implicitWidth: 220
-        PopupItem { text: "For 30 minutes"; onTriggered: quiet.pause(30) }
-        PopupItem { text: "For 2 hours"; onTriggered: quiet.pause(120) }
-        PopupItem { text: "Until 7 in the morning"; onTriggered: quiet.pauseUntilMorning() }
-        PopupItem { text: "Until I end it"; onTriggered: quiet.pause(0) }
+        PopupItem { text: "For 30 minutes"; iconName: "clock"; onTriggered: quiet.pause(30) }
+        PopupItem { text: "For 2 hours"; iconName: "clock"; onTriggered: quiet.pause(120) }
+        PopupItem { text: "Until 7 in the morning"; iconName: "sun"; onTriggered: quiet.pauseUntilMorning() }
+        PopupItem { text: "Until I end it"; iconName: "bell-off"; onTriggered: quiet.pause(0) }
     }
 
     Item {
@@ -122,6 +122,7 @@ Item {
                 hoverEnabled: true
                 Accessible.name: old.modelData.title + " " + old.modelData.text
                 onClicked: open = !open
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(old.modelData, null) }
                 background: Rectangle { radius: Theme.radiusSmall + 3; color: oldRow.pressed ? Theme.surfacePressed : oldRow.hovered || oldRow.visualFocus ? Theme.surface : "transparent" }
                 contentItem: Item {
                     Image { id: oldFace; x: 8; y: 12; width: 32; height: 32; source: old.modelData.icon; sourceSize: Qt.size(64, 64); fillMode: Image.PreserveAspectFit }
@@ -133,7 +134,7 @@ Item {
                         Item {
                             width: parent.width
                             height: oldName.height
-                            Text { id: oldName; width: parent.width - (oldTools.visible ? 0 : oldTime.width + 10); text: old.modelData.title.length ? old.modelData.title : old.modelData.app; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium; elide: Text.ElideRight }
+                            Text { id: oldName; width: parent.width - (oldTools.visible ? 0 : oldTime.width + 10); text: old.modelData.title.length ? old.modelData.title : old.modelData.app; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.Medium; maximumLineCount: 1; elide: Text.ElideRight }
                             Text { id: oldTime; visible: !oldTools.visible; anchors { right: parent.right; baseline: oldName.baseline }
                                 text: old.modelData.title.length && old.modelData.title !== old.modelData.app ? old.modelData.app + ", " + old.modelData.clock : old.modelData.clock; color: Theme.textFaint; font.pixelSize: 12 }
                         }
@@ -153,15 +154,12 @@ Item {
                         id: oldTools
                         visible: oldRow.hovered || oldRow.visualFocus
                         anchors { right: parent.right; rightMargin: 4; top: parent.top; topMargin: 6 }
-                        IconButton { iconName: "copy"; tip: "Copy"; onClicked: app.copyText([old.modelData.title, old.modelData.text].filter(t => t.length > 0).join("\n")) }
+                        IconButton { iconName: "copy"; tip: "Copy the text"; onClicked: app.copyText([old.modelData.title, old.modelData.text].filter(t => t.length > 0).join("\n")) }
                         IconButton {
                             id: oldMore
                             iconName: "more"
-                            tip: "Pop-ups of this app"
-                            onClicked: {
-                                menu.app = old.modelData.app
-                                menu.popup(oldMore, oldMore.width - menu.implicitWidth, oldMore.height)
-                            }
+                            tip: "More"
+                            onClicked: menu.show(old.modelData, oldMore)
                         }
                     }
                 }
@@ -176,6 +174,7 @@ Item {
         anchors { left: parent.left; right: parent.right; top: bar.bottom; bottom: parent.bottom; leftMargin: 26 }
         // what appears on top may not push itself out of sight
         property bool atTop: true
+        onMovementStarted: atTop = false
         onMovementEnded: atTop = atYBeginning
         header: Item {
             width: Math.min(view.width - 26, 720)
@@ -215,6 +214,7 @@ Item {
             readonly property bool last: index >= page.list.length - 1 || (page.list[index + 1] ?? {}).app !== modelData.app
             width: Math.min(view.width - 26, 720)
             height: body.height + 30 + (last ? 10 : 1)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(entry.modelData, null) }
 
             Rectangle {
                 anchors { fill: parent; bottomMargin: entry.last ? 10 : 1 }
@@ -246,6 +246,7 @@ Item {
                     color: Theme.text
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
+                    maximumLineCount: 1
                     elide: Text.ElideRight
                 }
                 Text {
@@ -347,11 +348,8 @@ Item {
                 IconButton {
                     id: more
                     iconName: "more"
-                    tip: "Pop-ups of this app"
-                    onClicked: {
-                        menu.app = entry.modelData.app
-                        menu.popup(more, more.width - menu.implicitWidth, more.height)
-                    }
+                    tip: "More"
+                    onClicked: menu.show(entry.modelData, more)
                 }
                 IconButton {
                     visible: entry.modelData.clearable
@@ -365,13 +363,24 @@ Item {
 
     PopupMenu {
         id: menu
-        property string app
+        property var one: ({})       // the notification
+        readonly property string app: one.app ?? ""
+        readonly property bool there: page.list.some(n => n.key === one.key && n.clearable)
+        function show(which, button) {
+            one = which
+            if (button)
+                popup(button, button.width - implicitWidth, button.height)
+            else
+                popup()
+        }
         readonly property string rule: settings.hiddenApps.indexOf(app) >= 0 ? "hidden" : settings.quietApps.indexOf(app) >= 0 ? "quiet" : "all"
-        implicitWidth: 300
         function choose(rule) {
             settings.setListed("quietApps", app, rule === "quiet")
             settings.setListed("hiddenApps", app, rule === "hidden")
         }
+        PopupItem { iconName: "copy"; text: "Copy the text"; onTriggered: app.copyText([menu.one.title, menu.one.text].filter(t => t.length > 0).join("\n")) }
+        PopupItem { visible: menu.there; iconName: "close"; text: "Dismiss"; onTriggered: page.phone.notifications.dismiss(menu.one.key) }
+        PopupLine {}
         PopupItem { iconName: "bell"; text: menu.app + " with pop-ups"; chosen: menu.rule === "all"; onTriggered: menu.choose("all") }
         PopupItem { iconName: "bell-off"; text: "Without pop-ups"; chosen: menu.rule === "quiet"; onTriggered: menu.choose("quiet") }
         PopupItem { iconName: "eye-off"; text: "Not on this PC"; chosen: menu.rule === "hidden"; onTriggered: menu.choose("hidden") }

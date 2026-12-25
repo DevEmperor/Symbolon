@@ -16,9 +16,7 @@ AbstractButton {
     Accessible.role: Accessible.PageTab
     Accessible.name: text
     onClicked: app.page = page
-    ToolTip.visible: hovered && narrow
-    ToolTip.delay: 300
-    ToolTip.text: text
+    Tip { text: item.text; wanted: item.hovered && item.narrow }
 
     background: Rectangle {
         radius: Theme.radiusSmall
@@ -29,7 +27,7 @@ AbstractButton {
     contentItem: Item {
         Icon {
             id: symbol
-            anchors { left: parent.left; leftMargin: item.narrow ? (parent.width - width) / 2 : 4; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: item.narrow ? (parent.width - width) / 2 : 13; verticalCenter: parent.verticalCenter }
             iconName: item.iconName
             size: 19
             color: item.active ? Theme.accent : Theme.textDim
@@ -46,7 +44,7 @@ AbstractButton {
         Text {
             id: number
             visible: !item.narrow
-            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: 13; verticalCenter: parent.verticalCenter }
             text: item.count > 0 ? item.count : ""
             color: item.active ? Theme.accent : Theme.textFaint
             font.pixelSize: 12

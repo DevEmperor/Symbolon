@@ -140,6 +140,7 @@ Item {
                     required property var modelData
                     width: all.width
                     height: 78
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(entry.modelData, null) }
                     AbstractButton {
                         id: body
                         anchors { left: parent.left; right: tools.left; rightMargin: 6; top: parent.top; bottom: parent.bottom }
@@ -202,7 +203,13 @@ Item {
     PopupMenu {
         id: menu
         property var rule: ({})
-        function show(which, button) { rule = which; popup(button, button.width - implicitWidth, button.height) }
+        function show(which, button) {
+            rule = which
+            if (button)
+                popup(button, button.width - implicitWidth, button.height)
+            else
+                popup()
+        }
         PopupItem { text: "Edit"; iconName: "edit"; onTriggered: page.open(menu.rule, menu.rule.id) }
         PopupItem { text: "Remove"; iconName: "trash"; onTriggered: rules.remove(menu.rule.id) }
     }

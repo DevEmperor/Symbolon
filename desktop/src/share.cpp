@@ -45,25 +45,29 @@ Share::Share(const Services &services, Phones *phones, Desktop *desktop, QObject
     connect(desktop->clipboard(), &Clipboard::changed, this, [this, desktop] {
         // a program that is closed takes its content with it; the clipboard history then puts the same there again
         m_emptied |= desktop->clipboard()->formats().isEmpty();
-        m_changedAt = QDateTime::currentDateTime();
+        m_since = m_changedAt = QDateTime::currentDateTime();
         m_settle.start();
     });
     connect(phones, &Phones::received, this, &Share::received);
     connect(phones, &Phones::connected, this, [this](Phone *phone) {
-        // copied shortly before the phone came into reach
-        if (!m_services.settings->on("clipboardToPhone") || !m_changedAt.isValid() || m_changedAt.secsTo(QDateTime::currentDateTime()) > 600 || m_desktop->clipboard()->holdsSecret())
+        // copied before the phone came into reach
+        if (!m_services.settings->on("clipboardToPhone") || !m_changedAt.isValid() || m_desktop->clipboard()->holdsSecret())
             return;
         // it has got it already, and may have copied something else since then
         if (m_sentAt.value(phone->hexId()) >= m_changedAt)
             return;
-        readClipboard([this, phone = QPointer(phone)](const QJsonObject &body, const QByteArray &blob) {
+        readClipboard([this, phone = QPointer(phone)](QJsonObject body, const QByteArray &blob) {
             if (!phone || body.isEmpty())
                 return;
             m_sentAt[phone->hexId()] = QDateTime::currentDateTime();
+            // the phone may have something newer
+            body[QStringLiteral("age")] = std::max<qint64>(1, m_changedAt.msecsTo(QDateTime::currentDateTime()));
             phone->send(QStringLiteral("clipboard"), body, blob);
         });
     });
 }
+
+bool Share::newer(qint64 age, qint64 own) { return age < (own < 0 ? 600'000 : own); }
 
 void Share::readClipboard(std::function<void(QJsonObject, QByteArray)> done)
 {
@@ -177,7 +181,10 @@ void Share::received(Phone *phone, const Message &message)
 {
     const QString type = message.type();
     if (type == QLatin1String("clipboard")) {
-        if (m_services.settings->on("clipboardFromPhone") || message.body[QStringLiteral("asked")].toBool())
+        const qint64 age = message.body[QStringLiteral("age")].toInteger();
+        const bool known = hashOf(message.text("text").toUtf8() + message.blob) == m_last;
+        if (message.body[QStringLiteral("asked")].toBool()
+            || (m_services.settings->on("clipboardFromPhone") && !(known && age > 0) && newer(age, m_since.isValid() ? m_since.msecsTo(QDateTime::currentDateTime()) : -1)))
             clipboardArrived(phone, message);
     } else if (type == QLatin1String("clipboard-wanted")) {
         sendClipboard(phone);
@@ -208,6 +215,7 @@ void Share::clipboardArrived(Phone *phone, const Message &message)
     m_last = hashOf(text + message.blob);
     m_lastTime.start();
     m_changedAt = {};  // what was copied on this PC before is gone
+    m_since = QDateTime::currentDateTime().addMSecs(-std::max<qint64>(0, message.body[QStringLiteral("age")].toInteger()));
     if (!text.isEmpty())
         copy({{QStringLiteral("text/plain"), text}});
     else if (!message.blob.isEmpty() && !QImage::fromData(message.blob).isNull())

@@ -62,6 +62,7 @@ Window {
                 onActiveChanged: if (active) window.startSystemMove()
             }
             TapHandler { onDoubleTapped: window.toggle() }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.popup() }
             Image {
                 id: sign
                 anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
@@ -93,7 +94,6 @@ Window {
         }
         PopupMenu {
             id: menu
-            implicitWidth: 236
             onClosed: keys.forceActiveFocus()
             PopupItem { text: "Show everything larger"; iconName: "plus"; onTriggered: cast.enlarge(1) }
             PopupItem { text: "Show everything smaller"; iconName: "minus"; onTriggered: cast.enlarge(-1) }

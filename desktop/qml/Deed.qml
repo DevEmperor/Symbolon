@@ -159,6 +159,7 @@ Column {
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
             selectByMouse: true
+            ContextMenu.menu: EditMenu {}
             background: null
         }
     }

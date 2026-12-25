@@ -83,6 +83,8 @@ Item {
         Side { anchors { left: parent.left; leftMargin: 18; right: parent.right; rightMargin: 26 } path: pair.rule.local; empty: "Folder on this PC"; iconName: "monitor"; mark: Theme.pcMark }
         rightContent: Side { anchors { left: parent.left; leftMargin: 26; right: parent.right; rightMargin: 14 } path: pair.rule.remote; empty: "Folder on the phone"; iconName: "phone"; mark: Theme.phoneMark }
         AbstractButton {
+            id: turner
+            Tip { text: page.ways.find(w => w.id === pair.rule.way).text + ", a click changes the direction"; wanted: turner.hovered && pair.turns }
             parent: pair
             x: pair.middle - width / 2
             anchors.verticalCenter: parent.verticalCenter
@@ -123,6 +125,7 @@ Item {
                     required property var modelData
                     width: all.width
                     spacing: 2
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(entry.modelData, null) }
                     AbstractButton {
                         id: body
                         width: parent.width
@@ -213,7 +216,15 @@ Item {
     PopupMenu {
         id: menu
         property var rule: ({})
-        function show(which, button) { rule = which; popup(button, button.width - implicitWidth, button.height) }
+        function show(which, button) {
+            rule = which
+            if (button)
+                popup(button, button.width - implicitWidth, button.height)
+            else
+                popup()
+        }
+        PopupItem { text: "Sync now"; iconName: "sync"; enabled: (menu.rule.on ?? false) && !menu.rule.running && page.phone.connected; onTriggered: page.sync.syncNow(menu.rule.id) }
+        PopupItem { text: "Open the folder on this PC"; iconName: "open"; onTriggered: page.sync.show(menu.rule.id) }
         PopupItem { text: "Edit"; iconName: "edit"; onTriggered: page.open(menu.rule) }
         PopupItem { text: "Remove"; iconName: "trash"; onTriggered: { gone.rule = menu.rule; gone.open() } }
     }
@@ -419,6 +430,7 @@ Item {
                         font.pixelSize: 14
                         wrapMode: TextArea.Wrap
                         selectByMouse: true
+                        ContextMenu.menu: EditMenu {}
                         selectionColor: Theme.accentStrong
                         selectedTextColor: "#ffffff"
                         background: null

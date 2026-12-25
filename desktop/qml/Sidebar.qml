@@ -90,6 +90,7 @@ Item {
                 PopupItem {
                     required property var modelData
                     text: modelData.name
+                    iconName: "phone"
                     chosen: modelData === app.current
                     onTriggered: app.current = modelData
                 }
@@ -113,7 +114,7 @@ Item {
         contentItem: Item {
             Icon {
                 id: lens
-                anchors { left: parent.left; leftMargin: sidebar.narrow ? (parent.width - width) / 2 : 5; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; leftMargin: sidebar.narrow ? (parent.width - width) / 2 : 14; verticalCenter: parent.verticalCenter }
                 iconName: "search"
                 size: 17
             }
@@ -126,15 +127,13 @@ Item {
             }
             Text {
                 visible: !sidebar.narrow
-                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; rightMargin: 13; verticalCenter: parent.verticalCenter }
                 text: "Ctrl K"
                 color: Theme.textFaint
                 font.pixelSize: 12
             }
         }
-        ToolTip.visible: hovered && sidebar.narrow
-        ToolTip.delay: 300
-        ToolTip.text: "Search (Ctrl K)"
+        Tip { text: "Search (Ctrl K)"; wanted: searchButton.hovered && sidebar.narrow }
     }
 
     Flickable {

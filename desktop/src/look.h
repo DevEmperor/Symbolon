@@ -21,6 +21,7 @@ class Look : public QObject {
     // Maps with id and fill, once around the circle and then grey
     Q_PROPERTY(QVariantList tints READ tints NOTIFY changed)
     Q_PROPERTY(bool calm READ calm NOTIFY changed)
+    Q_PROPERTY(QString iconSource READ iconSource NOTIFY iconChanged)
 
 public:
     explicit Look(Settings *settings, QObject *parent = nullptr);
@@ -35,6 +36,7 @@ public:
     // The icon of the program in the colour of the theme, and whether it is just the installed one
     QByteArray icon() const { return m_icon; }
     bool iconIsUsual() const { return m_iconIsUsual; }
+    QString iconSource() const { return QStringLiteral("data:image/svg+xml;base64,") + QString::fromLatin1(m_icon.toBase64()); }
 
     // The id of the tint that comes closest to a colour, out of the "tints" of design/themes.json
     static QString nearestTint(const QColor &color, const QVariantList &tints);

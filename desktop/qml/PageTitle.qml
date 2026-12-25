@@ -5,6 +5,8 @@ Item {
     id: head
     property string title
     default property alias tools: toolRow.data
+    // the buttons may say in words what they do
+    readonly property bool roomy: width >= 700
     implicitHeight: 60
 
     Text {

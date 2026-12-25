@@ -1,19 +1,21 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// Flat, rounded button with an icon and a tooltip
+// Flat, rounded button with an icon. The tooltip says what it does, and where there is room, a word next to the icon does.
 AbstractButton {
     id: btn
     property string iconName
+    property string label                // the word next to the icon
     property string tip
     property int iconSize: 18
     property bool filled: false          // the one button that matters here
     property color tint: "transparent"   // a colour of its own for the icon
+    readonly property color ink: btn.filled ? "#ffffff" : btn.tint.a > 0 ? btn.tint : btn.hovered ? Theme.text : Theme.textDim
 
-    implicitWidth: 34
+    implicitWidth: label.length > 0 ? inside.implicitWidth + 24 : 34
     implicitHeight: 34
     hoverEnabled: true
-    Accessible.name: tip
+    Accessible.name: tip || label
 
     background: Rectangle {
         radius: btn.filled ? 13 : Theme.radiusSmall
@@ -22,15 +24,26 @@ AbstractButton {
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }
     contentItem: Item {
-        Icon {
+        Row {
+            id: inside
             anchors.centerIn: parent
-            iconName: btn.iconName
-            size: btn.iconSize
-            color: btn.filled ? "#ffffff" : btn.tint.a > 0 ? btn.tint : btn.hovered ? Theme.text : Theme.textDim
+            spacing: 8
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                iconName: btn.iconName
+                size: btn.iconSize
+                color: btn.ink
+            }
+            Text {
+                visible: btn.label.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                text: btn.label
+                color: btn.ink
+                font.pixelSize: 13
+                font.weight: Font.Medium
+            }
         }
     }
 
-    ToolTip.visible: hovered && tip.length > 0
-    ToolTip.delay: 600
-    ToolTip.text: tip
+    Tip { text: btn.tip; wanted: btn.hovered && !btn.pressed && btn.tip.length > 0 && btn.tip !== btn.label }
 }

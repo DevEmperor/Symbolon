@@ -103,9 +103,7 @@ Item {
                 font { pixelSize: 12; weight: kindKey.on ? Font.DemiBold : Font.Normal }
             }
         }
-        ToolTip.visible: small && hovered
-        ToolTip.delay: 500
-        ToolTip.text: entry.text
+        Tip { text: kindKey.entry.text; wanted: kindKey.small && kindKey.hovered }
     }
 
     Flickable {
@@ -154,7 +152,10 @@ Item {
                             required property string modelData
                             width: 36
                             height: 36
-                            Accessible.name: modelData || "Colour of the theme"
+                            hoverEnabled: true
+                            readonly property string name: modelData ? modelData.charAt(0).toUpperCase() + modelData.slice(1) : "Colour of the theme"
+                            Accessible.name: name
+                            Tip { text: colour.name; wanted: colour.hovered }
                             onClicked: page.hue = modelData
                             background: Rectangle {
                                 radius: 12

@@ -50,7 +50,9 @@ Item {
                 height: 32
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
-                Accessible.name: modelData ? "Colour " + modelData : "Colour of the theme"
+                readonly property string name: modelData ? modelData.charAt(0).toUpperCase() + modelData.slice(1) : "Colour of the theme"
+                Accessible.name: name
+                Tip { text: dot.name; wanted: dot.hovered }
                 onClicked: dots.picked(modelData)
                 background: null
                 contentItem: Item {
@@ -109,6 +111,7 @@ Item {
                     id: draft
                     padding: 16; leftPadding: 16; rightPadding: 16
                     topPadding: 15
+                    ContextMenu.menu: EditMenu {}
                     placeholderText: "Write a note"
                     placeholderTextColor: Theme.textDim
                     color: Theme.text
@@ -211,6 +214,7 @@ Item {
                         Keys.onDeletePressed: notes.remove(sheet.modelData.id)
                         HoverHandler { id: over }
                         TapHandler { enabled: !sheet.edited; onTapped: sheet.begin() }
+                        TapHandler { enabled: !sheet.edited; acceptedButtons: Qt.RightButton; onTapped: { menu.sheet = sheet; menu.popup() } }
 
                         Column {
                             id: text
@@ -286,7 +290,10 @@ Item {
                             selectionColor: Theme.accentStrong
                             selectedTextColor: "#ffffff"
                             background: null
-                            onActiveFocusChanged: if (!activeFocus && visible) sheet.finish()
+                            ContextMenu.menu: EditMenu { id: edits }
+                            // the menu of the text takes the focus for a while and gives it back
+                            onActiveFocusChanged: if (!activeFocus) Qt.callLater(writing.lookAway)
+                            function lookAway() { if (!activeFocus && visible && !edits.visible) sheet.finish() }
                             Keys.onEscapePressed: sheet.finish()
                             Keys.onReturnPressed: event => { if (event.modifiers & Qt.ControlModifier) sheet.finish(); else event.accepted = page.goOn(writing) }
                         }
@@ -298,7 +305,7 @@ Item {
                             Dots { visible: parent.awake; x: -5; anchors.verticalCenter: parent.verticalCenter; chosen: sheet.modelData.hue; onPicked: hue => notes.paint(sheet.modelData.id, hue) }
                             Row {
                                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                IconButton { visible: parent.parent.awake; width: 32; iconName: "trash"; iconSize: 16; tip: "Delete"; onClicked: { page.removed = sheet.modelData.id; notes.remove(sheet.modelData.id); back.restart() } }
+                                IconButton { visible: parent.parent.awake; width: 32; iconName: "trash"; iconSize: 16; tip: "Delete"; onClicked: page.drop(sheet.modelData.id) }
                                 IconButton { visible: parent.parent.awake || sheet.modelData.pinned; width: 32; iconName: "pin"; iconSize: 16; tip: sheet.modelData.pinned ? "Unpin" : "Pin"; tint: sheet.modelData.pinned ? Theme.accent : "transparent"; onClicked: notes.pin(sheet.modelData.id, !sheet.modelData.pinned) }
                             }
                         }
@@ -322,6 +329,20 @@ Item {
         text: "No note contains these words"
     }
 
+    function drop(id) {
+        removed = id
+        notes.remove(id)
+        back.restart()
+    }
+    PopupMenu {
+        id: menu
+        property var sheet: null
+        readonly property var note: sheet?.modelData ?? ({})
+        PopupItem { text: "Edit"; iconName: "edit"; onTriggered: menu.sheet.begin() }
+        PopupItem { text: "Copy the text"; iconName: "copy"; onTriggered: app.copyText(menu.note.text) }
+        PopupItem { text: menu.note.pinned ? "Unpin" : "Pin"; iconName: "pin"; onTriggered: notes.pin(menu.note.id, !menu.note.pinned) }
+        PopupItem { text: "Delete"; iconName: "trash"; onTriggered: page.drop(menu.note.id) }
+    }
     Timer { id: back; interval: 6000; onTriggered: page.removed = "" }
     Rectangle {
         visible: opacity > 0

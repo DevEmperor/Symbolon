@@ -25,8 +25,9 @@ Item {
     Flickable {
         id: flick
         visible: page.there || page.running
-        anchors.fill: parent
-        contentHeight: all.height + 44
+        // the buttons of the window keep their place
+        anchors { fill: parent; topMargin: 44 }
+        contentHeight: all.y + all.height + 24
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ScrollBar.vertical: Bar {}
@@ -34,14 +35,14 @@ Item {
         Column {
             id: all
             x: (flick.width - width) / 2
-            y: 52
+            y: 8
             width: Math.min(flick.width - 48, 1080)
             spacing: 14
 
             // --- what the camera sees --------------------------------------------------------------------------
             Rectangle {
                 id: finder
-                width: Math.min(parent.width, (flick.height - 190) * 16 / 9)
+                width: Math.min(parent.width, (flick.height - 130) * 16 / 9)
                 height: Math.round(width * 9 / 16)
                 anchors.horizontalCenter: parent.horizontalCenter
                 radius: 22
@@ -154,9 +155,7 @@ Item {
                             border { width: tool.visualFocus ? 2 : 0; color: "#ffffff" }
                         }
                         contentItem: Item { Icon { anchors.centerIn: parent; iconName: tool.iconName; size: 20; color: "#ffffff" } }
-                        ToolTip.visible: hovered && tip.length > 0
-                        ToolTip.delay: 600
-                        ToolTip.text: tip
+                        Tip { text: tool.tip; wanted: tool.hovered && tool.tip.length > 0 }
                     }
                     Row {
                         id: strip
@@ -335,4 +334,5 @@ Item {
             }
         }
     }
+    TopFade { page: flick; visible: flick.visible && opacity > 0 }
 }

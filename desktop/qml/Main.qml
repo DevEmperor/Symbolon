@@ -210,6 +210,21 @@ Window {
             }
         }
 
+        // The strip at the top moves the window on every page, whatever is in it. A click still reaches what is below, and
+        // marking text in a field stays what it is.
+        Item {
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 5 }
+            height: 48
+            z: 30
+            DragHandler {
+                readonly property var writes: window.activeFocusItem
+                enabled: !(writes && writes.cursorPosition !== undefined && writes.hovered)
+                target: null
+                grabPermissions: PointerHandler.CanTakeOverFromAnything
+                onActiveChanged: if (active) window.startSystemMove()
+            }
+        }
+
         ResizeEdges { target: window; visible: window.visibility !== Window.Maximized }
         // it is only loaded when somebody wants it
         Loader {

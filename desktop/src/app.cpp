@@ -7,6 +7,7 @@
 #include "dolphin.h"
 #include "engine.h"
 #include "foldersync.h"
+#include "glide.h"
 #include "installation.h"
 #include "laser.h"
 #include "localsend.h"
@@ -29,6 +30,7 @@
 #include "rules.h"
 #include "screenshow.h"
 #include "share.h"
+#include "shortcuts.h"
 #include "sound.h"
 #include "speedtest.h"
 #include "syncedlist.h"
@@ -106,6 +108,15 @@ QIcon trayIcon(bool connected, bool paused, const QColor &line)
         svg.replace("fill-opacity=\"0.65\"", "fill-opacity=\"0.25\"");
     return painted(svg, {22, 32, 44, 64}, paused ? 0.45 : 1);
 }
+
+// One of the line icons for an entry of the tray menu, in the colour of its text
+QIcon menuSign(const QString &name, const QColor &line)
+{
+    QFile file(QStringLiteral(":/icons/%1.svg").arg(name));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return painted(file.readAll().replace("#000000", line.name().toLatin1()), {16, 22, 32, 44});
+}
 }  // namespace
 
 App::App(Options options, QObject *parent) : QObject(parent), m_options(std::move(options))
@@ -113,6 +124,7 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     m_store = Store::load(m_options.storePath);
     m_settings = std::make_unique<Settings>(QFileInfo(m_options.storePath).absolutePath() + QStringLiteral("/settings.json"));
     m_look = std::make_unique<Look>(m_settings.get());
+    new Glide([this] { return m_look->calm(); }, this);
     m_quiet = new Quiet(m_settings.get(), this);
     m_quiet->setObjectName(QStringLiteral("quiet"));
     m_notifier = std::make_unique<Notifier>();
@@ -272,6 +284,9 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     connect(m_pcStatus.get(), &PcStatus::lockedChanged, m_rules.get(), &Rules::pcLocked);
     m_checkup = std::make_unique<Checkup>(m_services, m_phones.get(), Checkup::Around{[this] { return m_error; }, [this] { return addresses(); }, m_options.port ? m_options.port : kPort, [this] { return current(); }}, this);
     m_checkup->setObjectName(QStringLiteral("checkup"));
+    m_shortcuts = new Shortcuts(this);
+    m_shortcuts->setObjectName(QStringLiteral("shortcuts"));
+    connect(m_shortcuts, &Shortcuts::pressed, this, [this](const QString &name) { name == QLatin1String("panel") ? openPanel(false) : toggleWindow(); });
     m_laser = std::make_unique<Laser>(m_services, m_phones.get(), [this](double dx, double dy) { m_engine->nudge(dx, dy); },
                                       [this](bool next) { m_engine->pressKeys({uint16_t(next ? KEY_PAGEDOWN : KEY_PAGEUP)}); });
     m_dolphin = std::make_unique<Dolphin>(m_services, m_phones.get());
@@ -473,6 +488,9 @@ void App::begin()
     m_pcStatus->begin();
     m_power->begin();
     m_players->begin();
+    // a dry run leaves the keys of the desktop alone, unless the whole desktop belongs to the test
+    if (!m_services.dryRun || qEnvironmentVariableIsSet("SYMBOLON_TEST_BUS"))
+        m_shortcuts->begin();
     // files of a phone that were only looked at
     if (!m_services.dryRun)
         QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/opened")).removeRecursively();
@@ -515,6 +533,7 @@ void App::leave()
 {
     m_installation->leave([this] {
         setAutostart(false);
+        m_shortcuts->leave();
         if (m_look && !m_services.dryRun)
             setMenuIcon({}, QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
         QApplication::quit();
@@ -804,33 +823,39 @@ QString App::lastSeen(const QString &id) const
 void App::createTray()
 {
     m_menu = std::make_unique<QMenu>();
-    m_statusAction = m_menu->addAction(QString());
+    // the icons are painted in updateTray(), because their colour follows the desktop
+    const auto entry = [this](const char *icon, const QString &text) {
+        QAction *action = m_menu->addAction(text);
+        action->setProperty("sign", QString::fromLatin1(icon));
+        return action;
+    };
+    m_statusAction = entry("phone", QString());
     m_statusAction->setEnabled(false);
     m_menu->addSeparator();
-    connect(m_menu->addAction(tr("Open Symbolon")), &QAction::triggered, this, &App::showWindow);
-    const auto forPhone = [this](const QString &text, auto what) {
-        QAction *action = m_menu->addAction(text);
+    connect(entry("monitor", tr("Open Symbolon")), &QAction::triggered, this, &App::showWindow);
+    const auto forPhone = [this, entry](const char *icon, const QString &text, auto what) {
+        QAction *action = entry(icon, text);
         connect(action, &QAction::triggered, this, [this, what] {
             if (m_current)
                 what(m_current);
         });
         m_phoneActions.append(action);
     };
-    forPhone(tr("Show the screen of the phone"), [this](Phone *) { openMirror(); });
-    forPhone(tr("Send files…"), [](Phone *phone) { phone->transfers()->chooseFiles(); });
-    forPhone(tr("Send a folder…"), [](Phone *phone) { phone->transfers()->chooseFolder(); });
-    forPhone(tr("Send the clipboard"), [this](Phone *phone) { m_share->sendClipboard(phone); });
-    forPhone(tr("Ring the phone"), [](Phone *phone) { phone->ring(!phone->ringing()); });
+    forPhone("cast", tr("Show the screen of the phone"), [this](Phone *) { openMirror(); });
+    forPhone("send", tr("Send files…"), [](Phone *phone) { phone->transfers()->chooseFiles(); });
+    forPhone("folder", tr("Send a folder…"), [](Phone *phone) { phone->transfers()->chooseFolder(); });
+    forPhone("clipboard", tr("Send the clipboard"), [this](Phone *phone) { m_share->sendClipboard(phone); });
+    forPhone("bell", tr("Ring the phone"), [](Phone *phone) { phone->ring(!phone->ringing()); });
     m_menu->addSeparator();
-    connect(m_menu->addAction(tr("Share with any device…")), &QAction::triggered, this, [this] { showPage(QStringLiteral("share")); });
-    m_quietAction = m_menu->addAction(tr("No pop-ups for an hour"));
+    connect(entry("qr", tr("Share with any device…")), &QAction::triggered, this, [this] { showPage(QStringLiteral("share")); });
+    m_quietAction = entry("bell-off", tr("No pop-ups for an hour"));
     m_quietAction->setCheckable(true);
     connect(m_quietAction, &QAction::triggered, this, [this](bool on) { on ? m_quiet->pause(60) : m_quiet->resume(); });
     connect(m_quiet, &Quiet::changed, this, &App::updateTray);
-    m_pauseAction = m_menu->addAction(tr("Pause mouse and keyboard"));
+    m_pauseAction = entry("pointer", tr("Pause mouse and keyboard"));
     m_pauseAction->setCheckable(true);
     connect(m_pauseAction, &QAction::toggled, this, &App::setPaused);
-    connect(m_menu->addAction(tr("Quit")), &QAction::triggered, qApp, &QApplication::quit);
+    connect(entry("power", tr("Quit")), &QAction::triggered, qApp, &QApplication::quit);
 
     m_tray = new QSystemTrayIcon(this);
     m_tray->setContextMenu(m_menu.get());
@@ -861,7 +886,15 @@ void App::updateTray()
 {
     if (!m_tray)
         return;
-    m_tray->setIcon(trayIcon(m_phones->anyConnected(), m_paused, QApplication::palette().color(QPalette::WindowText)));
+    const QColor line = QApplication::palette().color(QPalette::WindowText);
+    m_tray->setIcon(trayIcon(m_phones->anyConnected(), m_paused, line));
+    if (line != m_menuLine) {
+        m_menuLine = line;
+        for (QAction *action : m_menu->actions()) {
+            if (const QString sign = action->property("sign").toString(); !sign.isEmpty())
+                action->setIcon(menuSign(sign, line));
+        }
+    }
     QStringList lines;
     for (const Phone *phone : m_phones->all()) {
         if (phone->connected())
@@ -895,6 +928,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name, QObject *c
     window->rootContext()->setContextProperty(QStringLiteral("localSend"), m_localSend.get());
     window->rootContext()->setContextProperty(QStringLiteral("quickShare"), m_quickShare.get());
     window->rootContext()->setContextProperty(QStringLiteral("checkup"), m_checkup.get());
+    window->rootContext()->setContextProperty(QStringLiteral("shortcuts"), m_shortcuts);
     window->rootContext()->setContextProperty(QStringLiteral("updater"), m_updater);
     window->rootContext()->setContextProperty(QStringLiteral("installation"), m_installation);
     window->rootContext()->setContextProperty(QStringLiteral("clips"), m_share->clips());
@@ -996,7 +1030,7 @@ void App::askForHelper(Phone *phone)
 // The bar with the tray is at the bottom in Plasma, and at the top nearly everywhere else.
 bool App::trayAtTop() const { return !qgetenv("XDG_CURRENT_DESKTOP").contains("KDE"); }
 
-void App::openPanel()
+void App::openPanel(bool atMouse)
 {
     // the click on the tray has already taken the focus away from it, and with that closed it
     if (m_panel || (m_panelClosed.isValid() && m_panelClosed.elapsed() < 300))
@@ -1017,8 +1051,12 @@ void App::openPanel()
         const QPoint mouse = QCursor::pos();
         const QScreen *screen = QGuiApplication::screenAt(mouse);
         const QRect area = (screen ? screen : QGuiApplication::primaryScreen())->availableGeometry().adjusted(10, 10, -10, -10);
-        window->setPosition(std::clamp(mouse.x() - window->width() / 2, area.left(), std::max(area.left(), area.right() - window->width())),
-                            std::clamp(mouse.y() - window->height() / 2, area.top(), std::max(area.top(), area.bottom() - window->height())));
+        // or in the corner where the tray usually is
+        if (!atMouse)
+            window->setPosition(std::max(area.left(), area.right() - window->width()), trayAtTop() ? area.top() : std::max(area.top(), area.bottom() - window->height()));
+        else
+            window->setPosition(std::clamp(mouse.x() - window->width() / 2, area.left(), std::max(area.left(), area.right() - window->width())),
+                                std::clamp(mouse.y() - window->height() / 2, area.top(), std::max(area.top(), area.bottom() - window->height())));
     }
     window->show();
     window->requestActivate();
@@ -1035,6 +1073,10 @@ void App::closePanel()
 
 QString App::shoot(const QString &page, const QString &file, int width, int height)
 {
+    if (page == QLatin1String("tray")) {
+        m_menu->adjustSize();
+        return m_menu->grab().save(file) ? QString() : QStringLiteral("not saved");
+    }
     const bool panel = page == QLatin1String("panel");
     if (panel && !m_panel) {
         m_panelClosed.invalidate();
@@ -1079,6 +1121,22 @@ void App::showWindow()
         window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
     window->raise();
     window->requestActivate();
+}
+
+void App::toggleWindow()
+{
+    auto *window = m_window ? qobject_cast<QQuickWindow *>(m_window->rootObjects().value(0)) : nullptr;
+    if (window && window->isVisible() && window->isActive())
+        window->close();
+    else
+        fetchWindow();
+}
+
+void App::fetchWindow()
+{
+    showWindow();
+    if (auto *window = m_window ? qobject_cast<QQuickWindow *>(m_window->rootObjects().value(0)) : nullptr)
+        Shortcuts::bringForward(window);
 }
 
 void App::showPage(const QString &page)

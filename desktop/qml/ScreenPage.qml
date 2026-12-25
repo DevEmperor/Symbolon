@@ -111,6 +111,16 @@ Item {
                     }
 
                     Column {
+                        // Android remembers it once the helper has been there
+                        visible: page.phone.can["screen-asks"] === "yes" && page.phone.can.helper !== "yes"
+                        width: parent.width
+                        spacing: 8
+                        Heading { text: "The phone asks each time" }
+                        Note { width: parent.width; text: "Android wants an answer whenever its screen is shown. That ends once you have started the helper, for which the phone needs a cable for a moment." }
+                        TextButton { iconName: "wand"; text: "Set up the helper"; onClicked: app.askForHelper(page.phone) }
+                    }
+
+                    Column {
                         visible: page.control === "yes"
                         width: parent.width
                         spacing: 12

@@ -57,6 +57,13 @@ Item {
         return people.map(p => ({ name: p.name, number: p.number, kind: "", note: p.name === p.number ? "" : p.kind && p.day === undefined ? p.number + ", " + p.kind : p.number }))
     }
 
+    PopupMenu {
+        id: menu
+        property var call: ({})
+        PopupItem { text: "Call"; iconName: "call"; onTriggered: page.calls.dial(menu.call.number, menu.call.name, page.sim) }
+        PopupItem { visible: page.phone.can.sms === "yes"; text: "Write a message"; iconName: "message"; onTriggered: page.write(menu.call) }
+        PopupItem { text: "Copy the number"; iconName: "copy"; onTriggered: app.copyText(menu.call.number) }
+    }
     Missing {
         id: missing
         y: page.height * 0.36
@@ -70,6 +77,7 @@ Item {
         IconButton {
             visible: !page.wide && !missing.blocked
             iconName: "dialpad"
+            label: page.keys ? "Calls" : "Dial"
             tip: page.keys ? "Hide the keys" : "Show the keys"
             onClicked: page.keys = !page.keys
         }
@@ -131,6 +139,7 @@ Item {
                     enabled: entry.call.number.length > 0
                     Accessible.name: entry.call.name
                     onClicked: page.pick(entry.call)
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: { menu.call = entry.call; menu.popup() } }
                     Component.onCompleted: page.calls.wantFace(entry.call.number)
                     background: Rectangle {
                         radius: Theme.radiusSmall + 3
@@ -230,6 +239,7 @@ Item {
                 font.pixelSize: text.length === 0 ? 17 : text.length > 14 ? 19 : 24
                 font.weight: Font.Medium
                 background: null
+                ContextMenu.menu: EditMenu {}
                 onTextEdited: page.person = ""
                 onTextChanged: contactTimer.restart()
                 onAccepted: if (page.dialable) page.calls.dial(text, page.person, page.sim); else if (page.found.length > 0) page.pick(page.found[0])
@@ -310,6 +320,7 @@ Item {
                     opacity: enabled ? 1 : 0.4
                     hoverEnabled: true
                     Accessible.name: "Call"
+                    Tip { text: "Call"; wanted: go.hovered }
                     onClicked: page.calls.dial(page.wanted, page.person, page.sim)
                     background: Rectangle { radius: 16; color: go.hovered ? Theme.accentOver : Theme.accentStrong; border { width: go.visualFocus ? 2 : 0; color: Theme.text } }
                     contentItem: Item { Icon { anchors.centerIn: parent; iconName: "call"; size: 21; color: "#ffffff" } }

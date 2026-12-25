@@ -65,6 +65,7 @@ Item {
                 property bool copied: false
                 Accessible.name: "Copy " + (cell.clip.kind === "image" ? "picture" : cell.clip.text)
                 onClicked: { clips.copy(cell.clip.id); copied = true; back.restart() }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: { menu.one = cell.clip; menu.popup() } }
                 Timer { id: back; interval: 1400; onTriggered: note.copied = false }
                 background: Rectangle {
                     radius: Theme.radiusCard
@@ -126,6 +127,14 @@ Item {
                 }
             }
         }
+    }
+    PopupMenu {
+        id: menu
+        property var one: ({})
+        PopupItem { text: "Copy"; iconName: "copy"; onTriggered: clips.copy(menu.one.id) }
+        PopupItem { text: "Send to the phone"; iconName: "send"; enabled: app.current !== null && app.current.connected; onTriggered: share.sendClip(app.current, menu.one.id) }
+        PopupItem { text: menu.one.pinned ? "Unpin" : "Pin"; iconName: "pin"; onTriggered: clips.pin(menu.one.id, !menu.one.pinned) }
+        PopupItem { text: "Remove"; iconName: "trash"; onTriggered: clips.remove(menu.one.id) }
     }
     Question {
         id: empty

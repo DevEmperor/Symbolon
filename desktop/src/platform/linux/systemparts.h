@@ -17,6 +17,8 @@ struct SystemParts {
     };
 
     static bool canAsk();  // there is somebody who asks for the password
+    // The window for the password was closed. Some desktops report that with the code for a command that does not exist.
+    static bool declined(int code, const QString &said);
 
     // Lets whoever sits at this PC create the virtual mouse and keyboard.
     static bool mouseAllowed();

@@ -74,26 +74,30 @@ Item {
         IconButton {
             visible: page.phone?.connected ?? false
             iconName: "camera"
-            tip: "Take a photo on the phone"
+            label: head.roomy ? "Take a photo" : ""
+            tip: "Opens the camera of the phone, and the photo comes here"
             onClicked: page.phone.transfers.ask("photo")
         }
         IconButton {
             visible: page.phone?.connected ?? false
             iconName: "scan"
-            tip: "Scan a document with the phone"
+            label: head.roomy ? "Scan" : ""
+            tip: "Scans a document with the phone, and it comes here as a PDF"
             onClicked: page.phone.transfers.ask("scan")
         }
         IconButton {
             visible: page.ready
             iconName: page.backup.on ? "sync" : "archive"
             tint: page.backup.running ? Theme.accent : "transparent"
-            tip: page.backup.on ? page.backup.text : "Keep a copy on this PC"
+            label: head.roomy ? "Backup" : ""
+            tip: page.backup.on ? page.backup.text : "Keep a copy of all photos on this PC"
             onClicked: keep.open()
         }
         IconButton {
             visible: page.ready && page.gallery.photos.length > 0
             iconName: "check"
-            tip: page.chosen.length === page.gallery.photos.length ? "Select nothing" : "Select all that are shown"
+            label: !head.roomy ? "" : page.chosen.length === page.gallery.photos.length ? "Select none" : "Select all"
+            tip: page.chosen.length === page.gallery.photos.length ? "Select none" : "Select all that are shown"
             onClicked: page.chosen = page.chosen.length === page.gallery.photos.length ? [] : page.gallery.photos.map(p => p.path)
         }
     }
@@ -133,7 +137,8 @@ Item {
         ScrollBar.vertical: Bar { onPressedChanged: list.atTop = !pressed && list.atYBeginning }
         // the albums may arrive after the pictures, and do not push themselves out of sight
         property bool atTop: true
-        onMovingChanged: atTop = !moving && atYBeginning
+        onMovementStarted: atTop = false
+        onMovementEnded: atTop = atYBeginning
         onContentHeightChanged: if (atTop) Qt.callLater(positionViewAtBeginning)
         readonly property real cell: Math.floor((width - 26 - 16) / page.columns)
         onContentYChanged: if (page.gallery.more && contentHeight - contentY - height < 900) page.gallery.loadMore()
@@ -151,11 +156,6 @@ Item {
                 rightMargin: 26
                 boundsBehavior: Flickable.StopAtBounds
                 model: SyncedList { key: "id"; list: page.gallery.albums }
-                // the wheel moves them sideways
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse
-                    onWheel: event => albums.contentX = Math.max(0, Math.min(albums.contentWidth + albums.rightMargin - albums.width, albums.contentX - event.angleDelta.y))
-                }
                 delegate: AbstractButton {
                     id: album
                     required property var modelData
@@ -255,6 +255,8 @@ Item {
                             }
                             Rectangle { visible: photo.visualFocus; anchors { fill: parent; margins: 1 } radius: 12; color: "transparent"; border { width: 2; color: Theme.accent } }
                             AbstractButton {
+                                id: marker
+                                Tip { text: photo.marked ? "Do not select" : "Select"; wanted: marker.hovered }
                                 visible: photo.hovered || hovered || photo.marked || page.chosen.length > 0
                                 anchors { left: parent.left; top: parent.top; margins: 5 }
                                 width: 34

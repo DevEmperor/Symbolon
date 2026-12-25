@@ -76,9 +76,9 @@ Popup {
             }
             Note {
                 width: parent.width
-                text: guide.there ? "Apps of the phone now open in windows here, and Wi-Fi, Bluetooth and the hotspot can be switched from this PC. The cable is no longer needed."
+                text: guide.there ? "Apps of the phone now open in windows here, its screen comes without a question, and what you copy there arrives at once. The cable is no longer needed."
                     : guide.again ? "It ended because the phone was restarted or USB debugging was switched off"
-                                  : "With it, apps of the phone open in windows on this PC, and Wi-Fi, Bluetooth and the hotspot can be switched from here. Android only allows this to what a PC has started over a cable."
+                                  : "With it, apps of the phone open in windows on this PC, its screen comes without a question each time, and what you copy there arrives at once. Wi-Fi, Bluetooth and the hotspot can be switched from here, too. Android only allows this to what a PC has started over a cable."
             }
             Column {
                 visible: !guide.there

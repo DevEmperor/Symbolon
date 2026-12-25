@@ -286,6 +286,7 @@ Item {
                 width: answerFlick.width - 10
                 readOnly: true
                 selectByMouse: true
+                ContextMenu.menu: EditMenu {}
                 text: !page.answer ? "" : page.answer.text.length > 0 ? page.answer.text.replace(/\n+$/, "") : page.answer.running ? "" : "It did not say anything"
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.WrapAnywhere

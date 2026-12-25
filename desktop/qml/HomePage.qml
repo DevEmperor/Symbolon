@@ -31,9 +31,10 @@ Item {
 
     Flickable {
         id: flick
-        anchors.fill: parent
+        // the buttons of the window keep their place
+        anchors { fill: parent; topMargin: 44 }
         contentWidth: width
-        contentHeight: all.height + 40
+        contentHeight: all.y + all.height + 24
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         interactive: !cards.dragging
@@ -42,7 +43,7 @@ Item {
         Column {
             id: all
             x: Math.max(24, (flick.width - width) / 2)
-            y: 52
+            y: 8
             width: Math.min(flick.width - 48, 1420)
             spacing: 14
 
@@ -447,6 +448,7 @@ Item {
             }
         }
     }
+    TopFade { page: flick }
 
     // --- the cards themselves -----------------------------------------------------------------------------------
     // Each says with `worth` whether it has something to show at the moment.
@@ -542,7 +544,7 @@ Item {
                 Column {
                     anchors { left: cover.right; leftMargin: 16; right: parent.right; top: parent.top; topMargin: 2 }
                     spacing: 2
-                    Text { width: parent.width; text: card.media.title.length ? card.media.title : card.media.app; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                    Text { width: parent.width; text: card.media.title.length ? card.media.title : card.media.app; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; maximumLineCount: 1; elide: Text.ElideRight }
                     Text { width: parent.width; text: card.media.artist.length ? card.media.artist : "Playing on the phone"; textFormat: Text.PlainText; color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
                 }
                 Row {

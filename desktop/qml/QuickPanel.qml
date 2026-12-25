@@ -46,11 +46,10 @@ Item {
             searching: panel.phone !== null && !panel.there
             missing: !panel.phone
             leftContent: AbstractButton {
+                id: large
                 anchors.fill: parent
                 Accessible.name: "Open Symbolon"
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: "Open Symbolon"
+                Tip { text: "Open Symbolon"; wanted: large.hovered }
                 hoverEnabled: true
                 onClicked: panel.open("overview")
                 contentItem: Item {
@@ -144,7 +143,7 @@ Item {
             Column {
                 anchors { left: cover.right; leftMargin: 12; right: play.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
                 spacing: 2
-                Text { width: parent.width; text: panel.media ? panel.media.title || panel.media.app : ""; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                Text { width: parent.width; text: panel.media ? panel.media.title || panel.media.app : ""; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold; maximumLineCount: 1; elide: Text.ElideRight }
                 Text { width: parent.width; text: panel.media ? panel.media.artist || "Playing on the phone" : ""; textFormat: Text.PlainText; color: Theme.textDim; font.pixelSize: 13; elide: Text.ElideRight }
             }
             Row {

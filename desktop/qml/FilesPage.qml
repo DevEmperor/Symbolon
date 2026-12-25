@@ -56,6 +56,7 @@ Item {
         IconButton {
             visible: page.ready
             iconName: "plus"
+            label: head.roomy ? "New folder" : ""
             tip: "New folder"
             onClicked: {
                 name.path = ""
@@ -68,19 +69,21 @@ Item {
         IconButton {
             visible: page.ready
             iconName: "send"
-            tip: "Copy files into this folder"
+            label: head.roomy ? "Add files" : ""
+            tip: "Copy files from this PC into this folder of the phone"
             onClicked: page.files.chooseUpload()
         }
         IconButton {
             visible: page.ready
             iconName: "open"
-            tip: "Open in the file manager"
+            label: head.roomy ? "File manager" : ""
+            tip: "Open this folder of the phone in the file manager of this PC"
             onClicked: page.files.showInFileManager()
         }
         IconButton {
             visible: page.ready
             iconName: "refresh"
-            tip: "Refresh"
+            tip: "Refresh the list"
             onClicked: page.files.refresh()
         }
     }
@@ -284,18 +287,22 @@ Item {
                 popup()
         }
         PopupItem {
+            iconName: "open"
             text: menu.entry.folder ? "Open" : "Open on this PC"
             onTriggered: menu.entry.folder ? page.files.open(menu.entry.path) : page.files.openFile(menu.entry.path)
         }
         PopupItem {
+            iconName: "receive"
             text: "Save on this PC"
             onTriggered: page.files.fetch([menu.entry.path])
         }
         PopupItem {
+            iconName: "folder"
             text: "Save to a folder…"
             onTriggered: page.files.fetchTo([menu.entry.path])
         }
         PopupItem {
+            iconName: "edit"
             text: "Rename"
             onTriggered: {
                 name.path = menu.entry.path
@@ -306,6 +313,7 @@ Item {
             }
         }
         PopupItem {
+            iconName: "trash"
             text: "Delete"
             onTriggered: page.askToDelete([menu.entry.path])
         }

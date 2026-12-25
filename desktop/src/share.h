@@ -29,6 +29,9 @@ public:
     Q_INVOKABLE void sendClip(symbolon::Phone *phone, const QString &id);
 
     Clips *clips() const { return m_clips.get(); }
+    // Whether something that was copied on the other side takes the place of what is here. Both are ages in milliseconds. If the own
+    // one is not known (-1), only something fresh does. The app has the same rule.
+    static bool newer(qint64 age, qint64 own);
     void copy(const Clipboard::Content &content);
     // A picture that came from a phone, as a file and as a PNG. It does not go back there.
     void copyPicture(const QString &file, const QByteArray &png);
@@ -47,7 +50,8 @@ private:
     QByteArray m_last;     // hash of what went over the line last, in either direction
     QElapsedTimer m_lastTime;
     bool m_emptied = false;
-    QDateTime m_changedAt;
+    QDateTime m_changedAt;  // something was copied on this PC, and nothing has come from a phone since then
+    QDateTime m_since;      // when that was copied which is on the clipboard now, on whichever side
     QHash<QString, QDateTime> m_sentAt;  // by phone
 };
 

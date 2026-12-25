@@ -59,6 +59,7 @@ Item {
         return lines.concat(people.map(p => ({ key: "p" + p.number + p.name, person: p })))
     }
 
+    EditMenu { id: textMenu }
     Missing {
         id: missing
         y: page.height * 0.36
@@ -98,7 +99,7 @@ Item {
         }
         ListView {
             id: threads
-            anchors { fill: parent; topMargin: 58; leftMargin: 8; rightMargin: 4 }
+            anchors { fill: parent; topMargin: 58; leftMargin: 12; rightMargin: 1 }
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: SyncedList { list: page.found }
@@ -111,7 +112,7 @@ Item {
                 readonly property var person: modelData.person ?? null
                 readonly property bool open: thread !== null && page.messages.thread === thread.id
                 readonly property bool unread: thread !== null && thread.unread > 0
-                width: threads.width - 8
+                width: threads.width - 11
                 implicitHeight: 56
                 hoverEnabled: true
                 Accessible.name: name.text
@@ -123,7 +124,7 @@ Item {
                 contentItem: Item {
                     Text {
                         id: name
-                        anchors { left: parent.left; leftMargin: 6; right: time.left; rightMargin: 8; top: parent.top; topMargin: 8 }
+                        anchors { left: parent.left; leftMargin: 13; right: time.left; rightMargin: 8; top: parent.top; topMargin: 8 }
                         text: row.thread ? row.thread.name : row.person.name
                         textFormat: Text.PlainText
                         color: Theme.text
@@ -133,14 +134,15 @@ Item {
                     }
                     Text {
                         id: time
-                        anchors { right: parent.right; rightMargin: 6; baseline: name.baseline }
+                        anchors { right: parent.right; rightMargin: 13; baseline: name.baseline }
                         text: row.thread ? row.thread.time : ""
                         color: Theme.textFaint
                         font.pixelSize: 11
                     }
                     Text {
-                        anchors { left: name.left; right: dot.left; rightMargin: 6; top: name.bottom; topMargin: 2 }
-                        text: row.thread ? row.thread.text : row.person.kind ? row.person.number + ", " + row.person.kind : row.person.name.endsWith(row.person.number) ? "New conversation" : row.person.number
+                        anchors { left: name.left; right: parent.right; rightMargin: row.unread ? 28 : 13; top: name.bottom; topMargin: 2 }
+                        // a message may have several lines, and here is room for one
+                        text: row.thread ? row.thread.text.replace(/\s+/g, " ") : row.person.kind ? row.person.number + ", " + row.person.kind : row.person.name.endsWith(row.person.number) ? "New conversation" : row.person.number
                         textFormat: Text.PlainText
                         color: row.unread ? Theme.textDim : Theme.textFaint
                         font.pixelSize: 12
@@ -149,7 +151,7 @@ Item {
                     Rectangle {
                         id: dot
                         visible: row.unread
-                        anchors { right: parent.right; rightMargin: 8; bottom: parent.bottom; bottomMargin: 14 }
+                        anchors { right: parent.right; rightMargin: 14; bottom: parent.bottom; bottomMargin: 14 }
                         width: 8
                         height: 8
                         radius: 4
@@ -191,7 +193,8 @@ Item {
             IconButton {
                 visible: page.messages.thread !== 0
                 iconName: "person-add"
-                tip: "Add somebody"
+                label: head.width > 480 ? "Add somebody" : ""
+                tip: "Write to somebody else as well"
                 tint: page.adding ? Theme.accent : "transparent"
                 onClicked: {
                     page.adding = !page.adding
@@ -235,9 +238,10 @@ Item {
             ScrollBar.vertical: Bar {}
             // whoever reads the newest one still sees it when the field below grows
             property bool atNewest: true
+            onMovementStarted: atNewest = false
             onMovementEnded: atNewest = atYEnd
             onHeightChanged: if (atNewest) positionViewAtBeginning()
-            onContentHeightChanged: if (atNewest && !moving) positionViewAtBeginning()
+            onContentHeightChanged: if (atNewest) positionViewAtBeginning()
             onContentYChanged: if (page.messages.more && contentY - originY < 300) page.messages.loadOlder()
             delegate: Column {
                 id: message
@@ -302,9 +306,7 @@ Item {
                         implicitHeight: 46
                         hoverEnabled: true
                         Accessible.name: "Save " + label
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 600
-                        ToolTip.text: "Save on this PC"
+                        Tip { text: "Save on this PC"; wanted: other.hovered }
                         onClicked: page.messages.save(modelData.part)
                         background: Rectangle { radius: 14; color: other.pressed ? Theme.surfacePressed : other.hovered ? Theme.surfaceHover : Theme.surface; border { width: other.visualFocus ? 2 : 0; color: Theme.accent } }
                         contentItem: Item {
@@ -334,6 +336,7 @@ Item {
                         wrapMode: TextEdit.Wrap
                         readOnly: true
                         selectByMouse: true
+                        ContextMenu.menu: textMenu
                     }
                 }
                 Text {
@@ -401,6 +404,7 @@ Item {
                             implicitHeight: 30
                             hoverEnabled: true
                             Accessible.name: "Remove " + file.modelData.name
+                            Tip { text: "Do not send this"; wanted: away.hovered }
                             onClicked: page.messages.detach(file.modelData.id)
                             background: Item { Rectangle { anchors.centerIn: parent; width: 22; height: 22; radius: 11; color: away.hovered || away.visualFocus ? "#e6201c1c" : "#a6201c1c" } }
                             contentItem: Item { Icon { anchors.centerIn: parent; iconName: "close"; size: 12; color: "#ffffff" } }
@@ -428,6 +432,7 @@ Item {
                     height: Math.min(130, Math.max(42, input.implicitHeight))
                     TextArea {
                         id: input
+                        ContextMenu.menu: textMenu
                         color: Theme.text
                         onTextChanged: page.messages.draft = text
                         placeholderText: "Text message"
@@ -499,9 +504,7 @@ Item {
                     implicitHeight: 40
                     hoverEnabled: true
                     Accessible.name: modelData.tip
-                    ToolTip.visible: hovered
-                    ToolTip.delay: 600
-                    ToolTip.text: modelData.tip
+                    Tip { text: tool.modelData.tip; wanted: tool.hovered }
                     onClicked: modelData.run()
                     background: Rectangle { radius: 20; color: tool.pressed ? "#80ffffff" : tool.hovered || tool.visualFocus ? "#50ffffff" : "transparent" }
                     contentItem: Item { Icon { anchors.centerIn: parent; iconName: tool.modelData.icon; size: 18; color: "#ffffff" } }
