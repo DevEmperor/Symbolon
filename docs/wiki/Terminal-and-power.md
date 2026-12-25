@@ -26,6 +26,9 @@ While a terminal is open, the PC shows it on its start page.
 
 *Power* on the start page of the app has **Turn the screen off**, **Sleep**, **Restart** and **Shut down**. The last two ask first.
 
+**Sleep timer** in the same place lets the PC do something by itself after 15 minutes to 2 hours: pause the music, turn the screen off, lock, sleep or
+shut down. On the PC, it is the clock in the upper left half of the start page. Both sides show what is going to happen, and both can take it back.
+
 **Lock** locks the PC. **Unlock** asks for the fingerprint or the PIN of the phone, and opens the PC without its password. Unlocking is
 off at first, because whoever can open Symbolon on your phone can then also open your PC. Switch it on under *Settings*, *What the phone
 may do*, **Unlock the screen**.

@@ -20,6 +20,7 @@ Without opening the app, there are these ways:
 
 - the tile **Send clipboard** in the quick settings of the phone. Add it by editing the tiles
 - the widget *Files and clipboard*
+- **Send to PC** in the menu that Android shows for marked text, next to *Copy*. Some apps hide it behind the three dots
 
 Android may show *Shell pasted from your clipboard* whenever the helper has read it. The settings of Android have a switch for these messages
 under *Privacy*. It is called *Show clipboard access* or similar.
@@ -34,5 +35,9 @@ On the phone, *More*, *Sharing* has a switch for each direction. On the PC, they
 
 The page *Clipboard* keeps what was copied on the PC and what came from the phone. Click something to copy it again. Search in it, show only
 links or pictures, and pin what you need often. What is pinned stays when you clear the rest.
+
+- **Show and edit** in the menu of a text shows all of it. Change it and copy what you have made of it. **Save as a file** also works with pictures
+- **Pause** stops the history for ten minutes, an hour or as long as you like. What you copy still goes to the phone, but nothing is remembered
+- A [shortcut](Look-and-start-page#shortcuts) opens the history from everywhere. Type to search, choose with the arrow keys, and Enter copies
 
 *Settings*, *Files and clipboard* decides how much is remembered, and switches the history off. It is only stored on this PC.

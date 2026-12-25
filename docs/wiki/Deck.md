@@ -9,7 +9,7 @@ The deck is a page of your own buttons. You make them on the PC and press them o
 
 ## Make a button
 
-Open *Deck* on the PC. **Add the usual ones** puts some useful buttons there. **Add button** begins with an empty one. A button can
+Open *Deck* on the PC. **Add the usual ones** puts some useful buttons there. **Add** begins with an empty one. A button can
 
 - press **keys**: click into the field and press them, for example Ctrl+Shift+T
 - type a **text**
@@ -21,7 +21,7 @@ Open *Deck* on the PC. **Add the usual ones** puts some useful buttons there. **
 
 **Ask on the phone before it is done** protects against pressing it by accident. **Try it** shows right away whether it does what you want.
 
-Each button gets a name, an icon and a colour. Drag the buttons to arrange them. **New page** makes another page. On the phone, swipe between
+Each button gets a name, an icon and a colour. **Use a picture** takes one of your own instead of the icon. Drag the buttons to arrange them. **New page** makes another page. On the phone, swipe between
 the pages.
 
 ## Commands

@@ -9,6 +9,9 @@
 The PC shows a pop-up when something has arrived. **Save to…** puts it somewhere else. Received files land in your download folder, unless you
 choose another one under *Settings*, *Files and clipboard*, **Save received files in**, or let it **Ask every time where to save**.
 
+Files keep the date they had, in both directions. Android takes the place out of photos when an app hands them on. With the permission *All files*, the app
+sends the original, and the place stays in it.
+
 ## From the PC to the phone
 
 - Drop files or folders on the window of Symbolon

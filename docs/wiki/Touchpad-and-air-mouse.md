@@ -24,7 +24,7 @@ Both are under *Control* in the app. At the top you change between *Touchpad*, *
 | Three fingers up or down | Overview, or show the desktop |
 
 The two fields below the surface are the mouse buttons. Hold one and move another finger above to drag over long distances. The strip between
-them scrolls.
+them scrolls. If you like to scroll with one finger at the edge, as on many laptops, switch on **Scroll along the right edge** under *More*, *Touchpad*.
 
 Slow movements are exact, fast ones go far. How fast is up to you: *More*, *Touchpad* has the speed of the pointer and of scrolling, the
 direction of scrolling, whether a tap clicks, and whether the phone vibrates on a click. Turn the phone for a wide surface.

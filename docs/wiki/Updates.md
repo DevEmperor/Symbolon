@@ -20,6 +20,11 @@ If you have built Symbolon yourself or installed it as a package, the button lea
 Press **Update** in the notification, or under *More*, *This app*. The first time, Android asks whether Symbolon may install apps, and once more
 whether to install this one. After that, your tap in the app is enough. The app closes for a moment, and connects again by itself.
 
+## What is new
+
+After an update, a notification leads to a list of what has changed. You find it later under *Settings*, *This program*, **What is new** on the PC, and under
+*More*, **What is new** on the phone.
+
 ## Both versions
 
 Phone and PC do not have to have the same version, but update both soon after each other. A new feature often needs the new version on both

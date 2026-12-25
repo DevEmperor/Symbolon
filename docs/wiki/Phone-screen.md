@@ -37,7 +37,13 @@ The bar next to the picture has back, home, the recent apps, the notifications a
 
 <img src="pictures/pc-mirror.webp" width="330" alt="The phone in a window of its own">
 
-To keep that window in front of the others, use the menu of your desktop. In KDE Plasma it is Alt+F3, *More Actions*, *Keep Above Others*.
+**Keep in front** keeps that window above all others. It is there in KDE Plasma and under X11. Elsewhere, use the menu of your desktop.
+
+### Keep the phone dark
+
+With the [helper](Apps-in-windows#start-the-helper), **Keep the phone dark** switches off the light of the phone while the PC shows its screen. The phone
+goes on as if it was on, so nobody next to it sees what you do, and it needs less power. The light comes back when you stop, or when you press the
+power button of the phone. Not every phone lets the helper do that. If yours does not, the switch is not there.
 
 ## Picture
 

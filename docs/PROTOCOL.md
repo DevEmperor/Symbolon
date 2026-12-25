@@ -156,21 +156,21 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | Message | Content |
 |---|---|
 | `hello` | name, model, version |
-| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app). `helper` is `yes`, `gone` (there was one until the phone restarted) or `none`, see below. `screen-asks` is `yes` if Android asks before the screen is shown, `no` once the helper has put an end to that, and `chosen` if somebody wants to be asked |
+| `can` | what the phone allows, by feature: `yes`, `permission` (Android has not been asked yet) or `off` (switched off in the app). `helper` is `yes`, `gone` (there was one until the phone restarted) or `none`, see below. `screen-asks` is `yes` if Android asks before the screen is shown, `no` once the helper has put an end to that, and `chosen` if somebody wants to be asked. `dark` (its light can go out while the PC shows it) and `windowSound` (the sound of its apps can go to the PC) are only `yes` while the helper runs, and only if this phone can do that |
 | `helper-secret` | secret: 32 hexadecimal digits, the answer to `helper-wanted` |
 | `sims` | sims: the SIM cards (id, name). sms, call: the ids of the ones the phone usually takes. Empty without the permission for calls. mms: how many bytes a picture message may have, 0 = the phone cannot send any |
 | `phone-screen` | width, height |
 | `phone-shape` | what the phone looks like, for the drawing on the PC, and its wallpaper as a small picture |
 | `controls` | state: torch, ringer, dnd, rotate, brightness, music and so on, only what has changed. can: for each of them `yes`, or which permission is missing. wifi, bluetooth and hotspot need the `helper`, and are left out as long as there has never been one |
 | `control-refused` | what, reason |
-| `battery` | level (-1 = not shown on the PC), charging |
+| `battery` | level (-1 = not shown on the PC), charging, saving (Android saves power and may cut the connection) |
 | `signal` | network, bars |
 | `clipboard` | text, or a PNG. asked = somebody pressed a button for it, otherwise it follows the switch. age = how many milliseconds ago it was copied, 0 if just now. Without `asked`, both sides only take it if what they have is older, or if they do not know how old that is and it was copied within the last 10 minutes. secret = marked as such by the app it comes from (a password) |
 | `clipboard-wanted` | |
 | `text`, `link` | text, url: shared from another app |
 | `ping`, `ring-pc`, `ringing` | on |
 | `notifications` | keys of all that are there |
-| `notification` | key, package, app, time, title, text, clearable, actions, reply (what the empty field says), replyLabel, silent, known, and a PNG |
+| `notification` | key, package, app, time, title, text, clearable, actions, reply (what the empty field says), replyLabel, silent, known, launch (false: there is no app that could be opened), and a PNG |
 | `notification-gone` | key |
 | `live` | something that runs, such as a delivery or a download: key, app, title, text, progress (0 to 1), running (no measure), until (end of a countdown), or gone. At most once a second for each. The PNG only comes with the first one |
 | `call` | state (ringing, talking, missed, over), number, name, time, quiet (it makes no sound, so it cannot be silenced), and a picture |
@@ -180,9 +180,10 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `copy-made` | what, error: the answer to `make-copy` |
 | `picture-asked` | how: open (the camera is), waiting (in the notifications), off (the phone does not allow it) |
 | `phone-media` | what the phone plays, or nothing |
-| `player`, `set-volume`, `set-microphone` | the controls of the PC's players and speakers |
+| `player`, `set-volume`, `set-microphone` | the controls of the PC's players and speakers. `player` has id, action (play-pause, next, previous, stop, position, skip) and value: where to go for position, how far for skip, in ms. With `show`, `set-volume` also appears on the screen of the PC |
 | `run-command`, `stop-command` | id. Presses a button of the deck. Only what was set up on the PC can be done |
-| `pc-power` | action: lock, unlock, screen-off, sleep, restart, shutdown |
+| `deck-pictures` | names: the pictures of the deck that the phone does not have yet, at most as many as there are buttons |
+| `pc-power` | action: lock, unlock, screen-off, sleep, restart, shutdown. With minutes, the PC does it by itself after that time: pause (the music), lock, screen-off, sleep or shutdown. There is only one such plan, and minutes 0 takes it back |
 | `laser` | on, dx, dy (steps of a screen that is 1920 wide) |
 | `slide` | next |
 | `want-file` | path of a file in the home folder of the PC |
@@ -194,6 +195,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 
 | Message | Content |
 |---|---|
+| `apart` | Somebody has disconnected the two by hand. Whoever says it closes the connection. A phone that was disconnected on the PC gets this as the first and only message when it comes back, and asks again only every 15 s while somebody looks at the app and every 5 minutes otherwise, or when the PC knocks |
 | `notes` | notes (id, text, hue, pinned, made, time; a deleted one only id, time, gone). All of them when the connection begins, after that what has changed. Whoever gets one that is newer than its own takes it, and the PC tells the other phones. A line that begins with `- [ ]` or `- [x]` can be ticked off |
 
 ### Messages PC → phone
@@ -201,7 +203,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | Message | Content |
 |---|---|
 | `hello` | name, version, macs (to wake the PC up) |
-| `pc-status` | battery, charging, locked, awake, files, screen (may be seen), camera (there is one, and it may be seen), power, width, height |
+| `pc-status` | battery, charging, locked, awake, files, screen (may be seen), camera (there is one, and it may be seen), power, width, height, plans (what `pc-power` can do later), plan and planIn (what it is going to do, and in how many milliseconds) |
 | `control` | what, value: change one of the things from `controls` |
 | `stream` | ticket: the phone opens a connection with it |
 | `clipboard`, `clipboard-wanted`, `text`, `link`, `ping`, `ring`, `pc-ringing` | as above |
@@ -217,10 +219,11 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | `call-log`, `face`, `dial` | before / number / number, sim. Codes with `*` and `#` are only put into the phone app |
 | `apps`, `app-icons`, `app-start`, `app-page` | nothing / ids / id / id, what: info, remove |
 | `make-copy` | what: contacts, messages or calls. The phone writes them into a file, sends it as `files`, and answers `copy-made` with what and error (empty, or `empty`, `off`, `permission`, `failed`) |
-| `players`, `cover`, `volume` | what the PC plays, its speakers, and in `programs` the volume of each program (`set-volume` with `program` changes it) |
+| `players`, `cover`, `volume` | what the PC plays (`skip`: that action is possible), its speakers, and in `programs` the volume of each program (`set-volume` with `program` changes it) |
 | `program-icon` | id of such a program, with its icon as a PNG |
 | `phone-media-action` | action, value |
-| `commands` | the deck: `commands` with id, name, kind, ask, icon, hue and page, and `pages` with id and name. The PC does not say what a button does, only its kind: `command`, `keys`, `text`, `open`, `do`, `several` or `switch` |
+| `deck-picture` | name, and the picture as a PNG: an answer to `deck-pictures` |
+| `commands` | the deck: `commands` with id, name, kind, ask, icon, picture (instead of the icon, by a name that changes with its content), hue and page, and `pages` with id and name. The PC does not say what a button does, only its kind: `command`, `keys`, `text`, `open`, `do`, `several` or `switch` |
 | `lit` | `on`: ids of the buttons that are switched on or whose thing is going on |
 | `command-output` | id, text, over, code. Only for the kind `command` |
 | `phone-input` | kind (begin, end, at, move, down, up, scroll, zoom, text, erase, enter, key), dx, dy, x, y, by, text, key (back, home, recents, switches, power, up, down, start, end, tab, delete, all, undo, copy, cut) |
@@ -310,8 +313,12 @@ If the network cuts off a stream from the phone, the PC asks for it again as soo
 the phone does not ask its user a second time, as long as nobody has stopped it there. Only a stream that ended without packet 7 counts as
 cut off. For the screen, Android itself still asks, unless the helper has told it not to.
 
+For the screen of the phone, `dark` switches off its light while it goes on as if it was on, so that the PC still sees everything and can
+use it. The light comes back when the stream ends, and `dark` can also be changed with packet 6.
+
 `{"kind":"app"}` is one app of the phone in a window of the PC, with app (its id from `apps`), width, height, density (dots per
-inch, as Android counts them), fps and rate. It needs the helper. Nobody is asked, but the answer can be `helper` (it is not
+inch, as Android counts them), fps, rate and sound. With sound, the phone sends everything it plays instead of playing it itself, and
+only once, even if several apps are open. It needs the helper. Nobody is asked, but the answer can be `helper` (it is not
 running), `notHere` (the app cannot run there) or `locked`. It ends with `closed` when somebody has gone back out of the app. The PC
 changes width, height and density with the size of its window, and sends the mouse and the keyboard as
 `{"input":{"kind"}}` with packet 6: `at` (x, y from 0 to 1), `down`, `up`, `scroll` (dx, dy, 96 for each notch), `zoom` (by), `text`

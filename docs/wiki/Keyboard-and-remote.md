@@ -23,8 +23,13 @@ The surface above the keys is a small touchpad, so you can put the caret somewhe
 The upper half shows what the PC is playing: title, cover, position, and the buttons. It works with every program that offers its music to the
 desktop, such as Spotify, VLC and browsers. If several are playing, choose one.
 
-**Volume** is that of the PC. The volume keys of the phone change it as well while the app is open. *Programs* below has the volume of every
-single program. The symbol next to the volume chooses the speakers and the microphone.
+The two round arrows with a 10 go **10 seconds back or forward**. Press them several times to go further. They appear for everything that the
+player can wind. Where there is less room, such as on the start page and in the notifications, films and episodes have them right beside the
+play button, and songs have the previous and the next track there.
+
+**Volume** is that of the PC. The volume keys of the phone change it as well while the app is open, and also outside of the app while the PC
+plays something. Each press is a step of 5 %. *Programs* below has the volume of every single program. The symbol next to the volume chooses
+the speakers and the microphone.
 
 **Continue on this phone** opens a video or a page that plays in the browser of the PC at the same place on the phone. The browser has to
 tell the desktop its address for that. Not all do.

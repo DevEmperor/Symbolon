@@ -38,14 +38,17 @@ Only if the feature is switched on and you have given the permission for it:
 | Battery without restrictions | Keeps the connection while the screen is off |
 | Showing notifications | Shows received files, the connection and what the PC wants to tell you |
 
-The app also sends the name and model of the phone, its battery level, its mobile signal and the clipboard, if these are
-switched on.
+The app also sends the name and model of the phone, its battery level and whether it saves power, its mobile signal and the
+clipboard, if these are switched on.
+
+Photos that you send keep the place where they were taken, if they have one and the app may see all files. Only your own PC gets them.
 
 If you start the helper from your PC over a cable, the PC can also show single apps of the phone in windows and use them, and
-switch Wi-Fi, Bluetooth and the hotspot. The helper is a part of the app, runs only on the phone and only obeys Symbolon. While
-the phone sends its clipboard to the PC, that includes what you copy in other apps, without what is marked as a password. The
-helper also tells Android once that Symbolon may show the screen without asking each time. You can switch both off in the
-settings of the app. The helper ends when the phone restarts or when you stop it there.
+switch Wi-Fi, Bluetooth and the hotspot. While an app window plays the sound of the phone, the PC gets everything that the phone
+plays. If you want, the light of the phone stays off while the PC shows its screen. The helper is a part of the app, runs only on
+the phone and only obeys Symbolon. While the phone sends its clipboard to the PC, that includes what you copy in other apps,
+without what is marked as a password. The helper also tells Android once that Symbolon may show the screen without asking each
+time. You can switch both off in the settings of the app. The helper ends when the phone restarts or when you stop it there.
 
 ## What is stored on the PC
 
@@ -77,7 +80,7 @@ this in memory only, while the terminal is open. The shell itself may write a hi
 
 ## What is stored on the phone
 
-The paired PCs with their keys, your settings, your notes, the names of the deck buttons on the PC, files that are still
+The paired PCs with their keys, your settings, your notes, the names and pictures of the deck buttons on the PC, files that are still
 waiting for the PC, and the names, sizes and times of the last 30 files that were sent or received. You can clear that list.
 This is left out of Android's backups. What belongs to a PC is deleted when you remove it in the app, and
 everything when you uninstall the app. A photo, scan or voice memo that you make in Symbolon goes to the PC. The phone

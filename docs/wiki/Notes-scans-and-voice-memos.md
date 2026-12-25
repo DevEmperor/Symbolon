@@ -16,7 +16,7 @@ If several phones are paired with a PC, all of them get the same notes.
 
 ## Scan a document
 
-*More*, *Scan a document* in the app, or **Scan a document with the phone** on the page *Photos* of the PC.
+*More*, *Scan a document* in the app, or **Scan** on the page *Photos* of the PC.
 
 Take a photo of the page. Symbolon finds its edges, pulls it straight and takes the shadows away. If the edges are not right, drag the corners
 under **Edges**. Choose between photo, clear, and black and white. Add more pages, then send all of them to the PC as **one PDF** or as

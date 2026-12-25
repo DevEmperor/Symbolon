@@ -5,14 +5,20 @@ with its screen, or **in a window** of their own on the PC.
 
 <img src="pictures/pc-apps.webp" width="720" alt="The apps of the phone">
 
-A right click on an app has the other ways, *App info*, and *Uninstall*, for which the phone asks once more. **Install an app from a file** sends an
-APK to the phone and opens it there.
+A right click on an app has the other ways, *App info*, and *Uninstall*, for which the phone asks once more. **Install an app** takes an
+APK file from the PC, sends it to the phone and opens it there.
 
 ## In a window
 
 The app runs in a window on the PC while the screen of the phone shows something else, or nothing. Several can be open at the same time. Pull
-the window as large as you like. Mouse, keyboard, Ctrl+C and Ctrl+V work as you expect, and Ctrl with + or - changes the size of the letters. The
-sound stays on the phone.
+the window as large as you like. Mouse, keyboard, Ctrl+C and Ctrl+V work as you expect, and Ctrl with + or - changes the size of the letters.
+
+- **Files** that you drop on the window go to the phone, into its download folder
+- **Sound of the phone here** plays the sound on the PC, from Android 12 on. Android cannot tell the apps apart, so one window gets everything that
+  the phone plays, and the phone itself is silent meanwhile. Switch it off in the menu with the three dots
+- **Keep in front** in the same menu keeps the window above all others
+- **Add to the start menu** puts the app next to the programs of the PC, with its icon. `symbolon app NAME` in a terminal does the same as a click on it
+- The menu of a [notification](Notifications) opens its app in a window as well
 
 Android does not allow this to normal apps. It only allows it to something a PC has started over a cable. That is the **helper**.
 

@@ -35,9 +35,20 @@ entry with `TDLS peer: yes` that stays for minutes is the broken link. Switching
 
 ## The connection breaks off when the screen is off
 
-Many phones put apps to sleep to save power. Allow Symbolon to stay awake: *More*, *Permissions*, **Stay connected**. On Samsung phones, also look
-under *Settings*, *Battery*, *Background usage limits*, and take Symbolon out of the sleeping apps. The page
-[dontkillmyapp.com](https://dontkillmyapp.com) has the steps for other manufacturers.
+Many phones put apps to sleep to save power, above all while the power saving mode is on. The app notices that and shows *Android has cut the
+connection* on its start page, and the PC says that the phone saves power.
+
+1. Press **Allow** there, or allow Symbolon to stay awake under *More*, *Permissions*, **Stay connected**.
+2. On Samsung phones, open *Settings*, *Apps*, *Symbolon*, *Battery*, and choose **Unrestricted**. Also look under *Settings*, *Battery*, *Background usage
+   limits*, and take Symbolon out of the sleeping apps.
+3. If that is not enough, switch on **Show the connection as a notification** under *More*, *Connection*. Phones are more careful with an app that shows one.
+
+The page [dontkillmyapp.com](https://dontkillmyapp.com) has the steps for other manufacturers.
+
+## Everything works except the touchpad
+
+The app then says *The touchpad does not reach* the PC. Movements of the mouse take a way of their own (UDP), and something lets only the other one (TCP)
+through. Open port 47820 for both, as [above](#phone-and-pc-do-not-find-each-other), and if you use a VPN, allow both there.
 
 ## A notification says all the time that the phone is connected
 

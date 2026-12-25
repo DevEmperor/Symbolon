@@ -4,7 +4,9 @@
 
 The page *Photos* shows the photos and videos of the phone by date, with its albums on the side. The app needs the permission *All files*.
 
-A click opens one large. The arrow keys go to the next one.
+A click opens one large. The arrow keys go to the next one, and R turns a photo that lies on its side. That only changes how you see it here.
+
+A video plays in the player of your PC at once. It is not loaded first, so long ones begin just as fast.
 
 <img src="pictures/pc-photo.webp" width="720" alt="One photo, large">
 
@@ -22,7 +24,7 @@ first.
 
 ## Keep a copy of all photos
 
-**Keep a copy on this PC** copies all photos of the phone into a folder of your choice, sorted by year and month, and then every new one as
+**Backup** at the top of the page copies all photos of the phone into a folder of your choice, sorted by year and month, and then every new one as
 soon as the phone is connected. **Videos, too** is a switch.
 
 Nothing is ever deleted in that folder, not even when you delete the photo on the phone. If you move or rename a copy, it is not copied again.
@@ -31,5 +33,4 @@ For a folder that stays the same on both sides, use [synced folders](Synced-fold
 
 ## Take one for the PC
 
-**Take a photo on the phone** opens its camera, and the photo is on the PC a moment later. **Scan a document with the phone** does the same
-with paper, see [Notes, scans and voice memos](Notes-scans-and-voice-memos#scan-a-document).
+**Take a photo** opens the camera of the phone, and the photo is on the PC a moment later. **Scan** does the same with paper, see [Notes, scans and voice memos](Notes-scans-and-voice-memos#scan-a-document).
