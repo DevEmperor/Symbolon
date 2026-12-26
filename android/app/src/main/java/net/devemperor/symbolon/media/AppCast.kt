@@ -28,7 +28,7 @@ class AppCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject) :
     private var width = request.optInt("width", 420).coerceIn(LEAST, MOST)
     private var height = request.optInt("height", 860).coerceIn(LEAST, MOST)
     private var density = request.optInt("density", 160).coerceIn(80, 640)
-    private var rate = request.optInt("rate", 12_000_000).coerceIn(500_000, 60_000_000)
+    private var rate = sender.wish(request.optInt("rate", 12_000_000).coerceIn(500_000, 60_000_000))
     private var fps = request.optInt("fps", 60).coerceIn(5, 120)
     private var paused = false
     private var released = false

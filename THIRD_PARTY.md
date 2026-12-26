@@ -8,8 +8,13 @@ of many others. Thank you.
 | Work | Use and licence |
 |---|---|
 | [Commissioner](https://github.com/kosbarts/Commissioner) by Kostas Bartsokas | The font of both programs, SIL Open Font License 1.1. `design/make_font.py` made it smaller, and `design/fonts/OFL.txt` is the licence |
+| [iroh](https://github.com/n0-computer/iroh) by number 0 | Finds the way over the internet, MIT License or Apache License 2.0 |
 
 The icons and the drawings in both programs are our own, see `design/make_icons.py`.
+
+iroh brings along many small packages in [Rust](https://www.rust-lang.org), among them [Tokio](https://tokio.rs) and
+[rustls](https://github.com/rustls/rustls). `android/app/src/main/assets/licenses/far.txt` names all of them and has their licences. It is a part of
+both programs.
 
 ## The app
 

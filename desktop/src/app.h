@@ -29,6 +29,7 @@ class Commands;
 class Desktop;
 class Dolphin;
 class Engine;
+class Far;
 class Installation;
 class Laser;
 class Look;
@@ -230,6 +231,7 @@ private:
     std::unique_ptr<Commands> m_commands;
     std::unique_ptr<Rules> m_rules;
     std::unique_ptr<Checkup> m_checkup;
+    std::unique_ptr<Far> m_far;
     std::unique_ptr<WebShare> m_web;
     std::unique_ptr<LocalSend> m_localSend;
     std::unique_ptr<QuickShare> m_quickShare;

@@ -27,9 +27,14 @@ data class Pc(
     val far: String = "",
     /** What it calls itself, if it has got another [name] here. */
     val ownName: String = "",
-) {
-    fun isOutside(way: String) = far.isNotEmpty() && far != address && way == far
-}
+    /** The way to it over the internet, if it lets phones come that way. */
+    val door: Door? = null,
+    /** The Wi-Fi in which it was the last time, see [LocalNetwork.mark]. */
+    val home: String = "",
+)
+
+/** Where a PC is reached: in the Wi-Fi, [away] from it at [Pc.far], or over the internet through its [door], which has an address on this phone. */
+data class Way(val address: String, val away: Boolean = false, val door: Door? = null)
 
 enum class LinkState { OFF, CONNECTING, CONNECTED, NOT_PAIRED }
 
@@ -54,7 +59,8 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
     private class Event(val id: Int, val time: Long, val x: Int, val y: Int, val type: Int, val payload: ByteArray)
 
-    private class Session(val number: Int, out: ByteArray, into: ByteArray, val socket: DatagramSocket, val address: InetSocketAddress) {
+    private class Session(val number: Int, out: ByteArray, into: ByteArray, val socket: DatagramSocket, val address: InetSocketAddress, val way: Way) {
+        val away get() = way.away
         val out = PacketCipher(out)
         val into = PacketCipher(into)
         var counter = 0L
@@ -68,7 +74,7 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
 
     private var pc: Pc? = null
     /** Where the PC is reached at the moment. */
-    @Volatile var way: (Pc) -> String = Pc::address
+    @Volatile var way: (Pc) -> Way = { Way(it.address) }
     private var runner: Thread? = null
     @Volatile private var generation = 0
 
@@ -233,13 +239,12 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
         val pc = pc ?: return null
         val key = pc.key.fromHex()
         // the control connection has found out which way leads to the PC
-        val address = way(pc)
-        val away = pc.isOutside(address)
-        val socket = network.openSocket(address, away)
+        val way = way(pc)
+        val socket = network.openSocket(way)
         try {
             socket.soTimeout = 120
             // the known address stays in the round: what the search hears does not have to be reachable
-            val addresses = arrayListOf(LocalNetwork.toEndpoint(address))
+            val addresses = arrayListOf(LocalNetwork.toEndpoint(way.address))
             var next = 0
             val keys = ExchangeKeys()
             val nonce = Crypto.randomBytes(16)
@@ -261,14 +266,17 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
             }
             val buffer = ByteArray(2048)
             while (generation == mine) {
-                if (way(pc) != address) return null
+                if (this.way(pc) != way) {
+                    socket.close()
+                    return null
+                }
                 val time = now()
                 if (time - lastHello > (if (time - began < 1_500_000) 150_000 else 700_000)) {
                     lastHello = time
                     runCatching { socket.send(DatagramPacket(hello, hello.size, addresses[next])) }
                     next = (next + 1) % addresses.size
-                    if (time - began > SILENT_AFTER) network.silent(pc)
-                } else if (time - lastSearch > 1_500_000) {
+                    if (time - began > SILENT_AFTER && !way.away) network.silent(pc)
+                } else if (time - lastSearch > 1_500_000 && way.door == null) {
                     // the PC may have a new address
                     lastSearch = time
                     network.search(socket, searchNonce)
@@ -298,13 +306,13 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                         val session = Crypto.hkdf(keys.agree(pcPublic) + key, nonce + pcNonce, "symbolon session", 64)
                         val from = received.socketAddress as InetSocketAddress
                         socket.soTimeout = 0
-                        network.heard(pc)
+                        if (!way.away) network.heard(pc)
                         val now = LocalNetwork.toText(from)
-                        if (!away && now != pc.address) {
+                        if (!way.away && now != pc.address) {
                             this.pc = pc.copy(address = now)
                             listener.moved(pc.copy(address = now))
                         }
-                        return Session(number, session.copyOf(32), session.copyOfRange(32, 64), socket, from)
+                        return Session(number, session.copyOf(32), session.copyOfRange(32, 64), socket, from, way)
                     }
                     Wire.UNKNOWN -> {
                         val content = ByteBuffer.wrap(buffer, 4, length - 4)
@@ -359,13 +367,19 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
                         if (this.session === session) this.session = null
                         return
                     }
+                    // the way over the internet still works at home, but is slow and uses the battery
+                    if (held.isEmpty() && events.isEmpty() && time - lastUse > 1_000_000 && outlived(session)) {
+                        goodbye = true
+                        break
+                    }
                     val due = when {
                         eventsWaiting || answerWaiting -> time
                         motionWaiting -> lastSent + MOTION_PAUSE
                         events.isNotEmpty() -> lastSent + REPEAT
                         // keeps both Wi-Fi cards awake: asleep they need up to 0.4 s, awake 2 ms
-                        held.isNotEmpty() || time - lastUse < 6_000_000 -> lastSent + 100_000
-                        else -> lastSent + 250_000
+                        held.isNotEmpty() || time - lastUse < 6_000_000 && !session.away -> lastSent + 100_000
+                        // out there, every packet costs
+                        else -> lastSent + if (session.away) 500_000 else 250_000
                     }
                     if (due <= time) break
                     work.awaitNanos((due - time) * 1000)
@@ -388,8 +402,14 @@ class Link(private val network: LocalNetwork, private val phoneId: ByteArray, pr
             }
             if (goodbye) return
             // it may still come back before this session is given up
-            if (now() - session.lastHeard > SILENT_AFTER) pc?.let(network::silent)
+            if (now() - session.lastHeard > SILENT_AFTER && !session.away) pc?.let(network::silent)
         }
+    }
+
+    /** Whether the control connection has left the way that this session goes, for example because the phone is at home again. */
+    private fun outlived(session: Session): Boolean {
+        val now = pc?.let(way) ?: return false
+        return session.away && (!now.away || now.door != session.way.door)
     }
 
     private fun build(goodbye: Boolean): ByteArray {

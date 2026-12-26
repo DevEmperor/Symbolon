@@ -164,6 +164,8 @@
 
     <!-- status -->
     <string name="status_connected">Connected</string>
+    <string name="status_far">Connected over the internet</string>
+    <string name="status_relay">Connected over a relay</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_apart">Disconnected</string>
     <string name="status_not_paired">Not paired any more</string>
@@ -171,6 +173,8 @@
     <string name="status_ms">%1$d ms</string>
     <string name="overlay_connecting">Looking for %1$s</string>
     <string name="overlay_connecting_help">Is the PC on, and is Symbolon running there?</string>
+    <string name="overlay_far_help">In the Wi-Fi and over the internet. Is the PC on, and is Symbolon running there?</string>
+    <string name="overlay_far_first">Phone and PC have to be connected in the same Wi-Fi once before it works over the internet</string>
     <string name="overlay_not_paired">%1$s does not know this phone any more</string>
     <string name="overlay_apart">%1$s is disconnected</string>
     <string name="overlay_apart_more">It stays so until you connect it again</string>
@@ -755,6 +759,24 @@
     <string name="set_battery">Android may cut the connection</string>
     <string name="set_battery_more">Allow Symbolon to stay connected while the screen is off</string>
     <string name="set_background_section">In the background</string>
+    <string name="far_section">Away from home</string>
+    <string name="far">Connect over the internet</string>
+    <string name="far_more">Also when this phone is not in the same Wi-Fi, for example with mobile data. The PC switches it on as well.</string>
+    <string name="far_ready">%1$s can be reached from anywhere</string>
+    <string name="far_starting">%1$s is getting ready</string>
+    <string name="far_starting_more">It has to reach the internet for that, which takes a few seconds</string>
+    <string name="far_first">Connect once in the same Wi-Fi</string>
+    <string name="far_first_more">Phone and PC agree on it there. The PC needs Symbolon 0.18 or newer.</string>
+    <string name="far_off">It is off on %1$s</string>
+    <string name="far_off_more">You can switch it on there in the settings, under Connection</string>
+    <string name="far_impossible">%1$s cannot do this</string>
+    <string name="far_impossible_more">Its Symbolon came without the program for it</string>
+    <string name="far_always">Stay connected while Symbolon is closed</string>
+    <string name="far_always_more">Notifications and the clipboard arrive at any time then, but the battery runs down faster. At home nothing changes.</string>
+    <string name="far_note">Everything is encrypted from this phone to your PC. A relay helps the two to find each other, and carries the data if there is no direct way. The public relays cost nothing, but are slow: enough for the mouse, texts and small files. They see the internet addresses of both and how much is sent, but not what it is.</string>
+    <string name="far_offer">Connect over the internet as well?</string>
+    <string name="far_offer_more">Then this phone also reaches your PC with mobile data or from another Wi-Fi. The settings explain how it works.</string>
+    <string name="not_now">Not now</string>
     <string name="way_from">From the PC</string>
     <string name="way_to">To the PC</string>
     <string name="way_unit">Mbit per second</string>
@@ -772,6 +794,9 @@
     <string name="way_address">This phone is at %1$s</string>
     <string name="way_no_wifi">No Wi-Fi</string>
     <string name="way_no_wifi_more">Phone and PC have to be in the same network</string>
+    <string name="way_no_wifi_far">Symbolon tries it over the internet</string>
+    <string name="way_direct">Straight to the PC, there and back in %1$d ms</string>
+    <string name="way_relay">There is no direct way at the moment, so it is slower. There and back in %1$d ms.</string>
     <string name="way_vpn">A VPN is on</string>
     <string name="way_vpn_fine">It is not in the way</string>
     <string name="way_vpn_more">It may lead the connection past the PC. Allow local networks in it or switch it off.</string>
@@ -790,7 +815,7 @@
     <string name="pc_name_more">The PC itself keeps its name. If you leave this empty, you see that one again.</string>
     <string name="pc_far">Address outside your home</string>
     <string name="pc_far_title">Address outside your home</string>
-    <string name="pc_far_more">Symbolon goes directly to your PC, never over a server of others. If both are in a VPN such as Tailscale or WireGuard, enter the address that the PC has there. It is used when the PC does not answer in the Wi-Fi.</string>
+    <string name="pc_far_more">If phone and PC are in a VPN such as Tailscale or WireGuard, enter the address that the PC has there. It is used when the PC does not answer in the Wi-Fi.</string>
     <string name="pc_far_hint">For example 100.101.102.103</string>
     <string name="way_far">Connected from outside</string>
     <string name="way_far_more">Over the address %1$s</string>

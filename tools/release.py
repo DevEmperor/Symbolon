@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -60,6 +61,16 @@ def about(path, **more):
     return {"name": os.path.basename(path), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), **more}
 
 
+def check(apk):
+    """The app is complete without the library for the way over the internet, so nobody would notice that it is missing."""
+    with zipfile.ZipFile(apk) as file:
+        libraries = [name for name in file.namelist() if name.endswith("/libsymbolon_far.so")]
+        if libraries != ["lib/arm64-v8a/libsymbolon_far.so"]:
+            sys.exit(f"The app has these libraries from the folder far: {libraries}")
+        if os.path.expanduser("~").encode() in file.read(libraries[0]):
+            sys.exit("The library from the folder far says where it was built")
+
+
 def main():
     folder = os.path.abspath(sys.argv[1])
     os.makedirs(folder, exist_ok=True)
@@ -72,11 +83,14 @@ def main():
         if f"v{version}" not in run("git", "tag", "--points-at", "HEAD", capture_output=True, text=True).stdout.split():
             sys.exit(f"The current commit does not have the tag v{version}")
 
+    run("far/rust.sh", "far/licenses.py", "--check")
     run("bash", "packaging/appimage/build.sh", folder, cwd=ROOT + "/desktop")
     image = f"{folder}/Symbolon-{version}-x86_64.AppImage"
     apk = f"{folder}/Symbolon-{version}.apk"
+    run("far/rust.sh", "far/build.sh", "app")
     run("./gradlew", "-q", "assembleRelease", cwd=ROOT + "/android")
     shutil.copyfile(ROOT + "/android/app/build/outputs/apk/release/app-release.apk", apk)
+    check(apk)
     said = run(image, "--version", capture_output=True, text=True).stdout.split()
     if said != ["symbolon", version]:
         sys.exit(f"The AppImage says that it is {said}")

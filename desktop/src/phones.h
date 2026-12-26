@@ -91,6 +91,8 @@ class Phone : public QObject {
     Q_PROPERTY(int battery READ battery NOTIFY changed)
     Q_PROPERTY(bool charging READ charging NOTIFY changed)
     Q_PROPERTY(QString network READ network NOTIFY changed)
+    // Over the internet: "direct", "relay", or "far" if that is not known yet. Empty in the same network
+    Q_PROPERTY(QString way READ way NOTIFY changed)
     Q_PROPERTY(int signalBars READ signalBars NOTIFY changed)
     Q_PROPERTY(bool ringing READ ringing NOTIFY changed)
     Q_PROPERTY(QVariantMap can READ can NOTIFY changed)
@@ -165,6 +167,14 @@ public:
     QString model() const { return m_model; }
     QString address() const { return m_address; }
     bool connected() const { return m_connected; }
+    // It is not in the same network: then its address says nothing, and what takes much waits.
+    bool outside() const { return m_connected && m_address == QLatin1StringView(kOutside); }
+    QString way() const { return !outside() ? QString() : m_way.isEmpty() ? QStringLiteral("far") : m_way; }
+    void setWay(const QString &way);
+    // It may come over the internet, and this PC can be found there.
+    void setReachable(bool reachable);
+    // What copies photos and folders by itself waits for the Wi-Fi, unless somebody wants it otherwise.
+    bool saveData() const { return outside() && !m_services.settings->on("farCopies"); }
     QString apart() const { return m_apartHere ? QStringLiteral("here") : m_apartThere ? QStringLiteral("there") : QString(); }
     void setApartHere(bool apart);
     bool saving() const { return m_saving; }
@@ -217,6 +227,8 @@ private:
     QString m_calledHere;
     QString m_model;
     QString m_address;
+    QString m_way;
+    bool m_reachable = false;
     bool m_connected = false;
     bool m_apartHere = false;
     bool m_apartThere = false;

@@ -10,17 +10,20 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import net.devemperor.symbolon.net.DirectWay
+import net.devemperor.symbolon.net.Door
+import net.devemperor.symbolon.net.FarPath
 import net.devemperor.symbolon.net.LinkState
-import net.devemperor.symbolon.net.LocalNetwork
 import net.devemperor.symbolon.net.Message
 import net.devemperor.symbolon.net.NotPaired
 import net.devemperor.symbolon.net.Pc
 import net.devemperor.symbolon.net.SecureSocket
+import net.devemperor.symbolon.net.Way
 import org.json.JSONObject
 
 /** Keeps the connection to one PC and comes back by itself when it was lost. */
@@ -54,15 +57,23 @@ class PcLink(private val hub: Hub, pc: Pc) {
         set(on) = hub.refused.update { if (on) it + id else it - id }
 
     /** Where the PC is reached at the moment. */
-    @Volatile var way = pc.address
+    @Volatile var way = Way(pc.address)
         private set
-    val away get() = pc.isOutside(way)
+
+    /** How it runs, as long as that is over the internet. Only looked up while somebody looks at the app. */
+    val path = MutableStateFlow<FarPath?>(null)
 
     /** Where the PC may be now. Only a PC that proves to be the right one there gets this address written down. */
     @Volatile private var hint: String? = null
 
+    /** A connection in the Wi-Fi that was found while the PC was reached from elsewhere. The loop goes on with it. */
+    private val homecoming = AtomicReference<Pair<Way, SecureSocket>?>()
+
     /** The extra connections, for files and the like. */
     private val streams = ConcurrentHashMap.newKeySet<SecureSocket>()
+
+    /** Something is running that must not be interrupted. */
+    val busy get() = streams.any(SecureSocket::busy)
 
     fun start() {
         val mine = lock.withLock {
@@ -113,17 +124,33 @@ class PcLink(private val hub: Hub, pc: Pc) {
 
     /** Something has changed (the PC has called, the Wi-Fi is back, somebody looks at the screen): try again now. */
     fun wake(address: String? = null) {
-        if (address != null && address.substringBefore(':') != pc.address.substringBefore(':') && !connected) hint = address
-        if (!connected) lock.withLock {
+        val searching = !connected || way.away
+        if (address != null && address.substringBefore(':') != pc.address.substringBefore(':') && searching) hint = address
+        if (searching) lock.withLock {
             hurried = true
             hurry.signalAll()
         }
     }
 
     fun move(address: String) {
-        if (address == pc.address) return
-        pc = pc.copy(address = address)
+        val home = hub.network.mark ?: pc.home
+        if (address == pc.address && home == pc.home) return
+        pc = pc.copy(address = address, home = home)
         hub.changed()
+    }
+
+    /** What the PC says about the way to it over the internet. */
+    fun move(door: Door?) {
+        if (door == pc.door) return
+        pc = pc.copy(door = door)
+        hub.changed()
+    }
+
+    /** Nobody looks at the app any more, and nothing is running: the way over the internet uses too much battery to keep it for nothing. */
+    fun retreat() {
+        if (way.door == null) return
+        streams.forEach(SecureSocket::close)
+        lock.withLock { socket }?.close()
     }
 
     fun rename(name: String, macs: List<String> = pc.macs) {
@@ -155,7 +182,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
 
     /** An extra connection for files, which begins with [request]. Blocks. */
     fun openStream(request: JSONObject, ticket: Int = 0): SecureSocket {
-        val stream = SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(way), pc, hub.phoneId, ticket, away = away)
+        val stream = SecureSocket.connect(hub.network, way, pc, hub.phoneId, ticket)
         streams += stream
         stream.onClose = { streams -= stream }
         stream.setTimeout(60_000)
@@ -172,18 +199,51 @@ class PcLink(private val hub: Hub, pc: Pc) {
     /** Says how things stand, unless this round is over. */
     private fun tell(mine: Int, now: LinkState) = lock.withLock { if (round == mine) state.value = now }
 
+    private enum class Place { HOME, ELSEWHERE, INTERNET }
+
+    /** Where the PC is looked for, one after the other. */
+    private fun places(): List<Place> {
+        val mark = hub.network.mark
+        val home = mark != null && mark == pc.home
+        val places = arrayListOf(Place.HOME)
+        if (pc.far.isNotEmpty() && pc.far != pc.address) places += Place.ELSEWHERE
+        // what the Wi-Fi swallows now and then must not send anybody to the internet at once
+        if (home) places += Place.HOME
+        if (pc.door != null && hub.roams) places += Place.INTERNET
+        // in another Wi-Fi than the last time, it is hardly at home
+        if (mark != null && pc.home.isNotEmpty() && !home) places += places.removeAt(0)
+        return places
+    }
+
+    /** Goes to the PC, and says which way it was. */
+    private fun reach(place: Place, address: String): Pair<Way, SecureSocket> {
+        val door = pc.door.takeIf { place == Place.INTERNET }
+        val way = when {
+            door != null -> Way(hub.network.far.call(door), true, door)
+            place == Place.ELSEWHERE -> Way(pc.far, true)
+            else -> Way(address)
+        }
+        try {
+            return way to SecureSocket.connect(hub.network, way, pc, hub.phoneId)
+        } catch (e: IOException) {
+            door?.let(hub.network.far::hangUp)
+            throw e
+        }
+    }
+
     private fun run(mine: Int) {
         val began = System.nanoTime()
         var atHome = 0
+        var turn = 0
         failures = 0
         while (round == mine) {
-            // at home first, and then in turns
-            val outside = hint == null && pc.far.isNotEmpty() && failures % 2 == 1
-            val address = hint ?: if (outside) pc.far else pc.address
+            val places = places()
+            val place = if (hint != null) Place.HOME else places[turn % places.size]
+            val address = hint ?: pc.address
             hint = null
             var silent = false
-            val fresh = try {
-                SecureSocket.connect(hub.network, LocalNetwork.toEndpoint(address), pc, hub.phoneId, away = outside)
+            val fresh = homecoming.getAndSet(null) ?: try {
+                reach(place, address)
             } catch (_: NotPaired) {
                 // right after pairing, the PC may still be writing the key down
                 if (System.nanoTime() - began > 5_000_000_000) tell(mine, LinkState.NOT_PAIRED)
@@ -195,33 +255,73 @@ class PcLink(private val hub: Hub, pc: Pc) {
             }
             if (fresh == null) {
                 failures++
-                if (outside) {
-                    pause(mine)
-                    continue
-                }
-                if (silent && hub.network.silent(pc)) {
-                    pause(mine, DirectWay.SETTLE / 1000.0 + 0.5)
-                    continue
-                }
-                // it may have another address now
-                if (++atHome % 3 == 2 && hub.awake) {
-                    val found = hub.network.locate(id)
-                    if (found != null && found != pc.address) {
-                        hint = found
+                if (place == Place.HOME) {
+                    if (silent && hub.network.silent(pc)) {
+                        pause(mine, DirectWay.SETTLE / 1000.0 + 0.5)
                         continue
                     }
+                    // it may have another address now
+                    if (++atHome % 3 == 2 && hub.awake && hub.network.available) {
+                        val found = hub.network.locate(id)
+                        if (found != null && found != pc.address) {
+                            hint = found
+                            continue
+                        }
+                    }
                 }
-                // the other way does not have to wait
-                pause(mine, if (pc.far.isNotEmpty() && failures == 1) 0.1 else null)
+                // the other ways do not have to wait
+                pause(mine, if (++turn % places.size != 0) 0.1 else null)
                 continue
             }
-            if (!outside) move(address)
-            way = address
+            val (now, socket) = fresh
+            if (now.door != null && !hub.roams) {
+                // while it was calling, everybody has stopped looking
+                socket.close()
+                hub.network.far.hangUp(now.door)
+                continue
+            }
+            way = now
+            if (!now.away) {
+                move(now.address)
+                hub.network.heard(pc)
+            }
             failures = 0
             atHome = 0
-            hub.network.heard(pc)
-            talking.withLock { serve(fresh, mine) }
+            turn = 0
+            talking.withLock { serve(socket, mine) }
+            path.value = null
+            // what broke off there may not know it yet. Unless the PC is at home again, then files may still be on their way
+            if (now.door != null && homecoming.get() == null) hub.network.far.hangUp(now.door)
+            // pointer and keys would go on calling there, and never hear that the PC at home does not know this phone any more
+            if (now.away) way = Way(pc.address)
             if (failures > 0 || refused) pause(mine)
+        }
+        homecoming.getAndSet(null)?.second?.close()
+    }
+
+    /** While the PC is reached from elsewhere: looks whether it is in the Wi-Fi by now, which is faster and costs nothing. */
+    private fun lookHome(mine: Int, current: SecureSocket) {
+        var tries = 0
+        var before: String? = null
+        while (round == mine && lock.withLock { socket === current }) {
+            val mark = hub.network.mark
+            if (mark != before) tries = 0
+            before = mark
+            if (mark != null && !busy) {
+                val address = hint ?: if (tries == 1 && mark == pc.home && hub.awake) hub.network.locate(id) ?: pc.address else pc.address
+                hint = null
+                val found = runCatching { SecureSocket.connect(hub.network, Way(address), pc, hub.phoneId) }.getOrNull()
+                if (found != null) {
+                    homecoming.getAndSet(Way(address) to found)?.second?.close()
+                    return current.close()
+                }
+                tries++
+            }
+            val seconds = if (mark == null) 300L else if (busy || tries == 1) 3L else if (hub.visible) 30L else 300L
+            lock.withLock {
+                if (!hurried && socket === current) hurry.await(seconds, TimeUnit.SECONDS)
+                hurried = false
+            }
         }
     }
 
@@ -239,6 +339,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
         if (since == 0L) asked = now
         else if (answers && now - since > 8_000_000_000) lock.withLock { socket }?.close()
         send("alive", JSONObject().put("ask", true))
+        way.door?.let { if (connected) path.value = hub.network.far.path(it) }
     }
 
     /** Since when the PC owes an answer, or 0. */
@@ -293,6 +394,7 @@ class PcLink(private val hub: Hub, pc: Pc) {
             // after an interruption, these can take half a minute to notice that the PC is back. Starting again is faster
             streams.filter(SecureSocket::stuck).forEach(SecureSocket::close)
             probe()
+            if (way.away) thread(name = "home") { lookHome(mine, socket) }
             hub.connected(this)
             var message = first
             while (round == mine) {
@@ -327,7 +429,10 @@ class PcLink(private val hub: Hub, pc: Pc) {
 
     private fun leave(socket: SecureSocket, mine: Int) {
         socket.close()
-        lock.withLock { if (this.socket === socket) this.socket = null }
+        lock.withLock {
+            if (this.socket === socket) this.socket = null
+            hurry.signalAll()
+        }
         tell(mine, LinkState.CONNECTING)
     }
 

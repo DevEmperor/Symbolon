@@ -69,7 +69,7 @@ class SpeedTest(hub: Hub) : Feature(hub) {
 
     /** Sends for a while, and says when it is over. */
     private fun pour(stream: SecureSocket, milliseconds: Int) {
-        val piece = Message(JSONObject().put("what", "take"), ByteArray(SecureSocket.PIECE))
+        val piece = Message(JSONObject().put("what", "take"), ByteArray(PIECE))
         val start = System.nanoTime()
         while (since(start) < milliseconds) stream.writeMessage(piece)
         stream.say("over")
@@ -88,6 +88,8 @@ class SpeedTest(hub: Hub) : Feature(hub) {
 
     private companion object {
         const val LENGTH = 1500
+        /** A slow way takes seconds for more. */
+        const val PIECE = 64 * 1024
         fun since(start: Long) = (System.nanoTime() - start) / 1e6
         fun megabits(bytes: Long, milliseconds: Double) = if (milliseconds > 0) bytes * 8 / 1000.0 / milliseconds else 0.0
     }

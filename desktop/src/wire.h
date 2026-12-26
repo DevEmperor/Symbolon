@@ -20,6 +20,7 @@ constexpr uint8_t kVersion = 1;
 constexpr size_t kMaxPacket = 1300;
 constexpr size_t kHeader = 4;
 constexpr size_t kDataHeader = 16;  // header, session, counter
+constexpr char kOutside[] = "127.0.0.2";  // where a phone seems to be that comes over the internet, see far.h
 
 enum PacketType : uint8_t {
     Discover = 0x01,

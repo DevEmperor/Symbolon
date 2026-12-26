@@ -343,6 +343,11 @@ void ChannelServer::serve(int fd, const QString &address)
     setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, &unanswered, sizeof unanswered);
     setSocketTimeout(fd, SO_RCVTIMEO, 10);
     setSocketTimeout(fd, SO_SNDTIMEO, 30);
+    if (address == QLatin1StringView(kOutside)) {
+        // the system would take megabytes, and they are far from being on the phone
+        const int enough = 64 * 1024;
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &enough, sizeof enough);
+    }
 
     std::array<char, 4> greeting{};
     if (m_web && ::recv(fd, greeting.data(), greeting.size(), MSG_PEEK | MSG_WAITALL) == ssize_t(greeting.size())
@@ -418,6 +423,7 @@ void ChannelServer::serve(int fd, const QString &address)
     }
 
     const auto socket = std::make_shared<SecureSocket>(fd, View(sessionKeys).first(32), View(sessionKeys).last(32));
+    socket->outside = address == QLatin1StringView(kOutside);
     {
         const std::scoped_lock lock(m_mutex);
         std::erase_if(m_sockets, [](const auto &entry) { return entry.second.expired(); });

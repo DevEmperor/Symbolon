@@ -1,0 +1,39 @@
+[package]
+name = "symbolon-far"
+description = "The way between a phone and a PC of Symbolon that are not in the same network"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+# the PC program starts the binary, the app loads the library
+[lib]
+name = "symbolon_far"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "symbolon-far"
+path = "src/main.rs"
+
+[features]
+# for a relay on the desk, with a certificate that nobody has signed. Never in a release
+lab = ["iroh/test-utils"]
+
+[dependencies]
+bytes = "1"
+iroh = { version = "=1.7.0", default-features = false, features = ["tls-ring"] }
+n0-error = "1"
+# the QUIC of iroh, for the rule that calm.rs is built on
+noq-proto = { version = "=1.7.0", default-features = false }
+tokio = { version = "1", default-features = false, features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+# iroh asks Android for things in a way that panics if there is no answer, and catches that. With "abort" the app would end there
+panic = "unwind"
+strip = true

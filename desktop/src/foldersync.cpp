@@ -118,6 +118,8 @@ QString FolderSync::text(const QVariantMap &rule, const State &state) const
         return state.last > 0 ? tr("Waits for the phone, last compared %1").arg(when()) : tr("Waits for the phone");
     if (!allowed())
         return tr("The phone does not allow access to its files");
+    if (state.due > 1 && m_phone->saveData())
+        return tr("Waits until the phone is in the same Wi-Fi again");
     if (!state.result.error.isEmpty())
         return state.result.error;
     if (state.result.gone == QLatin1String("pc"))
@@ -402,6 +404,9 @@ void FolderSync::tick()
     for (const QVariant &value : rules()) {
         const QVariantMap rule = value.toMap();
         const qint64 due = m_states[rule[QStringLiteral("id")].toString()].due;
+        // 1 is somebody who has asked for it
+        if (due > 1 && m_phone->saveData())
+            continue;
         if (rule[QStringLiteral("on")].toBool() && due > 0 && due <= now) {
             start(rule);
             return;

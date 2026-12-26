@@ -93,6 +93,60 @@ class SendQueueTest {
     }
 
     @Test
+    fun beginsWithLittleOutside() {
+        val far = SendQueue(8_000_000, true) { now }
+        fun picture(bytes: Int) {
+            far.offer(Kind.KEY, ByteArray(bytes), 0)
+            val packet = far.take()!!.also(far::sent)
+            now += 100_000
+            far.seen(packet.number)
+        }
+        assertEquals(SendQueue.CAREFUL, far.rate)
+        repeat(35) { picture(100) }
+        assertNull("hardly anything moves on the screen, so nobody knows yet", far.newRate())
+        repeat(35) { picture(8000) }
+        assertEquals(SendQueue.CAREFUL * 3 / 2, far.newRate())
+        assertEquals("what is wanted has to be reached first", SendQueue.CAREFUL * 3 / 2, far.wish(20_000_000))
+        assertEquals(500_000, far.wish(500_000))
+        repeat(30) {
+            far.offer(Kind.KEY, data, 0)
+            repeat(5) { far.offer(Kind.PICTURE, data, 0) }
+        }
+        assertEquals(SendQueue.LEAST_OUTSIDE, far.newRate())
+    }
+
+    @Test
+    fun soundGivesWayToPicturesOutside() {
+        val far = SendQueue(8_000_000, true) { now }
+        fun waits(): List<Int> = buildList {
+            far.offer(Kind.STATE, data, 0)
+            while (true) far.take()!!.kind.let { if (it == Kind.STATE) return@buildList else add(it) }
+        }
+        jam(far)
+        assertEquals("the pictures have to begin anew, and the sound is over", emptyList<Int>(), waits())
+        now += 5_000_000
+        far.offer(Kind.SOUND, data, 0)
+        far.offer(Kind.KEY, data, 0)
+        assertEquals(listOf(Kind.KEY), waits())
+        now += 16_000_000
+        far.offer(Kind.SOUND, data, 0)
+        assertEquals("it is tried again", listOf(Kind.SOUND), waits())
+        jam(far)
+        now += 21_000_000
+        far.offer(Kind.SOUND, data, 0)
+        assertEquals("and waits longer the next time", emptyList<Int>(), waits())
+
+        jam(queue)
+        assertEquals("at home it goes on", listOf(Kind.SOUND), List(1) { pass().kind })
+    }
+
+    private fun jam(queue: SendQueue) {
+        queue.offer(Kind.KEY, data, 0)
+        queue.offer(Kind.SOUND, data, 0)
+        repeat(4) { queue.offer(Kind.PICTURE, data, 0) }
+    }
+
+    @Test
     fun endsForThoseWhoWait() {
         queue.close()
         assertNull(queue.take())

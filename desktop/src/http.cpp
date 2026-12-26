@@ -1,5 +1,7 @@
 #include "http.h"
 
+#include "wire.h"
+
 #include <QDeadlineTimer>
 #include <QHostAddress>
 #include <QList>
@@ -16,9 +18,9 @@ constexpr qsizetype kHeadLimit = 16 * 1024;
 constexpr qint64 kPiece = 256 * 1024;
 
 // Takes from what has already been read, and then from the line.
-class Reader {
+class BodyReader {
 public:
-    Reader(const HttpHead &head, const HttpSource &source) : m_kept(head.rest), m_source(source) {}
+    BodyReader(const HttpHead &head, const HttpSource &source) : m_kept(head.rest), m_source(source) {}
 
     qint64 read(char *out, qint64 most)
     {
@@ -92,7 +94,7 @@ std::optional<HttpHead> readHttpHead(const HttpSource &source)
 
 bool readHttpBody(const HttpHead &head, const HttpSource &source, qint64 most, const std::function<bool(QByteArrayView)> &take)
 {
-    Reader reader(head, source);
+    BodyReader reader(head, source);
     QByteArray piece(kPiece, Qt::Uninitialized);
     qint64 all = 0;
     const auto pass = [&](qint64 left) {
@@ -162,6 +164,8 @@ QByteArray httpStatus(int status)
 
 bool nearby(const QString &address)
 {
+    if (address == QLatin1StringView(kOutside))
+        return false;
     const QHostAddress from(address);
     if (from.isLoopback())
         return true;

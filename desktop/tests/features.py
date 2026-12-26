@@ -31,7 +31,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "dolphin_alone", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share", "updates", "apart", "timer", "clipboard", "app_menu", "command_line", "deck_pictures", "settings_copy"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share", "updates", "apart", "timer", "clipboard", "app_menu", "command_line", "deck_pictures", "settings_copy", "far"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -4686,6 +4686,192 @@ def settings_copy(pc, phone, desktop):
     expect("could not be read" in say()[0], "a file that is not there")
 
 
+# Stands in for symbolon-far: keeps what it is told, and says what is written into the file "far.say"
+FAR = """#!{python}
+import os, sys, threading, time
+folder = {folder!r}
+def keep(line):
+    with open(folder + "/far.told", "a") as file:
+        file.write(line + "\\n")
+def speak():
+    at = os.path.getsize(folder + "/far.say")
+    while True:
+        with open(folder + "/far.say") as file:
+            file.seek(at)
+            lines = file.read()
+            at = file.tell()
+        for line in lines.splitlines():
+            if line == "crash":
+                os._exit(3)
+            print(line, flush=True)
+        time.sleep(0.02)
+keep("start " + sys.argv[1])
+print("id " + "a" * 64, flush=True)
+threading.Thread(target=speak, daemon=True).start()
+for line in sys.stdin:
+    keep(line.strip())
+keep("end")
+"""
+
+
+def far(pc, phone, desktop):
+    mine = lambda name: pc.read("phone", name)
+    told = lambda: open(pc.folder + "/far.told").read().splitlines() if os.path.exists(pc.folder + "/far.told") else []
+    state = lambda: pc.read("far", "state")
+    devices = lambda: json.load(open(pc.folder + "/devices.json"))
+    number, relay = "b" * 64, "https://one.example/"
+
+    def says(line):
+        with open(pc.folder + "/far.say", "a") as file:
+            file.write(line + "\n")
+
+    # --- switched on here
+    expect(pc.read("far", "possible") and state() == "off" and not told(), "it is there, and off at first")
+    expect(phone.wait("far", on=False, possible=True)[0], "the phone hears so at the beginning")
+    pc.call("far", "set", True)
+    expect(phone.wait("far", on=True, now=True)[0], "the phone is told to follow")
+    expect(state() == "waiting" and not told(), "nothing runs as long as no phone wants to come that way")
+    phone.say("far", on=True, id="not an id; allow everybody")
+    time.sleep(0.3)
+    expect(state() == "waiting" and not told(), "something else than a number is nothing")
+    phone.say("far", on=True, id=number)
+    expect(until(lambda: len(told()) == 3), "then the program for it starts")
+    secret = devices()["secrets"]["far"]
+    expect(told() == [f"start {channel.PORT}", f"secret {secret}", f"allow {number}"] and len(secret) == 64, "with the port, a secret of this PC and the number of the phone")
+    expect(oct(os.stat(pc.folder + "/devices.json").st_mode)[-3:] == "600", "which nobody else can read")
+    expect(state() == "starting", "it is not ready yet")
+    says("relay " + relay)
+    body = phone.wait("far", id="a" * 64)[0]
+    expect(body and body["relay"] == relay and body["on"] and "now" not in body, "the phone gets the number of the PC and its relay")
+    expect(state() == "ready", "and it is ready")
+    says("relay https://two.example/")
+    expect(phone.wait("far", relay="https://two.example/")[0], "and hears when the relay is another one")
+    says("offline no route")
+    expect(until(lambda: state() == "offline"), "without the internet, it says so")
+    says("relay " + relay)
+    until(lambda: state() == "ready")
+
+    # --- the phone comes from outside
+    home = devices()["devices"][0]["address"]
+    phone.close()
+    until(lambda: not mine("connected"))
+    expect("from anywhere else" in mine("advice"), "somebody who looks for the phone hears how it can come")
+    says(f"phone {number} relay 80")
+    phone.identity.source = "127.0.0.2"
+    phone = Phone(phone.identity)
+    expect(phone.wait("hello")[0] and until(lambda: mine("connected")), "it comes over the internet")
+    expect(mine("way") == "relay" and mine("absence") == "Connected over a relay", "over a relay")
+    says(f"phone {number} direct 30")
+    expect(until(lambda: mine("way") == "direct") and mine("absence") == "Connected over the internet", "and then directly")
+    expect(json.loads(pc.command("status", "json")[1])[0]["way"] == "direct" and "connected over the internet" in pc.command("status")[1], "the command line says so")
+    expect(devices()["devices"][0]["address"] == home == "127.0.0.1", "the PC goes on looking for it at home")
+    expect(upload(phone, [("far.txt", b"from far away")])["ok"] and until(lambda: os.path.exists(pc.downloads + "/far.txt")), "a file arrives")
+
+    # --- what copies by itself waits
+    disk, folder = storage(pc, phone)
+    phone.streams.extend([disk.serve] * 20)
+    phone.say("can", files="yes")
+    library(folder, "DCIM/Camera/a.jpg", "2025-06-10 12:00")
+    copies = pc.folder + "/copies"
+    pc.call("photos", "setBackup", "folder", copies)
+    pc.call("photos", "setBackup", "on", True)
+    expect(until(lambda: glob.glob(copies + "/2025/06/*")), "somebody who switches the copy on gets it at once")
+    library(folder, "DCIM/Camera/b.jpg", "2025-06-11 12:00", PNG + b"b")
+    phone.say("photos-changed")
+    time.sleep(1)
+    expect(len(glob.glob(copies + "/2025/06/*")) == 1, "but new photos wait until the phone is at home")
+    pc.command("test-set", "farCopies", "true")
+    expect(until(lambda: len(glob.glob(copies + "/2025/06/*")) == 2, 5), "unless that is wanted")
+    pc.command("test-set", "farCopies", "false")
+
+    # --- browsers cannot come that way
+    pc.call("share", "nothing")
+    line = socket.create_connection(("127.0.0.1", channel.PORT), 3, ("127.0.0.2", 0))
+    line.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+    line.settimeout(3)
+    with contextlib.suppress(OSError):
+        expect(not line.recv(100).startswith(b"HTTP/1.1 200"), "a browser gets nothing from outside")
+
+    # --- nor can somebody who is not paired yet
+    def asked(source):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
+            line.bind((source, 0))
+            line.settimeout(1)
+            line.sendto(pointer.packet(0x01, os.urandom(8)).ljust(120, b"\0"), ("127.0.0.1", channel.PORT))
+            with contextlib.suppress(OSError):
+                return line.recv(500)
+    expect(asked("127.0.0.1") and not asked("127.0.0.2"), "the PC does not say its name out there")
+
+    # --- the program for it ends unexpectedly
+    count = len(told())
+    says("crash")
+    expect(until(lambda: len(told()) >= count + 3, 5) and told()[count:] == [f"start {channel.PORT}", f"secret {secret}", f"allow {number}"], "after a crash it is started again, with the same secret")
+    says("relay " + relay)
+    expect(until(lambda: state() == "ready"), "and is ready again")
+    pc.call("far", "setRelays", " https://my.example  https://other.example/ ")
+    expect(until(lambda: f"secret {secret} https://my.example https://other.example/" in told()), "relays of one's own")
+    expect(until(lambda: "end" in told()), "for which it starts anew")
+    pc.call("far", "setRelays", "file:///etc/passwd")
+    expect(pc.read("settings", "farRelays") == "https://my.example https://other.example/", "something else is not taken")
+    pc.call("far", "setRelays", "")
+
+    # --- disconnected by hand, it still hears about that
+    pc.call("app", "setApart", mine("id"), True)
+    until(lambda: not mine("connected"))
+    expect(Phone(phone.identity).wait("apart")[0], "disconnected by hand, the phone is told so out there as well")
+    pc.call("app", "setApart", mine("id"), False)
+
+    # --- the phone is away while it is switched
+    pc.call("far", "set", False)
+    expect(until(lambda: told()[-1] == "end") and state() == "off", "switched off, nothing runs any more")
+    phone.identity.source = "127.0.0.1"
+    phone = Phone(phone.identity)
+    expect(phone.wait("far", on=False, now=True)[0], "a phone that was away follows when it comes back")
+    phone.say("far", on=False)
+    until(lambda: devices()["devices"][0]["far"] == "")
+
+    # --- an older app says nothing about it
+    pc.call("far", "set", True)
+    expect(phone.wait("far", on=True, now=True)[0] and state() == "waiting", "an older app is told as well, but does not understand it")
+    phone.close()
+    pc.process.terminate()
+    pc.process.wait(8)
+    pc.start()
+    until(lambda: pc.command("status")[0] == 0)
+    phone = Phone(phone.identity)
+    expect(phone.wait("far", on=True, now=True)[0], "so it is told again later, also after a new start of the PC")
+    phone.say("far", on=True, id=number)
+    expect(until(lambda: state() == "starting") and not devices()["devices"][0]["farFollows"], "until it has been updated and follows")
+    says("relay " + relay)
+    body = phone.wait("far", relay=relay)[0]
+    expect(body and "now" not in body, "then nobody has to tell it any more")
+    phone.say("far", on=True, id=number, now=True)
+    body = phone.wait("far", on=True)[0]
+    expect(body and "now" not in body, "whoever tells the PC what it does already gets an answer, too")
+    phone.say("far", on=False, now=True)
+    until(lambda: state() == "off" and told()[-1] == "end")
+
+    # --- switched on there
+    phone.say("far", on=True, id=number, now=True)
+    expect(until(lambda: pc.read("settings", "far") is True) and until(lambda: state() == "starting"), "switched on at the phone, it is on here as well")
+    says("relay " + relay)
+    expect(phone.wait("far", id="a" * 64, relay=relay)[0], "and the phone gets what it needs")
+    phone.say("far", on=False, now=True)
+    expect(until(lambda: pc.read("settings", "far") is False) and until(lambda: told()[-1] == "end"), "switched off there, it is off here if nobody else needs it")
+
+    # --- it is still on after a new start, and a removed phone ends it
+    phone.say("far", on=True, id=number, now=True)
+    until(lambda: state() == "starting")
+    pc.process.terminate()
+    pc.process.wait(8)
+    expect(told()[-1] == "end", "it ends together with Symbolon")
+    pc.start()
+    until(lambda: pc.command("status")[0] == 0)
+    expect(until(lambda: told()[-1] == f"allow {number}"), "after a new start it goes on")
+    pc.call("app", "forget", mine("id"))
+    expect(until(lambda: told()[-1] == "end"), "without the last phone it ends")
+
+
 def main():
     program, group = os.path.abspath(sys.argv[1]), sys.argv[2]
     desktop = Desktop()
@@ -4711,6 +4897,14 @@ def main():
         with open(pc.folder + "/adb", "w") as file:
             file.write(f"#!/bin/sh\necho \"$*\" >>'{pc.folder}/adb.log'\ncat '{pc.folder}/adb.'$([ \"$1\" = devices ] && echo devices || echo answer)\n")
         os.chmod(pc.folder + "/adb", 0o755)
+        pc.start()
+    if group == "far":
+        pc.stop()
+        pc.env["SYMBOLON_TEST_FAR"] = pc.folder + "/symbolon-far"
+        open(pc.folder + "/far.say", "w").close()
+        with open(pc.folder + "/symbolon-far", "w") as file:
+            file.write(FAR.format(python=sys.executable, folder=pc.folder))
+        os.chmod(pc.folder + "/symbolon-far", 0o755)
         pc.start()
     if group == "updates":
         import releases

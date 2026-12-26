@@ -35,7 +35,7 @@ class ScreenCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
     private var longest = request.optInt("size", 1920).coerceIn(480, 3200)
     private var fps = request.optInt("fps", 60).coerceIn(5, 120)
     private var most = request.optInt("rate", 8_000_000).coerceIn(500_000, 60_000_000)
-    private var rate = most
+    private var rate = sender.wish(most)
     private var paused = false
     private var released = false
 
@@ -185,7 +185,7 @@ class ScreenCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
         longest = size
         fps = frames
         most = bits
-        rate = bits
+        rate = sender.wish(bits)
         try { build() } catch (_: Exception) { end("failed") }
     }.let { }
 

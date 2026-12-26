@@ -50,6 +50,10 @@ data class Settings(
     val background: Boolean = true,
     /** A notification says all the time what the connection is like. Without the permission to read notifications, there has to be one. */
     val statusNote: Boolean = false,
+    /** PCs are reached over the internet as well, see [net.devemperor.symbolon.net.Far]. */
+    val far: Boolean = false,
+    /** Even while nobody uses the app, which costs battery. */
+    val farAlways: Boolean = false,
     // app lock
     val lock: Boolean = false,
     val lockAgain: LockAgain = LockAgain.AT_ONCE,
@@ -130,6 +134,8 @@ data class Settings(
         putBoolean("airHold", airHold)
         putBoolean("background", background)
         putBoolean("statusNote", statusNote)
+        putBoolean("far", far)
+        putBoolean("farAlways", farAlways)
         putBoolean("lock", lock)
         putString("lockAgain", lockAgain.name)
         putBoolean("clipboardFromPc", clipboardFromPc)
@@ -183,6 +189,8 @@ data class Settings(
                 airHold = store.getBoolean("airHold", airHold),
                 background = store.getBoolean("background", background),
                 statusNote = store.getBoolean("statusNote", statusNote),
+                far = store.getBoolean("far", far),
+                farAlways = store.getBoolean("farAlways", farAlways),
                 lock = store.getBoolean("lock", lock),
                 lockAgain = LockAgain.entries.find { it.name == store.getString("lockAgain", null) } ?: lockAgain,
                 clipboardFromPc = store.getBoolean("clipboardFromPc", clipboardFromPc),

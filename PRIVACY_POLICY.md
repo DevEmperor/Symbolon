@@ -8,8 +8,10 @@ DevEmperor. Questions: contact@devemperor.net
 ## In short
 
 - Your data goes from your phone to the PCs you have paired, and back. The developer never sees any of it.
-- There is no account, no server, no advertising, no analytics and no crash reporting.
+- There is no account, no server of the developer, no advertising, no analytics and no crash reporting.
 - The connection is encrypted. Only devices you have paired yourself can use it.
+- At first, phone and PC only talk to each other in your network. If you switch on "Connect over the internet", they also use relays
+  of others, which cannot read what is sent. See "What goes to the internet" below.
 - The exception is the page "Share with any device" of the PC program, which sends what you choose to devices you have not
   paired. It uses Quick Share or LocalSend. Both are encrypted, and you are asked before anything arrives on the PC. Or it
   opens a page for browsers in your network that have the link. This page is not encrypted, and ends after ten minutes or when
@@ -119,6 +121,18 @@ sends nothing to Google.
   off in the settings of both, under "This app" and "This program".
 - **Album covers.** Some music programs on the PC only give the internet address of a cover. The PC program then loads the picture
   from there, encrypted, as the music program does itself.
+
+- **Connecting over the internet.** This is off until you switch it on, on the phone or on the PC, and you can switch it off again at any
+  time in the settings of both, under "Connection". Phone and PC then find each other with the help of a relay, a computer on the
+  internet. What they send is encrypted from one to the other. It goes directly between them if possible, and through the relay if not.
+  - A relay sees the internet addresses of both, a random number for each that Symbolon has made for this purpose, and when and how
+    much they send. It does not see what that is, nor your name or your phone number.
+  - The PC stays in contact with a relay while the feature is switched on. The phone does so only while it does not
+    find the PC in the Wi-Fi and Symbolon is in use, or all that time if you choose "Stay connected while Symbolon is closed".
+  - Now and then the PC asks all of these relays for an answer, to find out which one is the nearest.
+  - The public relays are run by number 0, Inc., the makers of [iroh](https://www.iroh.computer), in several parts of the world. What they say
+    about data is on [their page](https://www.iroh.computer/legal). You can also enter relays of your own on the PC. Then the public ones are
+    not used.
 
 There is nothing else that either of them loads or sends by itself.
 

@@ -29,6 +29,7 @@
 - [Share with any device](Share-with-any-device)
 
 **Around it**
+- [Connect over the internet](Connect-over-the-internet)
 - [Look and start page](Look-and-start-page)
 - [Command line](Command-line)
 - [Updates](Updates)

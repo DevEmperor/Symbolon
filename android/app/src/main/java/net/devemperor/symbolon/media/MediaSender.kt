@@ -40,7 +40,7 @@ class MediaSender(private val stream: SecureSocket, rate: Int, private val liste
         fun over(reason: String?)
     }
 
-    private val queue = SendQueue(rate)
+    private val queue = SendQueue(rate, stream.outside)
     private var ended = false
 
     /** Once both sides agree. Before that, only the end of the connection is noticed. */
@@ -95,6 +95,9 @@ class MediaSender(private val stream: SecureSocket, rate: Int, private val liste
             end("lost", false)
         }
     }
+
+    /** The bits per second to begin with, if so many are wanted. */
+    fun wish(bits: Int) = queue.wish(bits)
 
     fun format(what: JSONObject) = queue.offer(Kind.FORMAT, what.toString().toByteArray(), 0).let { }
 

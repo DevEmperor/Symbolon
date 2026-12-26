@@ -79,7 +79,7 @@ class SendActivity : ComponentActivity() {
 
     private suspend fun send(pc: PcLink) {
         choices.value = null
-        val there = withTimeoutOrNull(if (hub.outbox.patient) 2500 else 6000) { pc.state.first { it == LinkState.CONNECTED } } != null
+        val there = withTimeoutOrNull(if (hub.outbox.patient) 2500L else hub.patience) { pc.state.first { it == LinkState.CONNECTED } } != null
         if (!there && !hub.outbox.patient) return fail(R.string.not_connected)
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()

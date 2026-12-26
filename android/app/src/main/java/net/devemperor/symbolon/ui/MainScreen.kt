@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -269,23 +270,33 @@ fun movesBlocked(model: AppModel, state: UiState): Boolean {
 fun Apart(model: AppModel, state: UiState, align: TextAlign) {
     val lost = state.link == LinkState.NOT_PAIRED
     val name = state.pc?.name.orEmpty()
+    // the words of these buttons begin where the text above them does
+    val edge = if (align == TextAlign.Start) Modifier.offset(x = (-18).dp) else Modifier
     if (state.apart && !lost) {
         val here = state.pc?.apart == true
         Text(stringResource(if (here) R.string.overlay_apart else R.string.overlay_refused, name), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = align, lineHeight = 27.sp)
         Hint(stringResource(if (here) R.string.overlay_apart_more else R.string.overlay_refused_more), Modifier.padding(top = 6.dp), align = align)
         Spacer(Modifier.height(16.dp))
         if (here) MainButton(stringResource(R.string.pc_connect), icon = R.drawable.ic_link) { state.pc?.let { model.part(it, false) } }
-        return WordButton(stringResource(R.string.overlay_other_pc)) { model.show(Screen.CONNECT) }
+        return WordButton(stringResource(R.string.overlay_other_pc), edge) { model.show(Screen.CONNECT) }
     }
     val blocked = movesBlocked(model, state)
     Text(stringResource(if (lost) R.string.overlay_not_paired else if (blocked) R.string.overlay_half else R.string.overlay_connecting, name),
         fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = align, lineHeight = 27.sp)
-    val help = if (blocked) R.string.overlay_half_more else if (model.network.available) R.string.overlay_connecting_help else R.string.connect_no_wifi
+    val far = state.settings.far && model.network.far.possible
+    val wifi by model.network.present.collectAsStateWithLifecycle()
+    val help = when {
+        blocked -> R.string.overlay_half_more
+        far && state.pc?.door != null -> R.string.overlay_far_help
+        wifi -> R.string.overlay_connecting_help
+        far -> R.string.overlay_far_first
+        else -> R.string.connect_no_wifi
+    }
     if (!lost) Hint(stringResource(help), Modifier.padding(top = 6.dp), align = align)
     Spacer(Modifier.height(16.dp))
     val macs = state.pc?.macs.orEmpty()
     if (lost) MainButton(stringResource(R.string.overlay_pair_again)) { model.show(Screen.CONNECT) }
-    else if (!blocked && macs.isNotEmpty() && model.network.available) {
+    else if (!blocked && macs.isNotEmpty() && wifi) {
         // it takes the PC a while: the button says that something has happened
         var called by remember { mutableStateOf(false) }
         MainButton(stringResource(if (called) R.string.overlay_waking else R.string.overlay_wake), icon = R.drawable.ic_power, enabled = !called) {
@@ -297,7 +308,9 @@ fun Apart(model: AppModel, state: UiState, align: TextAlign) {
             called = false
         }
     }
-    if (!lost) WordButton(stringResource(R.string.overlay_other_pc)) { model.show(Screen.CONNECT) }
+    // whoever is away from home learns here that there is a way
+    if (!lost && !blocked && !far && !wifi && model.network.far.possible) WordButton(stringResource(R.string.far), edge) { model.show(Screen.SET_CONNECTION) }
+    if (!lost) WordButton(stringResource(R.string.overlay_other_pc), edge) { model.show(Screen.CONNECT) }
 }
 
 // --- the bars -----------------------------------------------------------------------------------------------

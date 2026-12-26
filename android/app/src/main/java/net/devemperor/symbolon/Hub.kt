@@ -28,6 +28,7 @@ import net.devemperor.symbolon.features.Controls
 import net.devemperor.symbolon.features.Copies
 import net.devemperor.symbolon.features.Files
 import net.devemperor.symbolon.features.Helper
+import net.devemperor.symbolon.features.Internet
 import net.devemperor.symbolon.features.Media
 import net.devemperor.symbolon.features.Messages
 import net.devemperor.symbolon.features.Notes
@@ -51,6 +52,8 @@ import net.devemperor.symbolon.media.Cast
 import net.devemperor.symbolon.media.Casts
 import net.devemperor.symbolon.media.PcScreen
 import net.devemperor.symbolon.net.Crypto
+import net.devemperor.symbolon.net.Door
+import net.devemperor.symbolon.net.Far
 import net.devemperor.symbolon.net.LocalNetwork
 import net.devemperor.symbolon.net.Message
 import net.devemperor.symbolon.net.Pc
@@ -84,7 +87,7 @@ class Hub(val app: Application) {
     val store: SharedPreferences = app.getSharedPreferences("symbolon", Context.MODE_PRIVATE)
     val phoneId: ByteArray = store.getString("phoneId", null)?.fromHex()
         ?: Crypto.randomBytes(16).also { store.edit { putString("phoneId", it.toHex()) } }
-    val network = LocalNetwork(app)
+    val network = LocalNetwork(app, Far(app, store))
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = MutableStateFlow(Settings.load(store))
     /** The paired PCs, the one that is used first. */
@@ -116,9 +119,10 @@ class Hub(val app: Application) {
     val apps = Apps(this)
     val helper = Helper(this)
     val updates = Updates(this)
+    val internet = Internet(this)
     private val features = listOf(
         status, pcStatus, clipboards, sharing, outbox, ringer, notifications, calls, CallLog(this), messages, slides, media, Files(this), pcControl, phoneControl, terminals, controls, casts, pcScreen,
-        apps, photos, notes, speed, sims, Copies(this), helper, updates,
+        apps, photos, notes, speed, sims, Copies(this), helper, updates, internet,
     )
 
     val lock = AppLock(this)
@@ -142,6 +146,7 @@ class Hub(val app: Application) {
             if (!taken) links.value.forEach { it.wake() } else if (running && stays && !Permission.BATTERY.granted(app)) setHeld(true)
         }
         network.onCleared = { id -> links.value.filter { it.id == id }.forEach(PcLink::probe) }
+        network.far.relays = { Door.relays(links.value.mapNotNull { it.pc.door }) }
         notifications.onListening = {
             media.listening(it != null)
             bound = it != null
@@ -153,6 +158,7 @@ class Hub(val app: Application) {
 
     fun appeared(screen: Any) {
         synchronized(screens) { screens += screen }
+        linger(false)
         lock.came()
         keep()
         links.value.forEach { it.wake() }
@@ -203,12 +209,33 @@ class Hub(val app: Application) {
     fun disappeared(screen: Any) {
         val last = synchronized(screens) { screens.remove(screen) && screens.isEmpty() }
         if (last) {
+            linger(true)
             lock.left()
             // the ways into the share sheet belong to the way into the app
             scope.launch { if (AppIcon.fit(this@Hub)) links.value.forEach(sharing::offer) }
         }
         update()
     }
+
+    /**
+     * Whether PCs are reached over the internet at the moment. It keeps the radio of the phone awake, so somebody has to look at the app
+     * for that, or has just done so, or something is still running. Unless it is wanted all the time.
+     */
+    val roams get() = settings.value.far && network.far.possible && (visible || lingering != null || settings.value.farAlways)
+    @Volatile private var lingering: Job? = null
+
+    private fun linger(on: Boolean): Unit = synchronized(screens) {
+        lingering?.cancel()
+        lingering = if (!on || !settings.value.far) null else scope.launch {
+            delay(LINGER)
+            while (links.value.any { it.busy } || casts.all.value.isNotEmpty()) delay(5000)
+            synchronized(screens) { if (screens.isEmpty()) lingering = null }
+            if (!roams) links.value.forEach(PcLink::retreat)
+        }
+    }
+
+    /** For how long somebody waits for a connection before the app says that there is none, in milliseconds. */
+    val patience get() = if (roams) 12_000L else 6_000L
 
     fun setService(on: Boolean) {
         serviceRunning = on
@@ -301,6 +328,7 @@ class Hub(val app: Application) {
             }
         } else {
             known?.end()
+            internet.welcome(pc.id)
             // paired once more: what was chosen for it here stays
             PcLink(this, if (known == null) pc else pc.copy(far = known.pc.far, name = if (known.pc.ownName.isEmpty()) pc.name else known.pc.name, ownName = if (known.pc.ownName.isEmpty()) "" else pc.name))
         }
@@ -333,6 +361,7 @@ class Hub(val app: Application) {
         sharing.forget(link.id)
         outbox.forget(link.id)
         terminals.forget(link.id)
+        internet.forget(link.id)
         if (slides.pc.value == link.id) slides.end()
         savePcs()
         keep()
@@ -345,7 +374,8 @@ class Hub(val app: Application) {
         val list = JSONArray(store.getString("pcs", "[]"))
         (0 until list.length()).map { list.getJSONObject(it) }.map {
             Pc(it.getString("id"), it.getString("name"), it.getString("address"), it.getString("key"), it.optString("macs").split(' ').filter(String::isNotEmpty),
-                it.optBoolean("apart"), it.optString("far"), it.optString("ownName"))
+                it.optBoolean("apart"), it.optString("far"), it.optString("ownName"),
+                it.optJSONObject("door")?.run { Door.of(optString("id"), optString("relay"), optString("relays")) }, it.optString("home"))
         }
     }.getOrDefault(emptyList())
 
@@ -354,7 +384,8 @@ class Hub(val app: Application) {
         pcs.value = links.value.map { it.pc }
         for (pc in pcs.value) with(pc) {
             list.put(JSONObject().put("id", id).put("name", name).put("address", address).put("key", key).put("macs", macs.joinToString(" "))
-                .put("apart", apart).put("far", far).put("ownName", ownName))
+                .put("apart", apart).put("far", far).put("ownName", ownName).put("home", home)
+                .put("door", door?.run { JSONObject().put("id", id).put("relay", relay).put("relays", relays) }))
         }
         store.edit { putString("pcs", list.toString()) }
         Widgets.refresh(app)
@@ -419,6 +450,14 @@ class Hub(val app: Application) {
         this.settings.value = settings
         settings.save(store)
         if (before.background != settings.background || before.statusNote != settings.statusNote) keep()
+        if (before.far != settings.far) {
+            internet.switched()
+            if (settings.far) links.value.forEach { it.wake() } else scope.launch {
+                // the PC hears of it first
+                delay(500)
+                if (!roams) links.value.forEach(PcLink::retreat)
+            }
+        }
         // the PC must not go on showing what has just been switched off
         tellPermissions()
         if (before.lock != settings.lock) lock.switched()
@@ -437,6 +476,9 @@ class Hub(val app: Application) {
         /** In milliseconds: how often it is looked whether the app was stopped, and what is more than a busy moment. */
         private const val FREEZE_LOOK = 20_000L
         private const val FREEZE = 40_000L
+
+        /** How long a way over the internet stays after the last look at the app, in milliseconds. */
+        private const val LINGER = 90_000L
 
         fun of(context: Context) = (context.applicationContext as SymbolonApp).hub
     }

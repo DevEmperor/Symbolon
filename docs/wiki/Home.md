@@ -43,5 +43,6 @@ into [Troubleshooting](Troubleshooting).
 
 ## Around it
 
-[Look and start page](Look-and-start-page), [Command line](Command-line), [Updates](Updates),
-[Security and privacy](Security-and-privacy), [Troubleshooting](Troubleshooting), [Questions and answers](Questions-and-answers)
+[Connect over the internet](Connect-over-the-internet), [Look and start page](Look-and-start-page), [Command line](Command-line),
+[Updates](Updates), [Security and privacy](Security-and-privacy), [Troubleshooting](Troubleshooting),
+[Questions and answers](Questions-and-answers)

@@ -9,6 +9,7 @@ namespace symbolon {
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr int kLength = 1500;  // milliseconds in each direction
+constexpr qsizetype kPiece = 64 * 1024;  // bytes, and a slow way takes seconds for more
 const QString kWhat = QStringLiteral("what");
 
 double since(Clock::time_point start) { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); }
@@ -23,7 +24,7 @@ bool say(SecureSocket &socket, const QString &what, QJsonObject more = {})
 // Sends for a while, and says when it is over.
 bool pour(SecureSocket &socket, int milliseconds)
 {
-    const Message piece{{{kWhat, QStringLiteral("take")}}, QByteArray(SecureSocket::kPiece, 'x')};
+    const Message piece{{{kWhat, QStringLiteral("take")}}, QByteArray(kPiece, 'x')};
     const auto start = Clock::now();
     while (since(start) < milliseconds) {
         if (!socket.writeMessage(piece))

@@ -155,7 +155,7 @@ bool PhoneHelper::received(const Message &message)
         m_secret = secret;
         look();
     } else if (m_starting && m_asked && m_remote.isEmpty() && m_waits == QLatin1String("wireless")) {
-        if (const int port = message.body[QStringLiteral("port")].toInt(); port > 1023 && port < 65536) {
+        if (const int port = message.body[QStringLiteral("port")].toInt(); port > 1023 && port < 65536 && !m_phone->outside()) {
             m_remote = m_phone->address() + QLatin1Char(':') + QString::number(port);
             reach(port, 0);
         } else if (m_quietly) {

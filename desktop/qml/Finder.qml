@@ -18,6 +18,7 @@ Item {
             go("camera", "Camera and microphone", "webcam", "webcam video meeting voice"), go("commands", "Deck", "deck", "commands buttons keys scripts run macros"), go("commands/rules", "Rules", "wand", "automatic when then lock away battery"), go("settings", "Settings", "settings", "options theme colours dark light"),
             go("settings/copies", "Copies of the phone", "archive", "backup contacts vcard address book sms messages calls export save"),
             go("settings/connection", "Check the connection", "wifi", "speed test network firewall vpn problem trouble slow"),
+            go("settings/connection", "Connect over the internet", "globe", "mobile data cellular outside away remote relay iroh anywhere"),
             go("settings/program", "This program", "info", "version update upgrade new autostart remove uninstall licence")
         ]
         const act = (text, icon, words, run) => list.push({ text: text, kind: "Action", icon: icon, words: words, run: run })

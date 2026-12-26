@@ -52,6 +52,11 @@ android {
         localeFilters += listOf("en")
     }
 
+    // The library for the way over the internet, which "far/build.sh app" builds. Without it, the app hides everything about it.
+    sourceSets["main"].jniLibs.directories += rootProject.file("../far/target/${providers.gradleProperty("symbolon.far").getOrElse("android")}").path
+    // smaller to download, and Android unpacks it
+    packaging.jniLibs.useLegacyPackaging = true
+
     signingConfigs {
         keystoreProperties?.let { props ->
             create("release") {

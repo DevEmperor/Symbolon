@@ -6,7 +6,7 @@
 
 <p align="center">
   Connects your Android phone with your Linux PC, directly and encrypted.<br>
-  No account, no server, no advertising.
+  No account, no advertising, no server needed.
 </p>
 
 <p align="center">
@@ -47,6 +47,9 @@ connect them: lock the PC when the phone is away, or pause the music when it rin
 
 **Others can take part too.** The PC exchanges files with Android phones through Quick Share, with iPhones, Windows and Macs through LocalSend,
 and with everything that has a browser.
+
+**It works away from home, if you like.** Switch on *Connect over the internet*, and the phone also reaches the PC with mobile data or from another
+Wi-Fi. The [wiki](https://github.com/DevEmperor/Symbolon/wiki/Connect-over-the-internet) says how that works and what it can do.
 
 | ![Photos of the phone on the PC](docs/pictures/pc-photos.webp) | ![Messages](docs/pictures/pc-messages.webp) |
 |:---:|:---:|
@@ -91,6 +94,8 @@ a firewall is usually in the way. The program notices the common ones and offers
 ## Security
 
 - Phone and PC talk directly to each other in your network. There is no server in between.
+- Connecting over the internet is off until you switch it on. A public relay then helps the two to find each other, and passes data on if there is no
+  direct way. It cannot read any of it.
 - Everything between them is encrypted end to end with AES-256-GCM. Each connection has new keys, so a key that gets lost later does not
   open what was recorded before.
 - Pairing works by a QR code or by comparing six digits, so that nobody can place themselves in between.
@@ -138,11 +143,20 @@ This needs Qt 6 (Quick, SVG, DBus and WaylandClient), OpenSSL, libxkbcommon, Way
 cd android && ./gradlew assembleDebug testDebugUnitTest
 ```
 
+The way over the internet is a small part in Rust. Both programs also work without it, and do not offer the switch then. If `cargo` is there,
+`desktop/build.sh` builds it by itself. For the app, run `far/build.sh app` first, which needs the Android NDK as well. `far/rust.sh` in front of a command
+loads the right version of Rust and uses it:
+
+```bash
+far/rust.sh far/build.sh app
+```
+
 | Folder | What is in it |
 |---|---|
 | `desktop/src` | The PC program in C++. Everything that only exists on Linux is in `platform/linux` |
 | `desktop/qml` | Its window |
 | `android/app` | The app, in Kotlin with Jetpack Compose |
+| `far` | The way over the internet for both, in Rust with [iroh](https://github.com/n0-computer/iroh) |
 | `design` | Themes, icons and fonts of both, and the scripts that make them |
 | `docs/PROTOCOL.md` | What goes over the network |
 

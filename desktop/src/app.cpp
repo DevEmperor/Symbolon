@@ -8,6 +8,7 @@
 #include "dialogs.h"
 #include "dolphin.h"
 #include "engine.h"
+#include "far.h"
 #include "foldersync.h"
 #include "glide.h"
 #include "installation.h"
@@ -238,8 +239,10 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
         for (Device &device : m_store.devices) {
             if (device.id != phone->id())
                 continue;
-            device.address = phone->address().toStdString();
             device.lastSeen = QDateTime::currentSecsSinceEpoch();
+            if (phone->outside())
+                continue;  // it is still looked for where it was at home
+            device.address = phone->address().toStdString();
             m_engine->setAddress(device.id, device.address);
         }
         saveDevices();
@@ -265,8 +268,10 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     connect(m_pcStatus.get(), &PcStatus::woke, this, [this, hangUp] {
         hangUp();
         // the Wi-Fi needs a moment, sometimes a longer one
-        for (const int delay : {1000, 3000, 6000, 10'000})
+        for (const int delay : {1000, 3000, 6000, 10'000}) {
             QTimer::singleShot(delay, this, &App::knock);
+            QTimer::singleShot(delay, m_far.get(), &Far::networkChanged);
+        }
     });
     m_share = std::make_unique<Share>(m_services, m_phones.get(), m_desktop.get());
     m_notes = std::make_unique<Notes>(m_settings.get(), m_phones.get(), this);
@@ -300,6 +305,8 @@ App::App(Options options, QObject *parent) : QObject(parent), m_options(std::mov
     connect(m_pcStatus.get(), &PcStatus::lockedChanged, m_rules.get(), &Rules::pcLocked);
     m_checkup = std::make_unique<Checkup>(m_services, m_phones.get(), Checkup::Around{[this] { return m_error; }, [this] { return addresses(); }, m_options.port ? m_options.port : kPort, [this] { return current(); }}, this);
     m_checkup->setObjectName(QStringLiteral("checkup"));
+    m_far = std::make_unique<Far>(m_services, m_phones.get(), Far::Around{&m_store, [this] { saveDevices(); }, m_options.port ? m_options.port : kPort}, this);
+    m_far->setObjectName(QStringLiteral("far"));
     m_shortcuts = new Shortcuts(this);
     m_shortcuts->setObjectName(QStringLiteral("shortcuts"));
     connect(m_shortcuts, &Shortcuts::pressed, this, [this](const QString &name) { name == QLatin1String("panel") ? openPanel(false) : name == QLatin1String("clipboard") ? pickClip() : toggleWindow(); });
@@ -375,6 +382,7 @@ App::~App()
     m_localSend.reset();
     m_dolphin.reset();
     m_laser.reset();
+    m_far.reset();
     m_checkup.reset();
     m_rules.reset();
     m_commands.reset();
@@ -498,6 +506,9 @@ void App::connectEngine()
         m_store.devices.push_back(fresh);
         saveDevices();
         m_channel->setDevices(m_store.devices);
+        m_far->refresh();
+        if (m_settings->on("far"))
+            m_far->welcome(device.id);
         // paired anew, everything has to be allowed anew
         if (Phone *known = m_phones->find(device.id)) {
             known->terminal()->allow(false);
@@ -535,6 +546,8 @@ void App::begin()
     for (const int delay : {300, 1500, 5000})
         QTimer::singleShot(delay, this, &App::knock);
     m_knockTimer.start();
+    if (m_error.isEmpty())
+        m_far->refresh();
     if (m_installation->settled() && m_settings->value(QStringLiteral("settledAs")).toString() != version()) {
         m_installation->refresh();
         m_settings->set(QStringLiteral("settledAs"), version());
@@ -814,6 +827,7 @@ void App::forget(const QString &id)
     }
     m_channel->setDevices(m_store.devices);
     m_engine->removeDevice(gone);
+    m_far->refresh();
     closeAppsOf(m_phones->find(gone));
     m_phones->remove(gone);
     if (m_store.devices.empty())
@@ -1005,6 +1019,7 @@ std::unique_ptr<QQmlApplicationEngine> App::load(const QString &name, QObject *c
     window->rootContext()->setContextProperty(QStringLiteral("localSend"), m_localSend.get());
     window->rootContext()->setContextProperty(QStringLiteral("quickShare"), m_quickShare.get());
     window->rootContext()->setContextProperty(QStringLiteral("checkup"), m_checkup.get());
+    window->rootContext()->setContextProperty(QStringLiteral("far"), m_far.get());
     window->rootContext()->setContextProperty(QStringLiteral("shortcuts"), m_shortcuts);
     window->rootContext()->setContextProperty(QStringLiteral("updater"), m_updater);
     window->rootContext()->setContextProperty(QStringLiteral("installation"), m_installation);

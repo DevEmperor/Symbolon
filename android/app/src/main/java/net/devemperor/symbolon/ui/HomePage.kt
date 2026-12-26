@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -80,6 +81,7 @@ import net.devemperor.symbolon.Screen
 import net.devemperor.symbolon.Tab
 import net.devemperor.symbolon.UiState
 import net.devemperor.symbolon.core.Seam
+import net.devemperor.symbolon.features.Internet
 import net.devemperor.symbolon.features.PcCommand
 import net.devemperor.symbolon.features.PcInfo
 import net.devemperor.symbolon.features.SaveActivity
@@ -102,7 +104,8 @@ fun HomePage(model: AppModel, state: UiState) {
         val infos by model.hub.pcStatus.info.collectAsStateWithLifecycle()
         infos[link.id]?.takeIf { there && it.plan.isNotEmpty() }?.let { info -> Column(Modifier.padding(top = 10.dp)) { Planned(info) { model.hub.pcControl.plan(link, "", 0) } } }
         UpdateCard(model)
-        if (!HeldBack(model)) MissingPermissions(model)
+        // one thing after the other
+        if (!HeldBack(model) && !MissingPermissions(model)) FarOffer(model, state, link)
     }
     val rest: @Composable ColumnScope.() -> Unit = {
         Waits(model, link)
@@ -138,7 +141,9 @@ private fun Header(model: AppModel, state: UiState, link: PcLink, there: Boolean
         Column(Modifier.weight(1f)) {
             Text(link.pc.name, Modifier.semantics { heading() }, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, lineHeight = 34.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val battery = info?.battery?.takeIf { there }?.let { stringResource(if (info.charging) R.string.widget_charging else R.string.widget_battery, it) }
-            val word = if (there && state.link == LinkState.CONNECTING) stringResource(R.string.status_connected) else connectionWord(state)
+            val path by link.path.collectAsStateWithLifecycle()
+            val plain = if (there && state.link == LinkState.CONNECTING) stringResource(R.string.status_connected) else connectionWord(state)
+            val word = path?.takeIf { there && !state.paused }?.let { stringResource(if (it.direct) R.string.status_far else R.string.status_relay) } ?: plain
             Hint(if (battery == null) word else stringResource(R.string.home_status, word, battery))
         }
         Box {
@@ -354,25 +359,50 @@ private fun HeldBack(model: AppModel): Boolean {
     val held by model.hub.held.collectAsStateWithLifecycle()
     val battery = rememberPermissions(Permission.BATTERY)
     if (!held || battery.granted) return false
-    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colours.card).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Plate(R.drawable.ic_bolt, tint = colours.warn)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(stringResource(R.string.held_title), fontSize = 16.sp, lineHeight = 21.sp)
-                Hint(stringResource(R.string.held_more))
-            }
-        }
-        Row(Modifier.align(Alignment.End).padding(top = 10.dp), Arrangement.spacedBy(4.dp)) {
-            WordButton(stringResource(R.string.held_leave)) { model.hub.setHeld(false) }
-            QuietButton(stringResource(R.string.allow), onClick = battery.ask)
-        }
+    Suggestion(R.drawable.ic_bolt, colours.warn, R.string.held_title, R.string.held_more) {
+        WordButton(stringResource(R.string.held_leave)) { model.hub.setHeld(false) }
+        QuietButton(stringResource(R.string.allow), onClick = battery.ask)
     }
     return true
 }
 
+/** Something the user has to know, and two answers to it. */
+@Composable
+private fun Suggestion(icon: Int, tint: Color, title: Int, more: Int, answers: @Composable RowScope.() -> Unit) =
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colours.card).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Plate(icon, tint = tint)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(stringResource(title), fontSize = 16.sp, lineHeight = 21.sp)
+                Hint(stringResource(more))
+            }
+        }
+        Row(Modifier.align(Alignment.End).padding(top = 10.dp), Arrangement.spacedBy(4.dp), content = answers)
+    }
+
+/** That there is a way over the internet, until somebody has answered. Only if the PC knows it as well. */
+@Composable
+private fun FarOffer(model: AppModel, state: UiState, link: PcLink) {
+    val store = model.hub.store
+    val answers by model.hub.internet.answers.collectAsStateWithLifecycle()
+    var asked by remember { mutableStateOf(store.getBoolean("farAsked", false)) }
+    if (asked || state.settings.far || !model.hub.network.far.possible || answers[link.id].let { it == null || it == Internet.Answer.IMPOSSIBLE }) return
+    val done = {
+        asked = true
+        store.edit { putBoolean("farAsked", true) }
+    }
+    Suggestion(R.drawable.ic_globe, colours.accent, R.string.far_offer, R.string.far_offer_more) {
+        WordButton(stringResource(R.string.not_now), onClick = done)
+        QuietButton(stringResource(R.string.settings)) {
+            done()
+            model.show(Screen.SET_CONNECTION)
+        }
+    }
+}
+
 /** Shown until everything is allowed or somebody does not want to see it any more. */
 @Composable
-private fun MissingPermissions(model: AppModel) {
+private fun MissingPermissions(model: AppModel): Boolean {
     val context = LocalContext.current
     val store = model.hub.store
     var missing by remember { mutableStateOf(0) }
@@ -381,7 +411,7 @@ private fun MissingPermissions(model: AppModel) {
         missing = Permission.entries.count { !it.granted(context) }
         onPauseOrDispose {}
     }
-    if (missing == 0 || missing <= hidden) return
+    if (missing == 0 || missing <= hidden) return false
     Row(
         Modifier.padding(top = 10.dp).fillMaxWidth().press(RoundedCornerShape(18.dp)) { model.show(Screen.SET_PERMISSIONS) }.background(colours.card).padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -396,6 +426,7 @@ private fun MissingPermissions(model: AppModel) {
             store.edit { putInt("permissionsLeft", missing) }
         }
     }
+    return true
 }
 
 @Composable

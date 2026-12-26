@@ -55,6 +55,7 @@ import net.devemperor.symbolon.Settings
 import net.devemperor.symbolon.StartWith
 import net.devemperor.symbolon.UiState
 import net.devemperor.symbolon.core.Seam
+import net.devemperor.symbolon.features.Internet
 import net.devemperor.symbolon.features.SpeedTest
 import net.devemperor.symbolon.features.ToolsWidget
 import net.devemperor.symbolon.features.WidgetActivity
@@ -317,6 +318,7 @@ fun RightsSettings(model: AppModel, state: UiState) {
 fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.string.set_connection), model::back) {
     val battery = rememberPermissions(Permission.BATTERY)
     Way(model, state)
+    if (model.hub.network.far.possible) FromAnywhere(model, state)
     Section(R.string.set_background_section)
     Group {
         Choice(R.string.set_background, R.string.set_background_more, state.settings.background) { on -> model.change { it.copy(background = on) } }
@@ -343,18 +345,44 @@ fun ConnectionSettings(model: AppModel, state: UiState) = Page(stringResource(R.
     }
 }
 
+/** The way over the internet: the switch for it, and how far things have got. */
+@Composable
+private fun FromAnywhere(model: AppModel, state: UiState) {
+    val s = state.settings
+    val answers by model.hub.internet.answers.collectAsStateWithLifecycle()
+    Section(R.string.far_section)
+    Group {
+        Choice(R.string.far, R.string.far_more, s.far, R.drawable.ic_globe) { on -> model.change { it.copy(far = on) } }
+        val pc = state.pc
+        if (s.far && pc != null) {
+            val answer = answers[pc.id]
+            when {
+                answer == Internet.Answer.IMPOSSIBLE -> Finding(false, stringResource(R.string.far_impossible, pc.name), stringResource(R.string.far_impossible_more))
+                pc.door != null -> Finding(true, stringResource(R.string.far_ready, pc.name), null)
+                answer == Internet.Answer.STARTING -> Finding(false, stringResource(R.string.far_starting, pc.name), stringResource(R.string.far_starting_more))
+                answer == Internet.Answer.OFF -> Finding(false, stringResource(R.string.far_off, pc.name), stringResource(R.string.far_off_more))
+                else -> Finding(false, stringResource(R.string.far_first), stringResource(R.string.far_first_more))
+            }
+            if (s.background) Choice(R.string.far_always, R.string.far_always_more, s.farAlways) { on -> model.change { it.copy(farAlways = on) } }
+        }
+    }
+    Hint(stringResource(R.string.far_note), Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp))
+}
+
 /** How fast the way to the PC is, and what could be in it. */
 @Composable
 private fun Way(model: AppModel, state: UiState) {
     val pc = state.pc ?: return
     val links by model.hub.links.collectAsStateWithLifecycle()
-    val there = links.find { it.id == pc.id }?.state?.collectAsStateWithLifecycle()?.value == LinkState.CONNECTED
+    val link = links.find { it.id == pc.id }
+    val there = link?.state?.collectAsStateWithLifecycle()?.value == LinkState.CONNECTED
+    val path = link?.path?.collectAsStateWithLifecycle()?.value
     val result = model.hub.speed.result.collectAsStateWithLifecycle().value?.takeIf { it.pc == pc.id }
     val measuring = result?.state == SpeedTest.State.MEASURING
     val measured = result?.state == SpeedTest.State.DONE
-    // looked up again when the connection comes or goes
-    val address = remember(state.link) { model.hub.network.address }
-    val vpn = remember(state.link) { model.hub.network.vpn }
+    // looked up again when the connection comes or goes, or takes another way
+    val address = remember(state.link, there, path == null) { model.hub.network.address }
+    val vpn = remember(state.link, there, path == null) { model.hub.network.vpn }
     Group {
         Column(Modifier.row().padding(10.dp)) {
             val rate = @Composable { title: Int, value: Double? ->
@@ -382,9 +410,11 @@ private fun Way(model: AppModel, state: UiState) {
                 links.find { it.id == pc.id }?.let(model.hub.speed::measure)
             }
         }
-        Finding(address != null, stringResource(if (address != null) R.string.way_wifi else R.string.way_no_wifi), address?.let { stringResource(R.string.way_address, it) } ?: stringResource(R.string.way_no_wifi_more))
+        // out there, it does not matter that there is none
+        if (address != null || path == null) Finding(address != null, stringResource(if (address != null) R.string.way_wifi else R.string.way_no_wifi), address?.let { stringResource(R.string.way_address, it) } ?: stringResource(if (state.settings.far && pc.door != null) R.string.way_no_wifi_far else R.string.way_no_wifi_more))
         if (vpn) Finding(there, stringResource(R.string.way_vpn), stringResource(if (there) R.string.way_vpn_fine else R.string.way_vpn_more))
-        if (there && links.find { it.id == pc.id }?.away == true) Finding(true, stringResource(R.string.way_far), stringResource(R.string.way_far_more, pc.far))
+        if (path != null) Finding(true, stringResource(if (path.direct) R.string.status_far else R.string.status_relay), stringResource(if (path.direct) R.string.way_direct else R.string.way_relay, path.trip))
+        else if (there && link?.way?.away == true) Finding(true, stringResource(R.string.way_far), stringResource(R.string.way_far_more, pc.far))
         if (movesBlocked(model, state)) Finding(false, stringResource(R.string.overlay_half, pc.name), stringResource(R.string.overlay_half_more))
         if (!there && !state.apart && address != null) Finding(false, stringResource(R.string.way_silent, pc.name), stringResource(R.string.way_silent_more))
     }
@@ -401,7 +431,7 @@ private fun verdict(result: SpeedTest.Result): Int {
 }
 
 @Composable
-private fun Finding(fine: Boolean, title: String, text: String) = Entry(title, text) {
+private fun Finding(fine: Boolean, title: String, text: String?) = Entry(title, text) {
     Ic(if (fine) R.drawable.ic_check else R.drawable.ic_warning, tint = if (fine) colours.accent else colours.warn)
 }
 

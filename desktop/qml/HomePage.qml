@@ -92,7 +92,7 @@ Item {
                         readonly property bool seen: guest.watching || guest.listening || guest.looking
                         anchors { left: parent.left; right: unseen.visible ? unseen.left : parent.right; rightMargin: unseen.visible ? 6 : 0; top: pcTitle.bottom; topMargin: 4 }
                         text: guest.looking ? page.phone.name + " sees the camera of this PC" : guest.watching ? page.phone.name + " sees this screen" : seen ? page.phone.name + " plays the sound of this PC"
-                            : !page.there ? page.phone.absence : app.paused ? "Connected, but mouse and keyboard are paused" : "Connected"
+                            : page.there && app.paused ? "Connected, but mouse and keyboard are paused" : page.phone.absence
                         textFormat: Text.PlainText
                         color: seen || page.there && app.paused ? Theme.warning : Theme.textDim
                         font.pixelSize: 13
@@ -293,6 +293,39 @@ Item {
                 radius: Theme.radiusCard
                 color: Theme.card
                 UpdateLine { id: news; x: 16; y: 12; width: parent.width - 32; height: implicitHeight }
+            }
+
+            // --- that there is a way over the internet, until somebody has answered -------------------------
+            Rectangle {
+                visible: far.possible && !settings.far && !settings.farAsked
+                width: parent.width
+                height: Math.max(48, offer.height + 16) + 24
+                radius: Theme.radiusCard
+                color: Theme.card
+                Rectangle {
+                    id: globe
+                    x: 16
+                    y: 20
+                    width: 34
+                    height: 34
+                    radius: 11
+                    color: Theme.plate
+                    Icon { anchors.centerIn: parent; iconName: "globe"; size: 18; color: Theme.accent }
+                }
+                Column {
+                    id: offer
+                    anchors { left: globe.right; leftMargin: 14; right: answers.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    spacing: 3
+                    Text { width: parent.width; text: "Connect over the internet as well?"; color: Theme.text; font { pixelSize: 14; weight: Font.Medium } wrapMode: Text.WordWrap }
+                    Note { width: parent.width; text: "Then the phone also reaches this PC with mobile data or from another Wi-Fi. The settings explain how it works." }
+                }
+                Row {
+                    id: answers
+                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                    spacing: 4
+                    TextButton { flat: true; text: "Not now"; onClicked: settings.farAsked = true }
+                    TextButton { text: "Settings"; onClicked: { settings.farAsked = true; app.page = "settings/connection" } }
+                }
             }
 
             // --- what this PC does by itself after a while --------------------------------------------------

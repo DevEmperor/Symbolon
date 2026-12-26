@@ -46,7 +46,8 @@ class Connection:
         nonce = os.urandom(16)
         hello = packet(0x28, phone.id, public, nonce, struct.pack(">I", ticket))
         hello += mac(phone.key, b"channel", hello)
-        self.socket = socket.create_connection(("127.0.0.1", PORT), 5)
+        # what comes over the internet has another address, see desktop/src/far.h
+        self.socket = socket.create_connection(("127.0.0.1", PORT), 5, (getattr(phone, "source", "127.0.0.1"), 0))
         self.socket.settimeout(5)
         self.socket.sendall(hello)
         head = read_all(self.socket, 4)

@@ -73,7 +73,7 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
     private var longest = request.optInt("size", 1280).coerceIn(640, 3840)
     private var fps = request.optInt("fps", 30).coerceIn(5, 60)
     private var most = request.optInt("rate", 4_000_000).coerceIn(500_000, 60_000_000)
-    private var rate = most
+    private var rate = sender.wish(most)
     private var extra = request.optInt("turn")
     private var held = 0
     private var paused = false
@@ -360,7 +360,7 @@ class CameraCast(hub: Hub, pc: PcLink, stream: SecureSocket, request: JSONObject
             longest = size
             fps = frames
             most = bits
-            rate = bits
+            rate = sender.wish(bits)
             try { build() } catch (_: Exception) { return@post end("failed") }
         }
         // while it is still being opened, that looks at the newest wish by itself

@@ -14,6 +14,9 @@ from one to the other with AES-256-GCM: movements of the mouse, what you type, n
 What somebody in the same network can still see: that two devices talk to each other and how much, and the name of the PC, when an app looks for
 one.
 
+**Over the internet,** if you switch that on, everything is encrypted in the same way. A relay helps the two to find each other. It sees their internet
+addresses and how much they send, but not what it is. [Connect over the internet](Connect-over-the-internet#who-can-see-what) has the details.
+
 **Quick Share and LocalSend** are encrypted as well, in the way that Google and LocalSend have laid down for them.
 
 **The page for browsers is not encrypted.** It is off until you open it. See [Share with any device](Share-with-any-device#browser).
@@ -53,8 +56,8 @@ Open *Settings*, *Paired phones* on the PC and remove it. From then on it cannot
 
 ## Data
 
-The developer gets nothing: there are no accounts, no statistics and no crash reports. What is stored where, and the two things that Symbolon
-loads from the internet, are in the [privacy policy](https://github.com/DevEmperor/Symbolon/blob/main/PRIVACY_POLICY.md).
+The developer gets nothing: there are no accounts, no statistics and no crash reports. What is stored where, and what Symbolon has to do with the
+internet, is in the [privacy policy](https://github.com/DevEmperor/Symbolon/blob/main/PRIVACY_POLICY.md).
 
 ## You have found a weakness?
 

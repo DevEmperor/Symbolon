@@ -16,6 +16,7 @@ import net.devemperor.symbolon.net.LinkState
 import net.devemperor.symbolon.net.Invitation
 import net.devemperor.symbolon.net.Pairing
 import net.devemperor.symbolon.net.Pc
+import net.devemperor.symbolon.net.Way
 import net.devemperor.symbolon.ui.clearOwnFiles
 
 class SymbolonApp : Application() {
@@ -148,7 +149,7 @@ class AppModel(application: Application) : AndroidViewModel(application), Link.L
         viewModelScope.launch { hub.settings.collect { settings -> mutableState.update { it.copy(settings = settings) } } }
         viewModelScope.launch { hub.refused.collect { refused -> mutableState.update { it.copy(refused = refused) } } }
         viewModelScope.launch { hub.lock.open.collect(::locked) }
-        link.way = { pc -> hub.link(pc.id)?.way ?: pc.address }
+        link.way = { pc -> hub.link(pc.id)?.way ?: Way(pc.address) }
     }
 
     /** The app lock has opened or closed. */

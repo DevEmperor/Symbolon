@@ -411,6 +411,9 @@ void Engine::handlePacket(View packet, const sockaddr_in &from, int64_t now)
         return;
     Reader reader(packet);
     reader.raw(kHeader);
+    // whoever comes over the internet is paired already
+    if (packet[3] < Hello && from.sin_addr.s_addr == inet_addr(kOutside))
+        return;
     switch (packet[3]) {
     case Discover: return handleDiscover(reader, from);
     case PairStart: return handlePairStart(reader, from, now);

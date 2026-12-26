@@ -197,6 +197,7 @@ TCP to the same port. The phone always connects, because the PC cannot reach a s
 | Message | Content |
 |---|---|
 | `apart` | Somebody has disconnected the two by hand. Whoever says it closes the connection. A phone that was disconnected on the PC gets this as the first and only message when it comes back, and asks again only every 15 s while somebody looks at the app and every 5 minutes otherwise, or when the PC knocks |
+| `far` | whether the two may meet over the internet, see "From outside". on, possible (the program for it is there), and with `on` also id: how this side is called out there. From the PC also relay (where it waits) and own (its relays, with spaces between them, if it does not use the public ones). Both say it when the connection begins and whenever something changes. now = somebody has switched it, so the other side does the same and answers with `far`. It is said again at every connection until the other side has said anything about it, because that may have an older version. Without relay, the PC is about to move to the relays in own |
 | `notes` | notes (id, text, hue, pinned, made, time; a deleted one only id, time, gone). All of them when the connection begins, after that what has changed. Whoever gets one that is newer than its own takes it, and the PC tells the other phones. A line that begins with `- [ ]` or `- [x]` can be ticked off |
 
 ### Messages PC → phone
@@ -374,6 +375,38 @@ somebody switches `wireless` on:
 2. The app finds the port and sends it with `helper-secret`. The PC goes there with `adb connect`. Android only lets it in if it was
    allowed over the cable before.
 3. The PC starts the helper as above. The app then switches wireless debugging off again, if it was off before. The helper stays.
+
+## From outside
+
+If somebody has switched it on, a phone that is not in the same network reaches the PC over the internet. Everything above stays as it is, it only
+takes another way. The code for that is in `far`, and is the same on both sides. It is built on [iroh](https://github.com/n0-computer/iroh), which finds a
+direct way between two devices behind routers, uses a relay as long as there is none, and encrypts from one end to the other (QUIC with
+TLS 1.3).
+
+1. Each side has a key pair for this alone (Ed25519). The public half is its `id` in the message `far`, which only goes over a connection that
+   exists already. So both know each other before they meet outside. Nothing is published anywhere, and nobody can look up an id.
+2. The PC waits at the nearest relay and tells its phones which one that is. It only does so while a paired phone has told it an id.
+3. The phone calls the id of the PC at that relay, and after 5 s at all relays it knows. The protocol is called `symbolon/1`. The PC closes the
+   connection at once if the id of the phone is not on its list.
+4. On the phone, each PC gets a port on 127.0.0.1, for TCP and UDP. Only sockets that the app has announced get in there, so that other apps
+   cannot use it. On the PC, everything comes out at the usual port, from the address 127.0.0.2.
+5. There, the phone has to prove who it is as always: "Session" and "Channel". The way itself gives no rights. The PC takes no pairing, no browser and
+   no search from this address.
+
+| In the QUIC connection | |
+|---|---|
+| a stream in both directions, opened by the phone | one TCP connection |
+| a datagram: number u16, content | a UDP packet. number is the socket of the phone, and the answer has the same one |
+| a stream in one direction with the same content | a UDP packet that is too large for a datagram |
+| number 0, then stream u64, bytes u64 | how much of this stream the receiver has passed on, every 64 KB or 50 ms |
+| a stream in one direction with one byte | nothing. That it arrives shows that the other side is still there |
+
+A relay may be very slow, and whatever waits in front of it holds up everything else. Therefore the sender sends only as much of a stream ahead of these
+reports as fits on the way three times, plus a quarter of a second, and between 96 KB and 4 MB. The whole connection slows down as soon as its packets have to
+wait for more than 100 ms (`far/src/calm.rs`).
+
+The phone looks for the PC in the Wi-Fi first, and goes back there as soon as it answers. Transfers that are running are finished on the way where they began.
+Away from home, the phone ends the connection 90 s after the app was last visible, if nothing is running and nobody has chosen to stay connected.
 
 ## Sharing with a browser
 

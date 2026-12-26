@@ -4,7 +4,7 @@
 #     desktop/packaging/appimage/build.sh [folder for the result]
 #
 # The system that builds it does not matter: compiler, Qt and an old C library (2.28) come from conda-forge into a folder of their own,
-# ~/.cache/symbolon-build (about 2.5 GB, SYMBOLON_BUILD names another one). Only curl, python3 and readelf have to be there.
+# ~/.cache/symbolon-build (about 4.5 GB, SYMBOLON_BUILD names another one). Only curl, python3 and readelf have to be there.
 # Delete that folder to start from scratch, or its folder "own" to build only FFmpeg and layer-shell-qt again.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -82,16 +82,20 @@ mkdir -p program
 (cd program && PKG_CONFIG_LIBDIR=$cache/own/lib/pkgconfig:$PKG_CONFIG_LIBDIR qmake6 "$desktop/symbolon.pro" QMAKE_CC="$CC" QMAKE_CXX="$CXX" QMAKE_LINK="$CXX" \
     && make -j"$jobs") >program.log 2>&1 || { grep -n "error" program.log | head -20; tail -n 5 program.log; exit 1; }
 
+# the way over the internet, with a Rust that comes into the same folder as everything else
+SYMBOLON_BUILD=$cache CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$CC "$desktop/../far/rust.sh" "$desktop/../far/build.sh" pc >far.log 2>&1 || { tail -n 30 far.log; exit 1; }
+
 app=$cache/AppDir
 python3 "$here/collect.py" "$env" "$cache" "$app"
 "$CC" -O2 -Wall -Wextra -s -o "$app/AppRun" "$here/launcher.c" -ldl
 mkdir -p "$app/usr/lib/symbolon" "$app/usr/share/licenses"
 "$CC" -O2 -Wall -s -o "$app/usr/lib/symbolon/symbolon-camera" "$desktop/camera/symbolon-camera.c"
+cp "$cache/rust/target/release/symbolon-far" "$app/usr/lib/symbolon/"
 # the compiler writes its own folder into everything
-for file in "$app/AppRun" "$app/usr/lib/symbolon/symbolon-camera"; do
+for file in "$app/AppRun" "$app/usr/lib/symbolon/"*; do
     "$env/bin/patchelf" --set-rpath / "$file"
     "$env/bin/patchelf" --remove-rpath "$file"
-    ! grep -q "$cache" "$file"
+    ! grep -q "$cache" "$file" || { echo "$file says where it was built" >&2; exit 1; }
 done
 cp "$desktop/data/net.devemperor.Symbolon.svg" "$app/net.devemperor.Symbolon.svg"
 ln -s net.devemperor.Symbolon.svg "$app/.DirIcon"
@@ -99,6 +103,7 @@ ln -s net.devemperor.Symbolon.svg "$app/.DirIcon"
 sed "s/^SingleMainWindow/X-AppImage-Version=$version\n&/" "$desktop/data/net.devemperor.Symbolon.desktop" >"$app/net.devemperor.Symbolon.desktop"
 cp "$desktop/../LICENSE" "$app/usr/share/licenses/Symbolon.txt"
 cp "$desktop/../THIRD_PARTY.md" "$app/usr/share/licenses/"
+cp "$desktop/../android/app/src/main/assets/licenses/far.txt" "$app/usr/share/licenses/symbolon-far.txt"
 
 # --- one file -----------------------------------------------------------------------------------------------------
 fetch https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 runtime-x86_64 "$RUNTIME_SHA"

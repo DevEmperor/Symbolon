@@ -61,6 +61,7 @@ Item {
                     Toggle { width: parent.width; text: "Start when I log in"; checked: app.autostart; onClicked: app.autostart = checked }
                     Toggle { width: parent.width; text: "Share the clipboard"; detail: "What is copied here can be pasted on the phone"; checked: settings.clipboardToPhone; onClicked: settings.clipboardToPhone = checked }
                     Toggle { width: parent.width; text: "Show notifications of the phone"; checked: settings.showNotifications; onClicked: settings.showNotifications = checked }
+                    Toggle { width: parent.width; visible: far.possible; text: "Connect over the internet"; detail: "Also when the phone is not in the same Wi-Fi, for example with mobile data"; checked: settings.far; onClicked: far.set(checked) }
                 }
             }
         }

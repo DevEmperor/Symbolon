@@ -3,8 +3,11 @@ package net.devemperor.symbolon.media
 /**
  * What waits to be sent, and what is on the way. A picture that comes too late is worth nothing, so if the connection is
  * too slow, pictures are left out up to the next one that stands on its own: each one builds on those before it.
+ *
+ * From [outside], nobody knows what the way carries. It can be hardly anything, and the first picture would already take half a minute.
+ * So it begins with little there, and gets better quickly.
  */
-class SendQueue(private val most: Int, private val clock: () -> Long = { System.nanoTime() / 1000 }) {
+class SendQueue(private var most: Int, private val outside: Boolean = false, private val clock: () -> Long = { System.nanoTime() / 1000 }) {
     class Packet(val kind: Int, val number: Int, val data: ByteArray, val time: Int)
 
     private class Flying(val number: Int, val at: Long, val bytes: Int)
@@ -21,9 +24,17 @@ class SendQueue(private val most: Int, private val clock: () -> Long = { System.
     private var earlierTrip = Long.MAX_VALUE
     private var tripSince = clock()
 
-    private var rate = most
-    private var told = most
+    /** In bits per second. */
+    var rate = if (outside) minOf(most, CAREFUL) else most
+        private set
+    private var told = rate
     private var calmSince = clock()
+    /** Bytes since then. */
+    private var arrived = 0L
+    private var lastSound = -SILENCE
+    /** No sound before that, and how long it lasts the next time. */
+    private var quietUntil = 0L
+    private var quiet = 20_000_000L
     private var jam = 0L
     private var jamBytes = 0
 
@@ -42,8 +53,10 @@ class SendQueue(private val most: Int, private val clock: () -> Long = { System.
             }
             if (skipping && kind != Kind.KEY) return false
             skipping = false
-        } else if (kind == Kind.SOUND && waiting.count { it.kind == Kind.SOUND } >= LONGEST_SOUND) {
-            waiting.remove(waiting.first { it.kind == Kind.SOUND })
+        } else if (kind == Kind.SOUND) {
+            if (clock() < quietUntil) return true
+            lastSound = clock()
+            if (waiting.count { it.kind == Kind.SOUND } >= LONGEST_SOUND) waiting.remove(waiting.first { it.kind == Kind.SOUND })
         }
         val packet = Packet(kind, next++, data, time)
         // sound goes before pictures
@@ -73,6 +86,7 @@ class SendQueue(private val most: Int, private val clock: () -> Long = { System.
     fun seen(number: Int): Unit = synchronized(lock) {
         val packet = flying.find { it.number == number } ?: return
         flying.remove(packet)
+        arrived += packet.bytes
         val now = clock()
         if (now - tripSince > 10_000_000) {
             earlierTrip = trip
@@ -99,8 +113,24 @@ class SendQueue(private val most: Int, private val clock: () -> Long = { System.
     }
 
     private fun slower() {
-        rate = maxOf(rate * 6 / 10, LEAST)
+        val now = clock()
+        // Sound is not packed, and on a slow way nothing would be left for the pictures. After a while it is tried again
+        if (outside && rate < 2 * SOUND && now >= quietUntil && now - lastSound < 2_000_000) {
+            quietUntil = now + quiet
+            quiet = minOf(quiet * 2, 300_000_000)
+            waiting.removeAll { it.kind == Kind.SOUND }
+        }
+        rate = maxOf(rate * 6 / 10, if (outside) LEAST_OUTSIDE else LEAST)
         calmSince = clock()
+        arrived = 0
+    }
+
+    /** Somebody wants another quality. Returns the bits per second to begin with. */
+    fun wish(bits: Int): Int = synchronized(lock) {
+        most = bits
+        rate = if (outside) minOf(rate, bits) else bits
+        told = rate
+        rate
     }
 
     /** The way is free again, and only a key picture is missing. A still screen would never give one by itself. */
@@ -109,9 +139,12 @@ class SendQueue(private val most: Int, private val clock: () -> Long = { System.
     /** The bits per second to use from now on, if that has changed. */
     fun newRate(): Int? = synchronized(lock) {
         val now = clock()
-        if (jam == 0L && !skipping && rate < most && now - calmSince > 10_000_000) {
-            rate = minOf(rate * 5 / 4, most)
+        val calm = now - calmSince
+        if (jam == 0L && !skipping && rate < most && calm > (if (outside) 3_000_000 else 10_000_000)) {
+            // a still picture says nothing about what the way carries
+            if (!outside || arrived * 8_000_000 / calm > rate / 3) rate = minOf(if (outside) rate * 3 / 2 else rate * 5 / 4, most)
             calmSince = now
+            arrived = 0
         }
         if (rate == told) return null
         told = rate
@@ -130,5 +163,8 @@ class SendQueue(private val most: Int, private val clock: () -> Long = { System.
         private const val PATIENCE = 250_000L
         private const val SILENCE = 3_000_000L
         const val LEAST = 1_000_000
+        const val LEAST_OUTSIDE = 250_000
+        const val CAREFUL = 800_000
+        private const val SOUND = 1_536_000
     }
 }

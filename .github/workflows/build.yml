@@ -23,12 +23,15 @@ jobs:
       - name: Install what it needs
         run: >
           pacman -Syu --noconfirm --needed base-devel git qt6-base qt6-declarative qt6-svg qt6-wayland openssl libxkbcommon wayland
-          wayland-protocols pipewire libpulse ffmpeg dbus ttf-dejavu
+          wayland-protocols pipewire libpulse ffmpeg dbus rust ttf-dejavu
       - uses: actions/checkout@v7
       - name: Build it and test its single parts
         run: desktop/build.sh test
         env:
           QT_QPA_PLATFORM: offscreen
+      - name: Test the way over the internet
+        run: cargo test --locked
+        working-directory: far
 
   app:
     name: App
@@ -40,6 +43,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+      - name: Build the way over the internet
+        run: rustup target add aarch64-linux-android && far/build.sh app
       - name: Build it and run the tests
         run: ./gradlew assembleDebug testDebugUnitTest
         working-directory: android

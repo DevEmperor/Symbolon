@@ -22,6 +22,8 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
@@ -31,8 +33,8 @@ data class FoundPc(val id: String, val name: String, val addresses: List<String>
     val address get() = addresses.first()
 }
 
-/** The Wi-Fi the phone is in: sockets that really use it, and the search for PCs. */
-class LocalNetwork(context: Context) {
+/** The Wi-Fi the phone is in: sockets that really use it, and the search for PCs. For those that are elsewhere there is [far]. */
+class LocalNetwork(context: Context, val far: Far) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
     // the plain lock has no effect on newer systems, but this one switches off the power saving of the card
@@ -49,6 +51,11 @@ class LocalNetwork(context: Context) {
     }
 
     val available get() = wifiNetwork() != null
+
+    private val _present = MutableStateFlow(available)
+
+    /** The same for pages, which have to change when a Wi-Fi comes or goes. */
+    val present = _present.asStateFlow()
 
     /** Tells this Wi-Fi from others, as well as that is possible without the right to know where the phone is. Null without one. */
     val mark: String?
@@ -102,6 +109,12 @@ class LocalNetwork(context: Context) {
         return target is Inet4Address && (toInt(own.address) xor toInt(target)) ushr (32 - own.prefixLength) == 0
     }
 
+    /** A socket for packets that go this [way] to the PC. */
+    fun openSocket(way: Way): DatagramSocket = way.door?.let(far::openSocket) ?: openSocket(way.address, way.away)
+
+    /** The same for a TCP connection. */
+    fun openStream(way: Way): Socket = way.door?.let(far::openStream) ?: openStream(toEndpoint(way.address).address, way.away)
+
     /**
      * Without this, Android sends through the mobile network as soon as the Wi-Fi has no internet.
      * Addresses outside of the home network (Tailscale and the like) keep the normal way, and so does everything that is meant for [away].
@@ -116,7 +129,7 @@ class LocalNetwork(context: Context) {
     }
 
     /** The same for a TCP connection. An address of the home network is not looked for in the mobile network. */
-    fun openStream(target: InetAddress, away: Boolean = false): Socket {
+    private fun openStream(target: InetAddress, away: Boolean): Socket {
         val socket = Socket()
         if (away || !target.isSiteLocalAddress) return socket
         val wifi = wifiNetwork()
@@ -168,8 +181,21 @@ class LocalNetwork(context: Context) {
         val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
         connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = onChange()
-            override fun onLost(network: Network) = onChange()
+            // the list of the system may still be the old one at this moment
+            private val networks = HashSet<Network>()
+
+            override fun onAvailable(network: Network) {
+                networks.add(network)
+                _present.value = true
+                onChange()
+            }
+
+            override fun onLost(network: Network) {
+                networks.remove(network)
+                _present.value = networks.isNotEmpty()
+                onChange()
+            }
+
             override fun onLinkPropertiesChanged(network: Network, properties: android.net.LinkProperties) = onChange()
             override fun onBlockedStatusChanged(network: Network, blocked: Boolean) = onHeld(blocked)
         })

@@ -61,12 +61,17 @@ Gallery::Gallery(Phone *phone)
         pool->setExpiryTimeout(10'000);
     }
     m_copyTimer.setSingleShot(true);
-    connect(&m_copyTimer, &QTimer::timeout, this, &Gallery::backUpNow);
+    connect(&m_copyTimer, &QTimer::timeout, this, [this] {
+        if (!m_phone->saveData())
+            backUpNow();
+    });
     m_progress.setInterval(500);
     connect(&m_progress, &QTimer::timeout, this, &Gallery::backupChanged);
     connect(m_services.settings, &Settings::changed, this, [this](const QString &key) {
         if (key == QLatin1String("backups"))
             emit backupChanged();
+        else if (key == QLatin1String("farCopies") && m_phone->connected() && !m_copying && backup().value(QStringLiteral("on")).toBool())
+            m_copyTimer.start(1000);
     });
 }
 

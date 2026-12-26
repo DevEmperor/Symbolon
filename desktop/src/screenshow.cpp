@@ -14,7 +14,11 @@ namespace symbolon {
 namespace {
 using namespace std::chrono_literals;
 constexpr int kSilence = 20;  // seconds, the phone says something every five
-constexpr int kLeast = 1'000'000;
+constexpr int kLeast = 1'000'000;  // bits per second
+// From outside, nobody knows what the way carries, and it can be hardly anything. So it begins with little there, and gets better quickly.
+constexpr int kCareful = 800'000;
+constexpr int kLeastOutside = 250'000;
+constexpr int kSound = 1'536'000;
 // a picture that stands still is sent a few more times, and gets sharper with each of them
 constexpr std::array kAgain{60ms, 120ms, 250ms, 500ms, 800ms};
 
@@ -86,6 +90,9 @@ void ScreenShow::run(SecureSocket &socket, bool dryRun)
         const std::scoped_lock lock(m_mutex);
         m_socket = &socket;
         m_dryRun = dryRun;
+        m_outside = socket.outside;
+        if (m_outside)
+            m_rate = std::min(m_rate, kCareful);
     }
     std::thread sender([this] { send(); });
     socket.setTimeout(kSilence);
@@ -230,6 +237,8 @@ void ScreenShow::sound(bool on)
         m_tap.reset();
     } else if (!m_tap) {
         m_tap = SoundTap::open(m_dryRun, [this](View samples) {
+            if (Clock::now() < m_quietUntil.load())
+                return;
             const std::scoped_lock writing(m_writing);
             write(static_cast<uint8_t>(Packet::Sound), ++m_number, samples);
         });
@@ -321,14 +330,24 @@ void ScreenShow::adapt(bool held)
         most = m_most;
     }
     int rate = std::min(m_rate, most);
-    if (m_shown > 10 && m_held * 3 > m_shown) {
-        rate = std::max(rate * 6 / 10, std::min(kLeast, most));
+    const double calm = std::chrono::duration<double>(now - m_calmSince).count();
+    if (m_shown > (m_outside ? 2 : 10) && m_held * 3 > m_shown) {
+        // Sound is not packed, and on a slow way nothing would be left for the pictures. After a while it is tried again
+        if (m_outside && m_tap && rate < 2 * kSound && now > m_quietUntil.load()) {
+            m_quietUntil = now + m_quiet;
+            m_quiet = std::min<Clock::duration>(m_quiet * 2, 5min);
+        }
+        rate = std::max(rate * 6 / 10, std::min(m_outside ? kLeastOutside : kLeast, most));
         m_calmSince = now;
-    } else if (m_held > 0) {
+        m_sent = 0;
+    } else if (m_held > 0 && !m_outside) {
         m_calmSince = now;
-    } else if (rate < most && now - m_calmSince > 10s) {
-        rate = std::min(rate * 5 / 4, most);
+    } else if (rate < most && calm > (m_outside ? 3 : 10)) {
+        // a picture that stands still says nothing about what the way carries
+        if (!m_outside || static_cast<double>(m_sent) * 8 / calm > rate / 3.0)
+            rate = std::min(m_outside ? rate * 3 / 2 : rate * 5 / 4, most);
         m_calmSince = now;
+        m_sent = 0;
     }
     m_judged = now;
     m_held = m_shown = 0;
@@ -338,7 +357,10 @@ void ScreenShow::adapt(bool held)
 
 void ScreenShow::show()
 {
-    const auto out = [this](View data, bool key) { picture(static_cast<uint8_t>(key ? Packet::Key : Packet::Picture), data); };
+    const auto out = [this](View data, bool key) {
+        m_sent += data.size();
+        picture(static_cast<uint8_t>(key ? Packet::Key : Packet::Picture), data);
+    };
     int monitor = -1, longest = 0, fps = 0;
     bool wantedSound = m_tap != nullptr, paused = false;
     QSize size, from;

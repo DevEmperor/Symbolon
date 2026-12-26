@@ -91,7 +91,7 @@ class TapActivity : ComponentActivity() {
             delay(400)
             shows.value = Shows.CONNECTING
         }
-        val there = withTimeoutOrNull(6000) { link.state.first { it == LinkState.CONNECTED } } != null
+        val there = withTimeoutOrNull(hub.patience) { link.state.first { it == LinkState.CONNECTED } } != null
         if (there && tap.tool?.power != null) withTimeoutOrNull(1500) { hub.pcStatus.info.first { link.id in it } }
         if (there && tap.tool?.group == Tool.Group.MUSIC) withTimeoutOrNull(1500) {
             hub.media.sound.first { link.id in it }

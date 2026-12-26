@@ -9,6 +9,7 @@
 #include "screensource.h"
 #include "videoencoder.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -89,8 +90,12 @@ private:
     int m_rate = 0;
     int m_held = 0;
     int m_shown = 0;
+    bool m_outside = false;  // the phone is not in the Wi-Fi
     Clock::time_point m_judged;
     Clock::time_point m_calmSince;
+    size_t m_sent = 0;  // bytes since then
+    Clock::duration m_quiet = std::chrono::seconds(20);
+    std::atomic<Clock::time_point> m_quietUntil = Clock::time_point();  // no sound before that
     std::unique_ptr<SoundTap> m_tap;
     std::array<bool, 3> m_buttons{};  // only the thread of the connection
 };

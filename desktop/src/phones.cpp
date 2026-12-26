@@ -112,7 +112,28 @@ void Phone::setApartHere(bool apart)
     emit changed();
 }
 
-QString Phone::absence() const { return m_connected ? tr("Connected") : m_apartHere || m_apartThere ? tr("Disconnected") : tr("Searching"); }
+void Phone::setWay(const QString &way)
+{
+    if (m_way == way)
+        return;
+    m_way = way;
+    emit changed();
+}
+
+void Phone::setReachable(bool reachable)
+{
+    if (m_reachable == reachable)
+        return;
+    m_reachable = reachable;
+    emit changed();
+}
+
+QString Phone::absence() const
+{
+    if (m_connected)
+        return !outside() ? tr("Connected") : m_way == QLatin1String("relay") ? tr("Connected over a relay") : tr("Connected over the internet");
+    return m_apartHere || m_apartThere ? tr("Disconnected") : tr("Searching");
+}
 
 QString Phone::advice() const
 {
@@ -122,6 +143,8 @@ QString Phone::advice() const
         return tr("You have disconnected it on this PC");
     if (m_apartThere)
         return tr("It was disconnected on the phone. Connect it there again.");
+    if (m_reachable)
+        return tr("It connects by itself in the same Wi-Fi, and from anywhere else as soon as Symbolon is open on it");
     if (m_saving)
         return tr("The phone saves power and takes the network away from apps while its screen is off. In Symbolon on the phone, the page Connection shows how it can stay.");
     return {};

@@ -4,7 +4,6 @@ import java.io.BufferedInputStream
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.IOException
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
 import javax.crypto.Cipher
@@ -25,7 +24,7 @@ class NotPaired : IOException("Not paired")
  * One encrypted TCP connection to the PC, see docs/PROTOCOL.md. Whole pieces go in and come out. One thread may read
  * while another one writes.
  */
-class SecureSocket private constructor(private val socket: Socket, receiveKey: ByteArray, sendKey: ByteArray) : Closeable {
+class SecureSocket private constructor(private val socket: Socket, receiveKey: ByteArray, sendKey: ByteArray, /** Not in the Wi-Fi. */ val outside: Boolean) : Closeable {
     private class Direction(key: ByteArray, private val mode: Int) {
         private val key = SecretKeySpec(key, "AES")
         private val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -51,6 +50,7 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
         if (length !in 16..LARGEST) throw IOException("Strange length $length")
         val sealed = ByteArray(length)
         input.readFully(sealed)
+        moved = System.nanoTime()
         val plain = ByteArray(length - 16)
         try {
             incoming.next(ByteBuffer.allocate(4).putInt(length).array(), sealed, length, plain, 0)
@@ -70,6 +70,7 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
         writing = System.nanoTime()
         output.write(writeBuffer, 0, total + 4)
         writing = 0
+        moved = System.nanoTime()
         if (writeBuffer.size > 2 * PIECE) writeBuffer = ByteArray(0)
     }
 
@@ -78,6 +79,10 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
     @Volatile private var awaiting = 0L
     /** For seconds, nothing has moved, although there is something to write or to expect. */
     val stuck get() = listOf(writing, awaiting).any { it != 0L && System.nanoTime() - it > 4_000_000_000 }
+
+    @Volatile private var moved = System.nanoTime()
+    /** Within the last seconds, something has gone through. */
+    val busy get() = System.nanoTime() - moved < 15_000_000_000
 
     /** The next piece of something the other side has announced, and sends without a break. */
     fun readNext(): ByteArray {
@@ -120,10 +125,10 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
         private const val LARGEST = 8 * 1024 * 1024
 
         /** [ticket] is the number the PC has given for this connection, or 0. */
-        fun connect(network: LocalNetwork, to: InetSocketAddress, pc: Pc, phoneId: ByteArray, ticket: Int = 0, timeout: Int = 4000, away: Boolean = false): SecureSocket {
-            val socket = network.openStream(to.address, away)
+        fun connect(network: LocalNetwork, way: Way, pc: Pc, phoneId: ByteArray, ticket: Int = 0): SecureSocket {
+            val socket = network.openStream(way)
             try {
-                socket.connect(to, timeout)
+                socket.connect(LocalNetwork.toEndpoint(way.address), 4000)
                 socket.tcpNoDelay = true
                 socket.keepAlive = true
                 socket.soTimeout = 6000
@@ -147,7 +152,7 @@ class SecureSocket private constructor(private val socket: Socket, receiveKey: B
                 val pcNonce = content.take(16)
                 val session = Crypto.hkdf(keys.agree(pcPublic) + key, nonce + pcNonce, "symbolon channel", 64)
                 socket.soTimeout = 0
-                return SecureSocket(socket, session.copyOfRange(32, 64), session.copyOf(32))
+                return SecureSocket(socket, session.copyOfRange(32, 64), session.copyOf(32), way.away)
             } catch (e: Throwable) {
                 runCatching { socket.close() }
                 throw e

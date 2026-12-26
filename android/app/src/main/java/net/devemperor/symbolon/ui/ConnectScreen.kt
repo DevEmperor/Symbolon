@@ -84,11 +84,12 @@ fun ConnectScreen(model: AppModel, state: UiState) {
 
     val search = remember { model.network.discover() }
     val found by search.collectAsStateWithLifecycle(emptyList())
+    val wifi by model.network.present.collectAsStateWithLifecycle()
     var manual by rememberSaveable { mutableStateOf(false) }
 
     Page(stringResource(R.string.connect_title), if (state.pcs.isEmpty()) null else model::back) {
         Joint(
-            Seam.plain, false, Modifier.fillMaxWidth(), searching = found.isEmpty() && model.network.available, firstColour = colours.pc,
+            Seam.plain, false, Modifier.fillMaxWidth(), searching = found.isEmpty() && wifi, firstColour = colours.pc,
             first = {
                 Column(Modifier.heightIn(min = 170.dp).padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
                     for (pc in found) {
@@ -100,8 +101,8 @@ fun ConnectScreen(model: AppModel, state: UiState) {
                         }
                     }
                     if (found.isEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Ic(if (model.network.available) R.drawable.ic_monitor else R.drawable.ic_wifi, null, size = 44.dp, tint = colours.pcMark)
-                        Text(stringResource(if (model.network.available) R.string.connect_searching else R.string.connect_no_wifi), Modifier.padding(top = 14.dp),
+                        Ic(if (wifi) R.drawable.ic_monitor else R.drawable.ic_wifi, null, size = 44.dp, tint = colours.pcMark)
+                        Text(stringResource(if (wifi) R.string.connect_searching else R.string.connect_no_wifi), Modifier.padding(top = 14.dp),
                             fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                         Hint(stringResource(R.string.connect_help), Modifier.padding(top = 5.dp), align = TextAlign.Center)
                     }

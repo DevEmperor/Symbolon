@@ -20,7 +20,8 @@ Please open an issue before you begin with something larger, so that your work i
 
 1. Build both parts as the [README](../README.md#build-it-yourself) describes.
 2. Change what you want to change, and only that.
-3. Run the tests: `desktop/build.sh test`, `desktop/tests/run.sh`, and `./gradlew testDebugUnitTest` in `android`.
+3. Run the tests: `desktop/build.sh test`, `desktop/tests/run.sh`, and `./gradlew testDebugUnitTest` in `android`. After a change in `far`, also
+   `cargo test` there and `desktop/tests/far.py`.
 4. Open a pull request that says what is different for the user, with a picture if one can see it.
 
 A few things that keep the project in shape:

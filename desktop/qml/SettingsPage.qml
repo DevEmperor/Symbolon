@@ -696,6 +696,51 @@ Item {
                 }
             }
             Group {
+                visible: far.possible
+                Toggle {
+                    width: parent.width
+                    text: "Connect over the internet"
+                    detail: "Also when the phone is not in the same Wi-Fi, for example with mobile data. The phone switches it on as well."
+                    checked: settings.far
+                    onClicked: far.set(checked)
+                }
+                Line {
+                    readonly property var outside: app.phones.find(phone => phone.way.length > 0) ?? null
+                    visible: settings.far
+                    clickable: false
+                    iconName: far.state === "ready" ? "globe" : far.state === "starting" || far.state === "waiting" ? "clock" : "warning"
+                    iconColor: far.state === "ready" ? Theme.accent : far.state === "offline" || far.state === "failed" ? Theme.warning : Theme.textDim
+                    text: ({ ready: "This PC can be reached from anywhere", starting: "Getting ready", waiting: "Waiting for a phone", offline: "No relay can be reached", failed: "It does not work at the moment" })[far.state] ?? ""
+                    detail: far.state === "ready" ? (outside ? outside.name + (outside.way === "relay" ? " is connected over a relay" : " is connected directly") : "")
+                        : far.state === "waiting" ? "The phone follows as soon as it is connected in the same Wi-Fi. It needs Symbolon 0.18 or newer."
+                        : far.state === "offline" ? "Perhaps this PC has no internet, or the network here blocks it. It is tried again and again."
+                        : far.state === "failed" ? far.problem : ""
+                }
+                Switch { visible: settings.far; key: "farCopies"; text: "Copy photos and folders that way, too"; detail: "Otherwise this waits until the phone is in the same Wi-Fi" }
+                Line {
+                    visible: settings.far
+                    clickable: false
+                    text: "Relays"
+                    detail: settings.farRelays || "The public ones of the iroh project"
+                    TextButton { implicitHeight: 34; flat: true; text: "Change"; onClicked: { relayField.text = settings.farRelays; relays.open() } }
+                }
+            }
+            Note {
+                visible: far.possible
+                width: parent.width
+                text: "Everything is encrypted from the phone to this PC. A relay helps the two to find each other, and carries the data if there is no direct way. The public relays cost nothing, but are slow: enough for the mouse, texts and small files. They see the internet addresses of both and how much is sent, but not what it is."
+            }
+            Question {
+                id: relays
+                title: "Relays"
+                text: "The addresses of your own relays, with spaces between them. Without any, the public ones are used."
+                accept: "Use them"
+                possible: /^\s*(https?:\/\/[^\s\/]+\S*\s*)*$/.test(relayField.text)
+                onOpened: relayField.forceActiveFocus()
+                onAccepted: far.setRelays(relayField.text)
+                Field { id: relayField; width: parent.width; placeholderText: "https://relay.example.org"; maximumLength: 500; onAccepted: if (relays.possible) { relays.close(); relays.accepted() } }
+            }
+            Group {
                 Repeater {
                     model: checkup.list
                     Item {

@@ -250,8 +250,10 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
                 one[QStringLiteral("battery")] = phone->battery();
                 one[QStringLiteral("charging")] = phone->charging();
             }
-            if (phone->connected())
+            if (phone->connected()) {
                 one[QStringLiteral("network")] = phone->network();
+                one[QStringLiteral("way")] = phone->way().isEmpty() ? QStringLiteral("local") : phone->way();
+            }
             phones.append(one);
         }
         answer = QString::fromUtf8(QJsonDocument(phones).toJson());
@@ -260,7 +262,7 @@ int Remote::command(const QStringList &arguments, const QString &phoneName, cons
     if (name == QLatin1String("status")) {
         for (const QObject *object : m_app->phones()) {
             const auto *phone = static_cast<const Phone *>(object);
-            answer += phone->name() + (phone->connected() ? QStringLiteral(": connected") : QStringLiteral(": not connected"));
+            answer += phone->name() + (phone->connected() ? QStringLiteral(": ") + phone->absence().toLower() : QStringLiteral(": not connected"));
             if (phone->connected() && phone->battery() >= 0)
                 answer += QStringLiteral(", battery %1%").arg(phone->battery()) + (phone->charging() ? QStringLiteral(", charging") : QString());
             answer += u'\n';

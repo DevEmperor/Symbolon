@@ -2,6 +2,7 @@
 build/
 /desktop/packaging/out/
 /dist/
+/far/target/
 __pycache__/
 
 # Secrets never belong in here

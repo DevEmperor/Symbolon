@@ -49,6 +49,7 @@ public:
     void shutdown();               // from any thread: ends a blocked read or write
     void expect(bool more);        // the other side has announced more, and sends it without a break
     bool stuck() const;            // from any thread: for seconds, nothing has moved, although there is something to write or to expect
+    bool outside = false;          // the phone is not in the Wi-Fi, see far.h
 
 private:
     std::atomic<std::chrono::steady_clock::rep> m_writing = 0;  // since when, or 0

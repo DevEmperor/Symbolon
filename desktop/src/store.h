@@ -21,6 +21,8 @@ struct Device {
     bool mayLook = false;     // the same for the camera
     bool apart = false;       // somebody has disconnected it on this PC, and it stays so until they connect it again
     std::string calledHere;   // the name it has been given on this PC, or empty
+    std::string far;          // who it is when it comes over the internet, or empty, see far.h
+    bool farFollows = false;  // that was switched here, and the phone has not said anything about it since
 };
 
 struct Store {

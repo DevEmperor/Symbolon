@@ -19,6 +19,10 @@ const QVariantHash kDefaults = {
     {QStringLiteral("waitFor"), 24},                           // hours that something waits for a phone that is away, -1 for ever, 0 not at all
     {QStringLiteral("quickShare"), false},                     // can be found by phones with Quick Share in the network
     {QStringLiteral("localSend"), false},                      // and by LocalSend
+    {QStringLiteral("far"), false},                            // phones may come over the internet, see far.h
+    {QStringLiteral("farRelays"), QString()},                  // over these relays, empty for the public ones
+    {QStringLiteral("farAsked"), false},                       // the first page has said that there is this way
+    {QStringLiteral("farCopies"), false},                      // photos and folders are copied on that way as well
     {QStringLiteral("clipboardToPhone"), true},
     {QStringLiteral("clipboardFromPhone"), true},
     {QStringLiteral("showNotifications"), true},

@@ -4,9 +4,8 @@
 No. Symbolon is free software under the GPL, without advertising.
 
 **Does it work over the internet?**
-Not by itself. Phone and PC have to reach each other in a network. That is on purpose, because everything else needs a server of somebody. With a
-VPN such as WireGuard or Tailscale on both, it works from everywhere. Enter the address that the PC has there under *More*, *Connection*, in the menu
-of the PC, **Address outside your home**. The app uses it when the PC does not answer in the Wi-Fi.
+Yes, if you switch it on: [Connect over the internet](Connect-over-the-internet). It is off at first, because the two then need a relay to find each other,
+which sees their internet addresses. With a VPN such as WireGuard or Tailscale, it also works without that.
 
 **Can I disconnect the two for a while?**
 Yes, on either side. On the PC it is in the menu of the phone at the top left, on the phone behind the three dots of the start page. They stay
