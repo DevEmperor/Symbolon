@@ -40,6 +40,11 @@ class ControlPadView(context: Context, private val output: PointerSink) : View(c
     /** The phone is being moved as an air mouse. Comes from the thread of the sensors. */
     @Volatile var onWaved: () -> Unit = {}
     var enabledInput = true
+        set(value) {
+            // nobody hears any more when these fingers leave, and the next one would count as another one beside them
+            if (field && !value) letGo(Link.now())
+            field = value
+        }
 
     var settings = Settings()
         set(value) {

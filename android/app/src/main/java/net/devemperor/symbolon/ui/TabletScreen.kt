@@ -51,6 +51,11 @@ fun TabletScreen(model: AppModel, state: UiState) = Box(Modifier.fillMaxSize().s
 @SuppressLint("ViewConstructor")
 private class TabletView(context: Context, private val link: Link, colours: Colours) : View(context) {
     var enabledInput = true
+        set(value) {
+            // nobody hears any more when this pen leaves, and the next one would not draw
+            if (!value) drawing = -1
+            field = value
+        }
     private val dp = resources.displayMetrics.density
     private val hint = context.getString(R.string.tablet_hint)
     /** Once a pen has been seen, the hand that rests on the screen must not draw. */
