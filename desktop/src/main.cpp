@@ -1,8 +1,10 @@
 #include "app.h"
 #include "clipboard.h"
+#include "comeback.h"
 #include "engine.h"
 #include "installation.h"
 #include "remote.h"
+#include "videoencoder.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -27,6 +29,7 @@ int signalPipe[2];
 
 void onSignal(int)
 {
+    symbolon::Comeback::over();
     // Without systemd the files of an AppImage may be gone before the end is reached, see Installation::outlast(). That is no crash to report
     if (symbolon::Installation::portable())
         prctl(PR_SET_DUMPABLE, 0);
@@ -62,14 +65,16 @@ struct Options {
     QCommandLineOption store{QStringLiteral("store"), QStringLiteral("File with the paired phones"), QStringLiteral("file"), symbolon::Store::defaultPath()};
     QCommandLineOption accept{QStringLiteral("accept-all"), QStringLiteral("For tests, only with --log: confirm pairings without asking")};
     QCommandLineOption after{QStringLiteral("after"), QString(), QStringLiteral("process")};  // an update: waits for the old version to end
+    QCommandLineOption again{QStringLiteral("again")};  // the program before this one has crashed
 
     void addTo(QCommandLineParser &parser)
     {
         after.setFlags(QCommandLineOption::HiddenFromHelp);
+        again.setFlags(QCommandLineOption::HiddenFromHelp);
         parser.setApplicationDescription(QStringLiteral("Connects this PC with an Android phone.\n\n") + symbolon::Remote::help());
         parser.addHelpOption();
         parser.addVersionOption();
-        parser.addOptions({phone, background, log, port, store, accept, after});
+        parser.addOptions({phone, background, log, port, store, accept, after, again});
         parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("One of the commands above"), QStringLiteral("[command]"));
     }
 };
@@ -161,6 +166,7 @@ int main(int argc, char *argv[])
     setup.logPath = parser.value(options.log);
     setup.port = static_cast<quint16>(parser.value(options.port).toUInt());
     setup.background = parser.isSet(options.background) || !appWanted.isEmpty();
+    setup.again = parser.isSet(options.again);
     setup.acceptAll = parser.isSet(options.accept);
 
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -169,6 +175,9 @@ int main(int argc, char *argv[])
         return 0;
     }
 
+    // a driver of a graphics card is the most likely reason for a crash
+    if (setup.again)
+        symbolon::VideoEncoder::avoidCards();
     symbolon::App app(setup);
     auto *remote = new symbolon::Remote(&app);
     bus.registerObject(QStringLiteral("/"), remote, QDBusConnection::ExportAllSlots);
@@ -177,5 +186,10 @@ int main(int argc, char *argv[])
     app.begin();
     if (QString answer; !appWanted.isEmpty())
         remote->command({QStringLiteral("app"), appWanted}, parser.value(options.phone), {}, answer);
-    return QApplication::exec();
+    // a crash in a test has to be noticed, except in the one about this
+    if (setup.logPath.isEmpty() || qEnvironmentVariableIsSet("SYMBOLON_TEST_COMEBACK"))
+        symbolon::Comeback::begin();
+    const int code = QApplication::exec();
+    symbolon::Comeback::over();
+    return code;
 }

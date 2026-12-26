@@ -331,16 +331,39 @@ QString Installation::replace(const QString &file, const QString &version)
     return {};
 }
 
-bool Installation::startAfterwards(const QStringList &arguments)
+QStringList Installation::argumentsAgain(bool background)
 {
-    return QProcess::startDetached(program(), arguments + QStringList{QStringLiteral("--after"), QString::number(QCoreApplication::applicationPid())}, QDir::homePath());
+    QStringList arguments = QCoreApplication::arguments().mid(1);
+    if (const qsizetype at = arguments.indexOf(QStringLiteral("--after")); at >= 0)
+        arguments.remove(at, std::min<qsizetype>(2, arguments.size() - at));
+    arguments.removeAll(QStringLiteral("--again"));
+    arguments.removeAll(QStringLiteral("--background"));
+    // it was started for an app of the phone, which is open by now
+    if (const qsizetype at = arguments.indexOf(QStringLiteral("app")); at >= 0)
+        arguments = arguments.first(at);
+    if (background)
+        arguments += QStringLiteral("--background");
+    return arguments + QStringList{QStringLiteral("--after"), QString::number(QCoreApplication::applicationPid())};
 }
 
+bool Installation::startAfterwards(bool background)
+{
+    return QProcess::startDetached(program(), argumentsAgain(background), QDir::homePath());
+}
+
+// After a crash, the system may need a moment to write down what this process had in its memory.
 void Installation::waitFor(qint64 process)
 {
+    // One that has ended may stay in the list until somebody asks how, which is the business of whoever started it. But the first of its threads
+    // looks like that a little earlier, while the last one still holds the port and the name on the bus.
+    const auto runs = [folder = QStringLiteral("/proc/%1/").arg(process)] {
+        const QByteArray state = content(folder + QStringLiteral("stat"));
+        const bool over = state.mid(state.lastIndexOf(')') + 2, 1) == "Z" && QDir(folder + QStringLiteral("task")).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size() < 2;
+        return !state.isEmpty() && !over;
+    };
     QElapsedTimer time;
     time.start();
-    while (process > 1 && ::kill(static_cast<pid_t>(process), 0) == 0 && time.elapsed() < 20'000)
+    while (runs() && time.elapsed() < 60'000)
         QThread::msleep(100);
 }
 

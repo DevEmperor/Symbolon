@@ -4,7 +4,9 @@
 #include <QFile>
 
 #include <algorithm>
+#include <chrono>
 #include <thread>
+#include <utility>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -67,9 +69,9 @@ bool VideoEncoder::open(QSize size, int fps, int rate)
     m_fps = fps;
     m_rate = rate;
     // what worked for the last size works for this one as well
-    if (!m_name.isEmpty() && openWith(m_name.toLatin1().constData(), m_device, m_lowPower))
+    if (!m_name.isEmpty() && (m_device.isEmpty() || !s_avoidCards) && openWith(m_name.toLatin1().constData(), m_device, m_lowPower))
         return true;
-    for (const QString &card : cards()) {
+    for (const QString &card : s_avoidCards ? QStringList() : cards()) {
         if (openWith("h264_vaapi", card, false) || openWith("h264_vaapi", card, true))
             return true;
     }
@@ -203,6 +205,46 @@ bool VideoEncoder::repeat(bool key, const Out &out)
 {
     if (!m_codec)
         return false;
+    using Clock = std::chrono::steady_clock;
+    static const int stuckInTest = qEnvironmentVariableIntValue("SYMBOLON_TEST_STUCK");
+    // whoever takes the picture may need long, which says nothing about the card
+    Clock::duration elsewhere{};
+    const auto before = Clock::now();
+    const bool good = pack(key, [&](View picture, bool alone) {
+        const auto start = Clock::now();
+        out(picture, alone);
+        elsewhere += Clock::now() - start;
+    });
+    // a card needs a few milliseconds. The system frees one that got stuck after more than a second
+    const bool stuck = m_card && (!good || Clock::now() - before - elsewhere > std::chrono::seconds(1));
+    if (!stuck && (stuckInTest == 0 || m_count != stuckInTest))
+        return good;
+    return leaveCard() && pack(true, out);
+}
+
+// The driver of a card that got stuck ends every program that touches again what the card was working on, even if only to put it away. So all of
+// that stays where it is, and the processor goes on with the same picture.
+bool VideoEncoder::leaveCard()
+{
+    avoidCards();
+    m_codec = nullptr;
+    m_card = nullptr;
+    m_onCard = nullptr;
+    m_name.clear();
+    AVFrame *last = std::exchange(m_frame, nullptr);
+    bool good = open(m_size, m_fps, m_rate);
+    if (good) {
+        SwsContext *copy = sws_getContext(last->width, last->height, static_cast<AVPixelFormat>(last->format), m_frame->width, m_frame->height,
+                                          static_cast<AVPixelFormat>(m_frame->format), SWS_POINT, nullptr, nullptr, nullptr);
+        good = copy && sws_scale_frame(copy, m_frame, last) >= 0;
+        sws_freeContext(copy);
+    }
+    av_frame_free(&last);
+    return good;
+}
+
+bool VideoEncoder::pack(bool key, const Out &out)
+{
     AVFrame *frame = m_frame;
     if (m_card) {
         av_frame_free(&m_onCard);

@@ -552,6 +552,10 @@ void App::begin()
         m_installation->refresh();
         m_settings->set(QStringLiteral("settledAs"), version());
     }
+    if (m_options.again) {
+        m_notifier->show({.id = QStringLiteral("again"), .title = tr("Symbolon has started again"), .body = tr("It had stopped unexpectedly"),
+                          .actions = {{QStringLiteral("default"), tr("Open")}}, .activated = [this](const QString &, const QString &) { showWindow(); }});
+    }
     if (!m_options.background || !m_error.isEmpty())
         showWindow();
 }
@@ -564,16 +568,7 @@ bool App::occupied() const
 
 void App::restart()
 {
-    QStringList arguments = QCoreApplication::arguments().mid(1);
-    if (const qsizetype at = arguments.indexOf(QStringLiteral("--after")); at >= 0)
-        arguments.remove(at, std::min<qsizetype>(2, arguments.size() - at));
-    arguments.removeAll(QStringLiteral("--background"));
-    // it was started for an app of the phone, which is open by now
-    if (const qsizetype at = arguments.indexOf(QStringLiteral("app")); at >= 0)
-        arguments = arguments.first(at);
-    if (!m_window)
-        arguments += QStringLiteral("--background");
-    if (Installation::startAfterwards(arguments))
+    if (Installation::startAfterwards(!m_window))
         QApplication::quit();
 }
 

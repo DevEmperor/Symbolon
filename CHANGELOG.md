@@ -10,6 +10,8 @@ What changes for the people who use Symbolon. The first list of each version is 
 - Away from home, pictures adapt to how fast the connection is
 - The touchpad works again at once if the connection broke off while a finger was on it
 - The page for pairing notices at once when the phone gets into a Wi-Fi
+- If the graphics card gets stuck while the phone shows the PC's screen, the picture goes on
+- Should the PC program ever crash, it starts again by itself
 
 Good to know:
 

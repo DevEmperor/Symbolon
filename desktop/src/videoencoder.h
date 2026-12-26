@@ -6,6 +6,7 @@
 #include <QSize>
 #include <QString>
 
+#include <atomic>
 #include <functional>
 
 struct AVBufferRef;
@@ -37,10 +38,17 @@ public:
     // The next picture may then be one that stands on its own.
     bool setRate(int rate);
 
+    // From now on, only the processor does it.
+    static void avoidCards() { s_avoidCards = true; }
+
 private:
     bool openWith(const char *name, const QString &device, bool lowPower);
     bool convert(const uint8_t *data, int stride, QSize from);
+    bool pack(bool key, const Out &out);
+    bool leaveCard();
     void close();
+
+    static inline std::atomic<bool> s_avoidCards = false;
 
     QSize m_size;
     int m_fps = 30;

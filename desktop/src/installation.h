@@ -56,8 +56,9 @@ public:
 
     // Puts another file in the place of this one, after making sure that it runs and is this version. Returns what went wrong.
     static QString replace(const QString &file, const QString &version);
-    // Starts it as soon as this process has ended.
-    static bool startAfterwards(const QStringList &arguments);
+    // Starts it as soon as this process has ended, with a window or only in the tray.
+    static bool startAfterwards(bool background);
+    static QStringList argumentsAgain(bool background);
     // Waits for that end, in the new process.
     static void waitFor(qint64 process);
 

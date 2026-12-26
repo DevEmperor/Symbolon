@@ -130,6 +130,15 @@ Wi-Fi, Bluetooth and the hotspot ask for the helper again, although it was runni
   choose *Always allow on this network* on the phone. If the PC was removed under *Revoke USB debugging authorisations*, it needs the cable once
 - **USB debugging** has to stay on
 
+## The PC says that Symbolon has started again
+
+It had crashed, and came back by itself so that the phone still finds the PC. The usual reason is the driver of the graphics card: when the card
+gets stuck, the driver ends every program that was using it. Until its next start, Symbolon then packs the pictures of the screen with the
+processor, which takes a little more power.
+
+If it happens again and again, update your system. Then [report it](https://github.com/DevEmperor/Symbolon/issues/new/choose), with what
+`coredumpctl info symbolon` shows in a terminal. If it crashes within five minutes after a start, it does not come back, and you have to start it.
+
 ## The phone is not in the tray, or the tray is missing
 
 GNOME has no tray of its own. The extension *AppIndicator and KStatusNotifierItem Support* adds one. Without it, opening Symbolon again from the

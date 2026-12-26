@@ -31,7 +31,7 @@ import urllib.parse
 import xml.etree.ElementTree
 
 GROUPS = ["saving", "notifications", "calls", "messages", "phone_media", "players", "phone_files", "file_manager", "pc_files", "commands", "power", "pen", "pc_notifications", "volume", "switches", "dolphin", "dolphin_alone", "terminal", "mirror", "pc_screen", "camera", "virtual_camera",
-          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share", "updates", "apart", "timer", "clipboard", "app_menu", "command_line", "deck_pictures", "settings_copy", "far"]
+          "call_log", "apps", "history", "pages", "photos", "photo_backup", "folder_sync", "asked_pictures", "waiting", "web_share", "notes", "rules", "terminal_commands", "connection_check", "pad", "deck", "copies", "local_send", "helper", "app_windows", "quick_share", "updates", "apart", "timer", "clipboard", "app_menu", "command_line", "deck_pictures", "settings_copy", "far", "comeback"]
 IN_VM = ["device_camera", "device_pad", "device_webcam"]  # these need tests/vm.sh
 KDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build/kde")
 if __name__ == "__main__":
@@ -4048,11 +4048,11 @@ class Watcher:
     def change(self, **what):
         self.say(CHANGE, json.dumps(what).encode())
 
-    def picture(self, folder, start=0):
+    def picture(self, folder, start=0, end=None):
         """The last one, as a file."""
         path = os.path.join(folder, f"seen{len(self.pictures)}")
         with open(path + ".h264", "wb") as file:
-            file.write(b"".join(data for _, data, _ in self.pictures[start:]))
+            file.write(b"".join(data for _, data, _ in self.pictures[start:end]))
         done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path + ".h264", "-update", "1", path + ".png"], capture_output=True, text=True)
         expect(not done.stderr, "the pictures can be decoded" + done.stderr[:200])
         return path + ".png"
@@ -4180,6 +4180,29 @@ def pc_screen(pc, phone, desktop):
     expect(pc.call("pcScreen", "forbidCamera") and until(lambda: look.reason == "stopped") and pc.read("pcScreen", "allowed"), "taken back, only for the camera")
     pc.command("test-set", "allowCamera", "false")
     expect(phone.wait("pc-status", camera=False)[0] and Watcher(phone, kind="pc-camera").answer == {"ok": False, "error": "off"}, "it can be switched off")
+
+    # --- the graphics card gets stuck after some pictures
+    phone.close()
+    expect(pc.stop() == 0, "a new start")
+    pc.env["SYMBOLON_TEST_STUCK"] = "20"
+    pc.start()
+    until(lambda: pc.command("status")[0] == 0)
+    phone = Phone(phone.identity)
+    phone.wait("hello")
+    pc.call("pcScreen", "allow", False, True)
+    eye = Watcher(phone, size=960, fps=30)
+    expect(until(lambda: len(eye.pictures) > 45) and eye.reason is None, "the pictures go on")
+    keys = [at for at, (kind, _, _) in enumerate(eye.pictures) if kind == KEY]
+    expect(len(keys) == 2 and keys[0] == 0 and 19 <= keys[1] <= 20, f"with one that stands on its own: {keys}")
+    for start, end in ((0, keys[1]), (keys[1], keys[1] + 1), (keys[1], None)):
+        shot = eye.picture(pc.folder, start, end)
+        expect(near(colour_at(shot, 0.5, 0.8), (0x20, 0x60, 0xa0)), f"all in the right colours: {colour_at(shot, 0.5, 0.8)}")
+    eye.change(size=640)
+    expect(until(lambda: eye.formats[-1][1]["width"] == 640) and until(lambda: len(eye.pictures) > eye.formats[-1][0] + 10), "and in another size")
+    eye.stream.close()
+    eye = Watcher(phone, size=960, fps=30)
+    expect(until(lambda: len(eye.pictures) > 10) and eye.reason is None, "also the next time")
+    eye.stream.close()
 
 
 def device_webcam(pc, phone, desktop):
@@ -4712,6 +4735,98 @@ for line in sys.stdin:
     keep(line.strip())
 keep("end")
 """
+
+
+# what the driver of a graphics card does: a thread that listens to no signal ends the program
+CRASH = """
+#include <pthread.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
+static void *wait(void *unused) {
+    sigset_t all;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, NULL);
+    while (access(getenv("CRASH_AT"), F_OK) != 0) usleep(50000);
+    unlink(getenv("CRASH_AT"));
+    abort();
+}
+__attribute__((constructor)) static void begin(void) { pthread_t thread; pthread_create(&thread, NULL, wait, NULL); }
+"""
+
+
+def comeback(pc, phone, desktop):
+    notes = desktop.notifications
+    import resource
+    # the system does not write a report about a program with exactly this limit
+    resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
+
+    def running():
+        found = []
+        for number in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                words = open(f"/proc/{number}/cmdline", "rb").read().decode(errors="replace").split("\0")
+                state = open(f"/proc/{number}/stat").read().rsplit(")", 1)[1].split()[0]
+            except OSError:
+                continue
+            if pc.log in words and state != "Z":
+                found.append((int(number), words))
+        return found
+
+    def start(seconds, **more):
+        pc.stop()
+        pc.env |= {"SYMBOLON_TEST_COMEBACK": str(seconds), **more}
+        pc.start()
+        return until(lambda: pc.command("status")[0] == 0)
+
+    def ended(process):
+        end = until(lambda: not any(number == process for number, _ in running()))
+        time.sleep(1)
+        return end and not running()
+
+    # --- it comes back
+    start(0)
+    pc.process.send_signal(signal.SIGSEGV)
+    expect(until(lambda: running() and running()[0][0] != pc.process.pid and pc.command("status")[0] == 0, 10), "it is there again, although nobody has asked yet how it ended")
+    expect(pc.process.wait(8) == -signal.SIGSEGV, "which was a crash")
+    process, words = running()[0]
+    expect(len(running()) == 1 and words.count("--background") == 1 and words.count("--again") == 1 and words.count("--after") == 1, f"with the same words: {words}")
+    expect(until(lambda: notes.find("Symbolon has started again")), "it says so")
+    phone = Phone(phone.identity)
+    expect(phone.wait("hello")[0] and until(lambda: pc.read("phone", "connected")), "the phone is connected again")
+    os.kill(process, signal.SIGBUS)
+    expect(until(lambda: running() and running()[0][0] != process and pc.command("status")[0] == 0), "once more")
+    process, words = running()[0]
+    expect(words.count("--again") == 1 and words.count("--after") == 1, f"nothing piles up: {words}")
+    phone = Phone(phone.identity)
+    expect(phone.wait("hello")[0] and notes.find("Symbolon has started again"), "with the phone")
+
+    # --- it is meant to end
+    os.kill(process, signal.SIGTERM)
+    expect(ended(process), "whoever ends it does not get it back")
+
+    # --- the driver of a graphics card
+    source, library, sign = (os.path.join(pc.folder, name) for name in ("crash.c", "crash.so", "crash"))
+    open(source, "w").write(CRASH)
+    subprocess.run(["cc", "-shared", "-fPIC", "-o", library, source, "-lpthread"], check=True)
+    before = {k: pc.env.get(k) for k in ("LD_PRELOAD", "CRASH_AT")}
+    start(0, LD_PRELOAD=library, CRASH_AT=sign)
+    pc.env = {k: v for k, v in pc.env.items() if k not in before} | {k: v for k, v in before.items() if v}
+    open(sign, "w").close()
+    expect(pc.process.wait(8) == -signal.SIGABRT, "a thread of a driver gives up")
+    expect(until(lambda: pc.command("status")[0] == 0), "and the program is there again")
+    process = running()[0][0]
+    blocked = re.search(r"SigBlk:\s*(\w+)", open(f"/proc/{process}/status").read())[1]
+    expect(int(blocked, 16) == 0, f"it listens to signals: {blocked}")
+    os.kill(process, signal.SIGTERM)
+    expect(ended(process), "such as the one to end")
+
+    # --- the same crash after each start
+    start(60)
+    process = pc.process.pid
+    pc.process.send_signal(signal.SIGSEGV)
+    expect(pc.process.wait(8) == -signal.SIGSEGV and ended(process), "right after the start, it stays away")
+    start(60)
 
 
 def far(pc, phone, desktop):

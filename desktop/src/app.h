@@ -55,6 +55,7 @@ struct Options {
     QString logPath;      // write events to this file instead of moving the real pointer
     quint16 port = 0;
     bool background = false;
+    bool again = false;      // it has crashed, and this is the new start
     bool acceptAll = false;  // confirm pairings without asking; only together with logPath
 };
 
