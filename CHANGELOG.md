@@ -2,6 +2,22 @@
 
 What changes for the people who use Symbolon. The first list of each version is also what both programs show before they update.
 
+## 0.18.0 (26 December 2026)
+
+- If you like, phone and PC also connect over the internet, for example with mobile data
+- The switch is in the settings of both, under "Connection", and one of them is enough
+- It needs no account and no VPN, and nobody in between can read anything
+- Away from home, pictures adapt to how fast the connection is
+- The touchpad works again at once if the connection broke off while a finger was on it
+- The page for pairing notices at once when the phone gets into a Wi-Fi
+
+Good to know:
+
+- It is off until you switch it on, and at home the two still talk directly to each other
+- If there is no direct way, a public relay passes the data on, which is slow. You can also run one of your own.
+- Away from home, the connection ends a while after you close the app, to save battery. A switch keeps it.
+- The [wiki](https://github.com/DevEmperor/Symbolon/wiki/Connect-over-the-internet) explains how it works and who can see what
+
 ## 0.17.0 (26 December 2026)
 
 - The helper no longer ends when the phone is locked: "Only charge" in the guide on the PC

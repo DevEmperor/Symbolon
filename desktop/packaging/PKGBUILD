@@ -1,13 +1,13 @@
 # Local Arch package of the PC program, built straight from the project folder: desktop/packaging/build.sh
 pkgname=symbolon
-pkgver=0.17.0  # taken from the VERSION file (pkgver())
+pkgver=0.18.0 # taken from the VERSION file (pkgver())
 pkgrel=1
 pkgdesc="Connects an Android phone: screen, camera, mouse, keyboard, files, clipboard, notifications, calls, messages and music"
 arch=('x86_64')
 license=('GPL-3.0-or-later' 'OFL-1.1')
 depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'libxkbcommon' 'wayland' 'openssl' 'libpulse' 'libpipewire'
          'ffmpeg' 'dbus' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
-makedepends=('kio')
+makedepends=('kio' 'cargo')
 optdepends=('kio: the phone in Dolphin, and "Send to" in its menu'
             'nautilus-python: "Send to phone" in GNOME Files'
             'v4l2loopback-dkms: the phone as a camera in programs that do not know PipeWire'
@@ -28,6 +28,8 @@ build() {
     qmake6 "$startdir/../symbolon.pro"
     make
     cc $CFLAGS $LDFLAGS -o symbolon-camera "$startdir/../camera/symbolon-camera.c"
+    # the flags of makepkg make objects that the linker of Rust cannot read
+    CFLAGS="${CFLAGS/-flto=auto/}" CARGO_TARGET_DIR="$srcdir/far" "$startdir/../../far/build.sh" pc
     mkdir -p kde
     cd kde
     qmake6 "$startdir/../kde/kde.pro"
@@ -42,9 +44,12 @@ package() {
     install -Dm644 "$data/60-symbolon.rules" -t "$pkgdir/usr/lib/udev/rules.d"
     # the camera for programs without PipeWire. Nothing of it runs before somebody sets it up in the program
     install -Dm755 "$srcdir/build/symbolon-camera" -t "$pkgdir/usr/lib/symbolon"
+    # the way over the internet, which only runs while somebody has switched it on
+    install -Dm755 "$srcdir/far/release/symbolon-far" -t "$pkgdir/usr/lib/symbolon"
     install -Dm644 "$startdir/../camera/symbolon-camera.service" -t "$pkgdir/usr/lib/systemd/system"
     install -Dm644 "$startdir/../camera/net.devemperor.symbolon.policy" -t "$pkgdir/usr/share/polkit-1/actions"
     install -Dm644 "$startdir/../../design/fonts/OFL.txt" "$pkgdir/usr/share/licenses/$pkgname/Commissioner-OFL.txt"
+    install -Dm644 "$startdir/../../android/app/src/main/assets/licenses/far.txt" "$pkgdir/usr/share/licenses/$pkgname/symbolon-far.txt"
     # Dolphin: the storage of the phone and "Send to". data/filemanagers/kio-symbolon.desktop is for builds without this.
     install -Dm755 "$srcdir/build/kde/kf6/kio/symbolon.so" -t "$pkgdir/usr/lib/qt6/plugins/kf6/kio"
     install -Dm755 "$srcdir/build/kde/kf6/kfileitemaction/symbolonsend.so" -t "$pkgdir/usr/lib/qt6/plugins/kf6/kfileitemaction"
